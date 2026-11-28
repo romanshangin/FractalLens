@@ -12,6 +12,9 @@ GPU runtime starts disabled; fully functional CPU default. Include platform
 JavaFX/LWJGL natives, macOS-built AppKit menu bridge, icon, Apache License 2.0,
 complete pinned third-party licenses/notices, embedded JDK legal text/provenance.
 `packaging/THIRD-PARTY-LICENSES.txt` records each text's source tag/native revision.
+The default `clean package` build omits the graphical benchmark drivers
+(`com.shangin.fractal.ui.*Benchmark`); only opt-in benchmark profiles compile them
+([benchmark protocols](../../benchmarks/README.md)).
 
 ## Startup and macOS deployment floor
 

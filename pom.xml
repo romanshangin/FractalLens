@@ -22,6 +22,10 @@
         <maven.surefire.version>3.5.5</maven.surefire.version>
         <javafx.maven.plugin.version>0.0.8</javafx.maven.plugin.version>
         <fractal.test.platformOptions></fractal.test.platformOptions>
+        <!-- Benchmark drivers launched by javafx:run profiles are not part of the default
+             application module. Profiles that run them, and graphical-benchmarks, compile them. -->
+        <fractal.graphicalBenchmarkDrivers.exclude>com/shangin/fractal/ui/*Benchmark.java</fractal.graphicalBenchmarkDrivers.exclude>
+        <fractal.graphicalBenchmarkDrivers.compiled>false</fractal.graphicalBenchmarkDrivers.compiled>
     </properties>
 
     <dependencies>
@@ -65,6 +69,11 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>${maven.compiler.version}</version>
+                <configuration>
+                    <excludes>
+                        <exclude>${fractal.graphicalBenchmarkDrivers.exclude}</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <id>default-testCompile</id>
@@ -87,6 +96,7 @@
                     <argLine>--enable-native-access=org.lwjgl,com.shangin.fractal --add-exports=javafx.graphics/com.sun.javafx.stage=com.shangin.fractal --add-exports=javafx.graphics/com.sun.javafx.tk=com.shangin.fractal --add-modules=ALL-MODULE-PATH,jdk.jfr --add-reads=com.shangin.fractal=jdk.jfr --sun-misc-unsafe-memory-access=deny ${fractal.test.platformOptions}</argLine>
                     <systemPropertyVariables>
                         <fractal.gpu.enabled>false</fractal.gpu.enabled>
+                        <fractal.graphicalBenchmarkDrivers.compiled>${fractal.graphicalBenchmarkDrivers.compiled}</fractal.graphicalBenchmarkDrivers.compiled>
                     </systemPropertyVariables>
                     <!-- Keep tests that start the application out of the developer's real
                          Windows and Linux data; a test JVM cannot override its environment. -->
@@ -234,40 +244,66 @@
                 </plugins>
             </build>
         </profile>
+        <!-- Compiles the graphical benchmark drivers without changing the main class, for
+             frozen benchmark builds and inspection: -Pgraphical-benchmarks or
+             -Dfractal.graphicalBenchmarks=true. -->
+        <profile>
+            <id>graphical-benchmarks</id>
+            <activation>
+                <property><name>fractal.graphicalBenchmarks</name><value>true</value></property>
+            </activation>
+            <properties>
+                <!-- Matches no source, so the graphical benchmark drivers are compiled. -->
+                <fractal.graphicalBenchmarkDrivers.exclude>graphical-benchmark-drivers-included</fractal.graphicalBenchmarkDrivers.exclude>
+                <fractal.graphicalBenchmarkDrivers.compiled>true</fractal.graphicalBenchmarkDrivers.compiled>
+            </properties>
+        </profile>
         <profile>
             <id>palette-benchmark</id>
             <properties>
                 <fractal.mainClass>com.shangin.fractal/com.shangin.fractal.ui.PaletteRecolorBenchmark</fractal.mainClass>
+                <fractal.graphicalBenchmarkDrivers.exclude>graphical-benchmark-drivers-included</fractal.graphicalBenchmarkDrivers.exclude>
+                <fractal.graphicalBenchmarkDrivers.compiled>true</fractal.graphicalBenchmarkDrivers.compiled>
             </properties>
         </profile>
         <profile>
             <id>interaction-latency</id>
             <properties>
                 <fractal.mainClass>com.shangin.fractal/com.shangin.fractal.ui.InteractionLatencyBenchmark</fractal.mainClass>
+                <fractal.graphicalBenchmarkDrivers.exclude>graphical-benchmark-drivers-included</fractal.graphicalBenchmarkDrivers.exclude>
+                <fractal.graphicalBenchmarkDrivers.compiled>true</fractal.graphicalBenchmarkDrivers.compiled>
             </properties>
         </profile>
         <profile>
             <id>gpu-render-benchmark</id>
             <properties>
                 <fractal.mainClass>com.shangin.fractal/com.shangin.fractal.ui.GpuRenderBenchmark</fractal.mainClass>
+                <fractal.graphicalBenchmarkDrivers.exclude>graphical-benchmark-drivers-included</fractal.graphicalBenchmarkDrivers.exclude>
+                <fractal.graphicalBenchmarkDrivers.compiled>true</fractal.graphicalBenchmarkDrivers.compiled>
             </properties>
         </profile>
         <profile>
             <id>gpu-resident-benchmark</id>
             <properties>
                 <fractal.mainClass>com.shangin.fractal/com.shangin.fractal.ui.GpuResidentRenderBenchmark</fractal.mainClass>
+                <fractal.graphicalBenchmarkDrivers.exclude>graphical-benchmark-drivers-included</fractal.graphicalBenchmarkDrivers.exclude>
+                <fractal.graphicalBenchmarkDrivers.compiled>true</fractal.graphicalBenchmarkDrivers.compiled>
             </properties>
         </profile>
         <profile>
             <id>gpu-julia-benchmark</id>
             <properties>
                 <fractal.mainClass>com.shangin.fractal/com.shangin.fractal.ui.GpuJuliaBenchmark</fractal.mainClass>
+                <fractal.graphicalBenchmarkDrivers.exclude>graphical-benchmark-drivers-included</fractal.graphicalBenchmarkDrivers.exclude>
+                <fractal.graphicalBenchmarkDrivers.compiled>true</fractal.graphicalBenchmarkDrivers.compiled>
             </properties>
         </profile>
         <profile>
             <id>julia-explorer-latency</id>
             <properties>
                 <fractal.mainClass>com.shangin.fractal/com.shangin.fractal.ui.JuliaExplorerLatencyBenchmark</fractal.mainClass>
+                <fractal.graphicalBenchmarkDrivers.exclude>graphical-benchmark-drivers-included</fractal.graphicalBenchmarkDrivers.exclude>
+                <fractal.graphicalBenchmarkDrivers.compiled>true</fractal.graphicalBenchmarkDrivers.compiled>
             </properties>
         </profile>
         <!-- MoltenVK is bundled in lwjgl-vulkan's macOS native artifact. -->

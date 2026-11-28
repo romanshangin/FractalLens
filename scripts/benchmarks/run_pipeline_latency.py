@@ -72,6 +72,9 @@ def main():
     java = args.java.resolve()
     if manifest["java_sha256"] != sha(java):
         raise ValueError("Run with the JDK used to build the snapshot")
+    driver = "classes/" + MAIN.split("/", 1)[1].replace(".", "/") + ".class"
+    if driver not in manifest["files"]:
+        raise ValueError("Snapshot lacks the graphical benchmark driver; rebuild it with prepare_baseline_build.py")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     (output / ".gitignore").write_text("javafx-cache-*/\ntmp/\n*.jfr\n")

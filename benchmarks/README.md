@@ -25,6 +25,12 @@ observations/logs/exploration stay private; not every analysis replays publicly.
   [rejected worker preparation experiment](PRISM_PIPELINE_RESULTS.md#bounded-worker-preparation-experiment-2026-10-29) and
   [Spaces presentation validation](SPACE_SWITCH_VALIDATION.md).
 
+Graphical benchmark drivers (`com.shangin.fractal.ui.*Benchmark`, launched by the
+`javafx:run` profiles such as `-Pinteraction-latency`) are compiled only by those
+profiles or `-Pgraphical-benchmarks` (`-Dfractal.graphicalBenchmarks=true`); the
+default application module omits them. Entry points, profile ids and commands are
+unchanged, and `prepare_baseline_build.py` frozen builds still contain them.
+
 Fresh outputs/current `scripts/benchmarks/` drivers:
 [scripts/validation](../scripts/README.md). Recorded paths/hashes stay historical.
 Select `policies/` intentionally: rejected candidates coexist with final gates;

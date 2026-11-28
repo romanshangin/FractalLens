@@ -36,6 +36,8 @@ acceptance follows `AGENTS.md`; analyzer tests do not execute campaigns.
 
 [Orchestrator/check harness](../docs/development/TASK_ORCHESTRATOR.md);
 [benchmark protocols/publication](../benchmarks/README.md). Historical commands
-retain original paths/hashes. `prepare_baseline_build.py` selects current/legacy
+retain original paths/hashes. `prepare_baseline_build.py` passes
+`-Dfractal.graphicalBenchmarks=true` so snapshots keep the opt-in graphical
+benchmark drivers (older revisions ignore it) and selects current/legacy
 native helpers by revision; moving tools neither changes snapshot identity nor
 reruns measurements.
