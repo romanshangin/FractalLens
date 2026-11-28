@@ -20,7 +20,7 @@ public record JuliaVideoTiming(Mode mode, BoundaryFieldSettings boundaryField) {
 
     public JuliaVideoTiming {
         Objects.requireNonNull(mode, "Timing mode must not be null");
-        if ((mode == Mode.BOUNDARY_SLOWDOWN) != (boundaryField != null)) {
+        if ((mode == Mode.BOUNDARY_SLOWDOWN) == (boundaryField == null)) {
             throw new IllegalArgumentException("A boundary field is required for, and only for, boundary slowdown");
         }
     }
