@@ -1180,7 +1180,7 @@ Windows and Intel/AMD Mac work stays in 8.7/8.8.
 
 ### Codebase maintenance
 
-- [ ] Share input rules between AppKit and JavaFX. Start with Julia parameter
+- [x] Share input rules between AppKit and JavaFX. Start with Julia parameter
   parsing and validation, then check PNG export dimensions for equivalent rules.
   Verify valid and invalid input in both presentations, including focus, draft
   retention, reset and cancel.

@@ -273,6 +273,57 @@ class FractalDialogsFxTest {
         return pixels;
     }
 
+    @Test void exportEditorHighlightsOnlyTheInvalidFieldInLightAndDark() throws Exception {
+        var dialog = fx(() -> FractalDialogs.exportSizeDialog(owner, new com.shangin.fractal.render.RenderTarget(640, 440)));
+        var invalid = javafx.css.PseudoClass.getPseudoClass("invalid");
+        try {
+            fx(() -> { dialog.show(); return null; });
+            fx(() -> {
+                dialog.getDialogPane().getScene().getPreferences().setColorScheme(ColorScheme.LIGHT);
+                snapshot(dialog, "export-light");
+                field(dialog, "export-width").setText("1");
+                primary(dialog).fire();
+                assertTrue(dialog.isShowing());
+                return null;
+            });
+            // The window grows for the error message on a later pulse.
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (fx(() -> dialog.getDialogPane().getHeight() + 0.5
+                    < dialog.getDialogPane().prefHeight(dialog.getDialogPane().getWidth()))) {
+                assertTrue(System.nanoTime() < deadline, "The dialog must grow for the validation message");
+                Thread.sleep(20);
+            }
+            fx(() -> {
+                var pane = dialog.getDialogPane();
+                TextField width = field(dialog, "export-width");
+                TextField height = field(dialog, "export-height");
+                javafx.scene.paint.Paint error = null;
+                for (ColorScheme scheme : List.of(ColorScheme.LIGHT, ColorScheme.DARK)) {
+                    pane.getScene().getPreferences().setColorScheme(scheme);
+                    pane.applyCss();
+                    assertTrue(width.getPseudoClassStates().contains(invalid), scheme.name());
+                    assertFalse(height.getPseudoClassStates().contains(invalid), scheme.name());
+                    error = borderColor(width);
+                    assertNotEquals(borderColor(height), error, scheme.name());
+                    snapshot(dialog, "export-" + scheme.name().toLowerCase(java.util.Locale.ROOT) + "-validation");
+                }
+                width.setText("640");
+                pane.applyCss();
+                assertFalse(width.getPseudoClassStates().contains(invalid));
+                assertNotEquals(error, borderColor(width), "A corrected draft loses the highlight");
+                assertFalse(pane.lookup("#dialog-validation-error").isVisible());
+                return null;
+            });
+        } finally {
+            fx(() -> { dialog.close(); return null; });
+        }
+    }
+
+    private static javafx.scene.paint.Paint borderColor(TextField field) {
+        var border = field.getBorder();
+        return border == null || border.getStrokes().isEmpty() ? null : border.getStrokes().getFirst().getTopStroke();
+    }
+
     @Test void juliaEditorResetsBothFieldsAndAppliesOnlyValidValues() throws Exception {
         JuliaParameters custom = new JuliaParameters(-0.4, 0.6);
         var dialog = fx(() -> FractalDialogs.juliaParametersDialog(owner, custom));

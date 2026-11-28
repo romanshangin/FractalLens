@@ -45,7 +45,11 @@ cannot update/dismiss newer status.
 
 Names include fractal/approximate center, no palette. **Export…** size action
 updates rough uncompressed RGBA estimate. Detail-dependent PNG compression makes
-this guidance, not prediction/strict size bound.
+this guidance, not prediction/strict size bound. The AppKit sheet and JavaFX
+fallback share the dimension rules: whole numbers of at least 2 within the
+memory budget. Only such drafts get an estimate. Export keeps the form open with
+an inline error and selects the invalid width, or the height when the height or
+the combined size is invalid.
 
 Window close/Quit during export asks to cancel/close. **No, Return**
 is initially focused/default/Escape; **Yes, Close** allows cancellation/shutdown.

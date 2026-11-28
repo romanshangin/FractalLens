@@ -1098,7 +1098,7 @@ messages through AppKit when the bridge is available:
 | Julia Parameters / Add Bookmark | Existing native field sheets | JavaFX owner-modal forms |
 | Settings (P2.6) | Native sheet with labelled iteration text fields and pop-up buttons | JavaFX owner-modal form with text fields and combo boxes |
 | Go to Coordinates | Native three-field sheet (Real, Imaginary, Zoom); exact decimal parsing, shared Java validation and a selectable hint with the deep-zoom state | JavaFX owner-modal form with the same fields and validation |
-| Export PNG dimensions | Native two-field sheet with the shared memory-budget validation and live size estimate | JavaFX owner-modal form |
+| Export PNG dimensions | Native two-field sheet with the shared memory-budget validation and live size estimate | JavaFX owner-modal form with the same validation, invalid-field selection and estimate |
 | Render/export/bookmark/preset errors | Asynchronous `NSAlert` sheet | JavaFX owner-modal alert |
 | Close while exporting (including system Quit) | Asynchronous `NSAlert` decision; Return/Escape defaults to returning | JavaFX owner-modal decision |
 | Edit Palette | Nonmodal native panel with position fields, color wells, add/remove and live gradient preview | Nonmodal JavaFX editor with the same preview |

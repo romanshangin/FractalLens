@@ -181,6 +181,19 @@ final class AppKitParameterProbe {
         }
     }
 
+    /** Types into the field's active editor, replacing its selection as a keyboard user would. */
+    static void typeIntoEditor(MemorySegment textField, String value) {
+        var editor = (MemorySegment) AppKitMenuProbe.message(textField, "currentEditor", ADDRESS);
+        if (editor.address() == 0) throw new AssertionError("Text field must be edited before typing");
+        try (Arena arena = Arena.ofConfined()) {
+            var typed = (MemorySegment) AppKitMenuProbe.message(objcClass("NSString", arena),
+                    "stringWithUTF8String:", ADDRESS,
+                    new java.lang.foreign.MemoryLayout[]{ADDRESS}, arena.allocateFrom(value));
+            AppKitMenuProbe.message(editor, "insertText:", null,
+                    new java.lang.foreign.MemoryLayout[]{ADDRESS}, typed);
+        }
+    }
+
     static MemorySegment objcClass(String name, Arena arena) {
         var objc = SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global());
         var method = Linker.nativeLinker().downcallHandle(objc.find("objc_getClass").orElseThrow(),

@@ -1,6 +1,5 @@
 package com.shangin.fractal.ui;
 
-import com.shangin.fractal.export.AdaptivePngExportService;
 import com.shangin.fractal.render.RenderTarget;
 import javafx.stage.Window;
 
@@ -48,21 +47,16 @@ final class MacFormSheet<T> extends MacParameterSheet<T> {
     }
 
     static MacFormSheet<RenderTarget> export(Window owner, RenderTarget target, Consumer<RenderTarget> apply) {
-        var sheet = new MacFormSheet<>(owner, apply, MacFormSheet::parseTarget, null, true);
+        var sheet = new MacFormSheet<>(owner, apply, ExportTargetInput::parse,
+                ExportTargetInput::invalidField, true);
         sheet.showFormNative("Export PNG", "Render a scene snapshot at independent dimensions. "
                         + "The center and vertical span stay fixed; width changes the horizontal span. "
                         + "Adaptive antialiasing is included. Cancel Export PNG stops the export. "
                         + "PNG uses up to roughly width × height × 4 bytes before compression.",
                 "Width (pixels)", "Height (pixels)", "export-width", "export-height",
                 Integer.toString(target.width()), Integer.toString(target.height()),
-                "Enter whole dimensions of at least 2 within the export size limit.", "Export…", false);
+                ExportTargetInput.ERROR, "Export…", false);
         return sheet;
-    }
-
-    static RenderTarget parseTarget(String width, String height) {
-        var target = new RenderTarget(Integer.parseInt(width.trim()), Integer.parseInt(height.trim()));
-        AdaptivePngExportService.validateTarget(target);
-        return target;
     }
 
     @Override int submit(String first, String second) {
@@ -77,25 +71,11 @@ final class MacFormSheet<T> extends MacParameterSheet<T> {
 
     @Override int invalidField(String first, String second) {
         // The completion handler revalidates; a submitted Go is final and needs no second check.
-        if (submitted) return 0;
-        if (validator != null) return validator.applyAsInt(first, second);
-        try { parser.apply(first, second); return 0; }
-        catch (IllegalArgumentException invalid) {
-            try {
-                if (Integer.parseInt(first.trim()) < 2) return 1;
-            } catch (NumberFormatException error) { return 1; }
-            return 2;
-        }
+        return submitted ? 0 : validator.applyAsInt(first, second);
     }
 
     @Override String estimate(String width, String height) {
-        if (!dimensions) return "";
-        try {
-            var target = parseTarget(width, height);
-            double mib = ((long) target.width() * target.height() * 4.0 + target.height()) / (1024 * 1024);
-            return String.format(java.util.Locale.ROOT,
-                    "PNG size: up to about %.1f MiB before compression. The saved file depends on image detail.", mib);
-        } catch (IllegalArgumentException invalid) { return "Enter valid dimensions to estimate the PNG size."; }
+        return dimensions ? ExportTargetInput.estimate(width, height) : "";
     }
 
     @Override T parse(String first, String second) { return parser.apply(first, second); }
