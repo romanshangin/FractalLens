@@ -456,7 +456,9 @@ Benchmarks are opt-in Maven profiles; never wire them into the default build.
   docs use `-DskipTests integration-test`).
 - JavaFX-launched (replace the `javafx:run` main class): `palette-benchmark`,
   `interaction-latency`, `julia-explorer-latency`, `gpu-render-benchmark`,
-  `gpu-resident-benchmark`, `gpu-diagnostics`. Example: `./mvnw -Ppalette-benchmark javafx:run`.
+  `gpu-resident-benchmark`, `gpu-julia-benchmark`, `gpu-diagnostics`. Example:
+  `./mvnw -Ppalette-benchmark javafx:run`. Their `ui/*Benchmark` drivers compile
+  only in these profiles or `-Pgraphical-benchmarks`, never in the default artifact.
 - Protocol-specific properties are in the matching `benchmarks/*_BENCHMARK.md`;
   paired A/B campaigns, frozen builds and analyzers live in `scripts/benchmarks/`.
 

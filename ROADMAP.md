@@ -1184,7 +1184,7 @@ Windows and Intel/AMD Mac work stays in 8.7/8.8.
   parsing and validation, then check PNG export dimensions for equivalent rules.
   Verify valid and invalid input in both presentations, including focus, draft
   retention, reset and cancel.
-- [ ] Compile graphical benchmark drivers only in opt-in builds. Preserve the
+- [x] Compile graphical benchmark drivers only in opt-in builds. Preserve the
   benchmark entry points, runner scripts and historical measurement identities.
   Verify that the default application artifact omits those drivers and that the
   documented benchmark commands still run.

@@ -111,7 +111,10 @@ def main():
             tar.extractall(source)
         archive.unlink()
     env = clean_environment(java)
-    command = [args.maven, "-o", "-q", "-DskipTests", "test-compile", "dependency:build-classpath",
+    # Frozen builds include the graphical benchmark drivers that pipeline runners launch.
+    # Revisions that predate the opt-in profile ignore the property and compile them anyway.
+    command = [args.maven, "-o", "-q", "-DskipTests", "-Dfractal.graphicalBenchmarks=true",
+               "test-compile", "dependency:build-classpath",
                "-Dmdep.includeScope=test", "-Dmdep.outputFile=target/baseline-classpath.txt"]
     with (output / "build.log").open("x") as log:
         subprocess.run(command, cwd=source, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
