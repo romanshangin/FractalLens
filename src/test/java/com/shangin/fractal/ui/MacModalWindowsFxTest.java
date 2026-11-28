@@ -170,6 +170,63 @@ class MacModalWindowsFxTest {
         fx(() -> { assertEquals(0, applied.get()); return null; });
     }
 
+    @Test void exportSelectsTheInvalidFieldAndExportsTheCorrectedTarget() throws Exception {
+        var result = new CompletableFuture<RenderTarget>();
+        var sheet = fx(() -> MacFormSheet.export(owner, new RenderTarget(640, 440), result::complete));
+        fx(() -> {
+            var width = AppKitParameterProbe.field(sheet, "first");
+            var height = AppKitParameterProbe.field(sheet, "second");
+            var error = AppKitParameterProbe.field(sheet, "error");
+            assertEquals("PNG size: up to about 1.1 MiB before compression. The saved file depends on image detail.",
+                    AppKitParameterProbe.text(sheet, "estimate"));
+            AppKitParameterProbe.text(sheet, "first", "1");
+            AppKitParameterProbe.action(sheet, "apply");
+            assertTrue(AppKitParameterProbe.showing(sheet));
+            assertFalse(AppKitParameterProbe.hidden(error));
+            assertEquals(ExportTargetInput.ERROR, AppKitParameterProbe.stringValue(error));
+            assertTrue(AppKitParameterProbe.editing(width), "Focus moves to the invalid width");
+            assertFalse(AppKitParameterProbe.editing(height));
+            // Typing replaces the whole draft only when the invalid draft is selected.
+            AppKitParameterProbe.typeIntoEditor(width, "2147483647");
+            assertEquals("2147483647", AppKitParameterProbe.stringValue(width));
+            AppKitParameterProbe.text(sheet, "second", "2147483647");
+            AppKitParameterProbe.action(sheet, "apply");
+            assertTrue(AppKitParameterProbe.showing(sheet), "A target above the memory budget keeps the sheet open");
+            assertEquals(ExportTargetInput.ERROR, AppKitParameterProbe.stringValue(error));
+            assertTrue(AppKitParameterProbe.editing(height), "The combined size selects the height");
+            assertEquals("2147483647", AppKitParameterProbe.stringValue(width));
+            assertEquals(ExportTargetInput.ESTIMATE_UNAVAILABLE, AppKitParameterProbe.text(sheet, "estimate"));
+            AppKitParameterProbe.typeIntoEditor(height, "41");
+            assertEquals("41", AppKitParameterProbe.stringValue(height));
+            AppKitParameterProbe.text(sheet, "first", "67");
+            AppKitParameterProbe.action(sheet, "apply");
+            return null;
+        });
+        assertEquals(new RenderTarget(67, 41), result.get(10, TimeUnit.SECONDS));
+        fx(() -> { assertFalse(sheet.isOpen()); return null; });
+    }
+
+    @Test void exportCancelAfterAnErrorDiscardsTheDraft() throws Exception {
+        var applied = new AtomicInteger();
+        var closed = new CompletableFuture<Void>();
+        fx(() -> {
+            var sheet = MacFormSheet.export(owner, new RenderTarget(640, 440), ignored -> applied.incrementAndGet());
+            sheet.onClosed(() -> closed.complete(null));
+            AppKitParameterProbe.text(sheet, "second", "abc");
+            AppKitParameterProbe.action(sheet, "apply");
+            assertTrue(AppKitParameterProbe.showing(sheet));
+            assertTrue(AppKitParameterProbe.editing(AppKitParameterProbe.field(sheet, "second")));
+            AppKitParameterProbe.action(sheet, "cancel");
+            return null;
+        });
+        closed.get(10, TimeUnit.SECONDS);
+        fx(() -> {
+            assertFalse(MacParameterSheet.hasOpenSheet(owner));
+            assertEquals(0, applied.get());
+            return null;
+        });
+    }
+
     @Test void paletteAddsRemovesValidatesAndPreservesArgb() throws Exception {
         var result = new CompletableFuture<List<ColorStop>>();
         var initial = List.of(new ColorStop(0, 0x20804020), new ColorStop(1, 0xff123456));

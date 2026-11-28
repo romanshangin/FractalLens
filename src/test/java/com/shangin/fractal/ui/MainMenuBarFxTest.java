@@ -149,12 +149,24 @@ class MainMenuBarFxTest {
             TextField height = input(dialog.getDialogPane(), "export-height");
             width.setText("2147483647");
             height.setText("2147483647");
+            assertEquals(ExportTargetInput.ESTIMATE_UNAVAILABLE, ((javafx.scene.control.Label) dialog
+                    .getDialogPane().lookup("#export-size-estimate")).getText());
             confirm(dialog.getDialogPane());
             assertTrue(dialog.isShowing());
             assertEquals("2147483647", width.getText());
             assertTrue(dialog.getDialogPane().lookup("#dialog-validation-error").isVisible());
+            assertSame(height, height.getScene().getFocusOwner());
+            assertEquals(ExportTargetInput.ERROR, height.getAccessibleHelp());
+            assertNull(width.getAccessibleHelp());
+            width.setText("1");
+            confirm(dialog.getDialogPane());
+            assertSame(width, width.getScene().getFocusOwner());
+            assertEquals(ExportTargetInput.ERROR, width.getAccessibleHelp());
+            assertNull(height.getAccessibleHelp());
             width.setText("3840");
             height.setText("2160");
+            assertFalse(dialog.getDialogPane().lookup("#dialog-validation-error").isVisible());
+            assertNull(width.getAccessibleHelp());
             assertTrue(((javafx.scene.control.Label) dialog.getDialogPane()
                     .lookup("#export-size-estimate")).getText().contains("31.6 MiB"));
             assertTrue(dialog.getDialogPane().getButtonTypes().stream()

@@ -2,7 +2,6 @@ package com.shangin.fractal.ui;
 
 import com.shangin.fractal.app.BookmarkStore;
 import com.shangin.fractal.render.RenderTarget;
-import com.shangin.fractal.export.AdaptivePngExportService;
 
 import com.shangin.fractal.coloring.ColorStop;
 import javafx.scene.control.Control;
@@ -146,19 +145,13 @@ final class FractalDialogs {
         estimate.setId("export-size-estimate");
         estimate.setWrapText(true);
         estimate.getStyleClass().add("dialog-hint");
-        Runnable updateEstimate = () -> {
-            try {
-                RenderTarget target = parseExportTarget(width, height);
-                double mib = ((long) target.width() * target.height() * 4.0 + target.height()) / (1024 * 1024);
-                estimate.setText(String.format(java.util.Locale.ROOT,
-                        "PNG size: up to about %.1f MiB before compression. "
-                        + "The saved file is usually smaller; its size depends on image detail.", mib));
-            } catch (IllegalArgumentException exception) {
-                estimate.setText("Enter valid dimensions to estimate the PNG size.");
-            }
-        };
-        width.textProperty().addListener(ignored -> updateEstimate.run());
-        height.textProperty().addListener(ignored -> updateEstimate.run());
+        Runnable updateEstimate = () -> estimate.setText(ExportTargetInput.estimate(width.getText(), height.getText()));
+        for (TextField field : List.of(width, height)) {
+            field.textProperty().addListener(ignored -> {
+                updateEstimate.run();
+                if (error.isVisible()) validateExportTarget(dialog, width, height, error, false);
+            });
+        }
         updateEstimate.run();
         VBox content = new VBox(14, hint, fields, estimate, error);
         content.getStyleClass().add("dialog-body");
@@ -168,28 +161,32 @@ final class FractalDialogs {
         DialogAppearance.install(dialog, owner, () -> width);
         Button confirm = DialogAppearance.buttons(dialog, export, ButtonType.CANCEL);
         confirm.addEventFilter(ActionEvent.ACTION, event -> {
-            try {
-                var target = parseExportTarget(width, height);
-                AdaptivePngExportService.validateTarget(target);
-            } catch (IllegalArgumentException exception) {
-                showError(dialog, error, exception.getMessage());
-                event.consume();
-            }
+            if (!validateExportTarget(dialog, width, height, error, true)) event.consume();
         });
         width.setOnAction(event -> { confirm.fire(); event.consume(); });
         height.setOnAction(event -> { confirm.fire(); event.consume(); });
-        dialog.setResultConverter(button -> button == export ? parseExportTarget(width, height) : null);
+        dialog.setResultConverter(button -> button == export
+                ? ExportTargetInput.parse(width.getText(), height.getText()) : null);
         return dialog;
     }
 
-    private static RenderTarget parseExportTarget(
-            TextField width, TextField height) {
-        try {
-            return new RenderTarget(
-                    Integer.parseInt(width.getText().trim()), Integer.parseInt(height.getText().trim()));
-        } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("Width and height must be whole numbers of at least 2");
+    private static boolean validateExportTarget(Dialog<?> dialog, TextField width, TextField height,
+                                                Label error, boolean focus) {
+        int invalidIndex = ExportTargetInput.invalidField(width.getText(), height.getText());
+        List<TextField> fields = List.of(width, height);
+        for (int i = 0; i < fields.size(); i++) {
+            boolean invalid = invalidIndex == i + 1;
+            fields.get(i).pseudoClassStateChanged(PseudoClass.getPseudoClass("invalid"), invalid);
+            fields.get(i).setAccessibleHelp(invalid ? ExportTargetInput.ERROR : null);
         }
+        if (invalidIndex == 0) {
+            clearError(dialog, error);
+            return true;
+        }
+        showError(dialog, error, ExportTargetInput.ERROR);
+        TextField firstInvalid = fields.get(invalidIndex - 1);
+        if (focus) { firstInvalid.requestFocus(); firstInvalid.selectAll(); }
+        return false;
     }
 
     /** The JavaFX Go to Coordinates editor; its result is Go after an applied or no-op Go, else empty. */
