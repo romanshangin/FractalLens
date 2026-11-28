@@ -735,6 +735,132 @@ implementation; do not assume existing escape-time, deep-zoom or cache rules app
 
 ### Animation and video export
 
+#### Julia parameter video from Explore Julia Parameters
+
+The first, narrower video milestone. The Julia view, formula, palette and
+iteration limit stay fixed; only the binary64 constant `c` moves along a path on
+the Mandelbrot map, so it needs no deep-zoom coordinate interpolation and no
+transitions between scene types. The encoder pipeline it introduces is reused
+by journey video export below.
+
+Owner decisions (2026-11-28):
+
+- Path: keyframe points placed on the map, joined by a centripetal Catmull-Rom
+  spline through the points; points can be moved and deleted.
+- Timing: uniform speed by path length with eased start and end; slowing near
+  the Mandelbrot boundary is an option.
+- Initial formats: PNG image sequence on every platform; MP4 (H.264, HEVC)
+  through AVFoundation on macOS only. No bundled ffmpeg or other encoder.
+- Fast GPU quality is a labeled draft: its frames need not match PNG export,
+  and it is unavailable (not silently replaced by CPU) without GPU support.
+- Histogram coloring is not available for video; the dialog explains why.
+
+Work order: path and timeline model -> CPU rendering and PNG sequence -> path
+editor and preview -> MP4 -> Fast GPU. The first end-to-end result checks the
+path, framing, frame quality and cancellation before codecs and the GPU add
+their own acceptance.
+
+Tasks:
+
+- [ ] **Path and timeline model:** an immutable animation description holding
+  the base Julia scene, keyframe points, interpolation, timing mode, duration,
+  frame rate, output size, render quality and format. One deterministic
+  timeline shared by preview and export:
+  - frame count is `round(duration × fps)` (half up, at least 2); frame `i`
+    has timestamp `i / fps`, so 5 s at 30 fps gives 150 frames, frame 0 shows
+    the first point, frame 149 shows the last point exactly and stays on screen
+    until the end of the fifth second;
+  - the actual duration is `N / fps` for the rounded frame count `N` (1.05 s at
+    30 fps gives 32 frames, about 1.067 s); the dialog shows it, and preview,
+    MP4 timestamps and tests use it; a PNG sequence's duration follows from the
+    frame rate in its manifest;
+  - two points give a straight segment; consecutive coincident points are
+    merged (a path that collapses to one point is rejected); the curve may leave
+    the visible map area, and `c` outside the map is allowed as long as it is
+    finite;
+  - boundary slowdown uses a boundary field computed for the export at a fixed
+    resolution and iteration count recorded in the job, never the explorer's
+    asynchronously loaded thumbnail field, so repeated exports give identical
+    `c` values; the offline timeline is built only after that field is ready.
+
+  Validate before any rendering: at least two distinct points, size limits,
+  even dimensions for MP4, frame rate and duration bounds, estimated frame count
+  and disk space. Test the frame index -> `c` mapping without rendering. An
+  editable animation project file stays optional.
+- [ ] **Render job manifest:** a versioned JSON manifest written with every job:
+  scene snapshot, path, timeline, output size, render quality and the AA
+  algorithm version, format and encoder settings. Resume compares the manifest
+  and skips only complete frames of a compatible job.
+- [ ] **Offline CPU frame rendering:** render frames off the JavaFX thread with a
+  bounded render -> encoder queue, frame N of M progress with remaining-time
+  estimate, and cancellation that waits for workers to stop. Reuse the PNG
+  export pipeline and its framing: changing the aspect ratio keeps the exact
+  center and decimal vertical span of the Julia view, with square pixel spacing
+  ([PNG export](docs/architecture/PNG_EXPORT.md#contract)). The iteration limit
+  is fixed for the whole video. Base is the export base pass without AA.
+  Antialiased uses the same fixed adaptive algorithm as PNG export (regular
+  2×2–8×8 samples, `AdaptivePngExportService`), not the interactive display
+  modes in `AntialiasSettings`; the manifest records the algorithm's version
+  identifier, and it works when interactive AA is off.
+- [ ] **PNG sequence writer:** a new job requires an empty destination folder
+  and refuses a non-empty one, so frames of an earlier sequence can never
+  remain after a shorter export. An existing folder is accepted only to resume
+  the job of a compatible manifest found there. Each frame is written through a
+  temporary file and moved into place when complete. After cancellation or
+  failure the completed frames stay for resume; partial frames are removed.
+- [ ] **Path editor in Explore Julia Parameters:** add, move and delete points on
+  the map, draw the spline, and preview motion along the shared timeline with
+  the live renderer.
+- [ ] **Export dialog and progress:** size presets (720p, 1080p, 1440p, 4K) and a
+  custom size, duration, frame rate, render quality (Fast GPU, Base,
+  Antialiased), format and destination. MP4 compression settings (codec,
+  quality/bitrate) are a separate group from render quality. Unavailable
+  options are disabled and explained. Native macOS sheet with a JavaFX
+  fallback; progress window with Cancel; encoder and disk errors keep the
+  entered settings.
+- [ ] **macOS MP4 encoder:** H.264 and HEVC through AVFoundation in the
+  `src/main/macos` bridge. Before rendering, check that each codec accepts the
+  chosen size and compression settings for the MP4 container (for example
+  `AVAssetWriter canApplyOutputSettings:forMediaType:`). Report a missing or
+  failing native bridge (MP4 disabled with a reason, PNG still available,
+  startup on other platforms unaffected) separately from a failure of one job.
+  The file is written to a temporary file and published whole only after
+  successful completion; cancellation or failure leaves an existing destination
+  untouched, and MP4 export restarts from the beginning.
+- [ ] **Fast GPU draft rendering:** requires an explicit change of the current
+  GPU contract, which forbids exporting the approximate Julia preview
+  ([Julia GPU paths](docs/platform/GPU_RUNTIME.md#julia-gpu-paths)); the file
+  and dialog must label the output as an approximate draft. Check suitability
+  for the whole sequence before rendering: output grid, palette and every `c`
+  of the timeline, not only the keyframes. Decide whether the bright-point
+  filter applies. Define behavior when the device is lost mid-job (stop with a
+  stated error, keep completed PNG frames, no CPU substitution). Compare with
+  the CPU reference to measure spatial differences and temporal flicker on
+  motion rather than a single per-pixel tolerance, since boundary pixels may
+  differ by the full color range.
+- [ ] **Acceptance:** deterministic path and timeline fixtures (frame count,
+  actual duration after rounding, timestamps, endpoints, coincident points,
+  two-point paths, repeatable boundary slowdown); correct frame order and
+  duration. Rendered CPU frames before encoding and PNG sequence frames match
+  standalone export exactly: Base against the export base pass, Antialiased
+  against PNG export with the same adaptive AA algorithm version. Decoded MP4 is checked for dimensions, frame count and order,
+  timestamps and quality against the encoder input, not for exact equality.
+  Cover cancellation during partial work, resume with compatible and changed
+  manifests, a new export into a folder holding a longer earlier sequence
+  (refused, no frames mixed), invalid parameters, encoder/disk failures and
+  destination preservation. Measure time, memory and storage at 1080p and 4K with 300 and
+  1000 iterations under sleep inhibition, separately from interactive timings
+  (9.9). Verify playback of exported files, dialog behavior (focus, Enter,
+  Escape, Cancel, validation) in light and dark appearance, and PNG-only export
+  on Windows and Linux. Document the workflow in `docs/platform/MACOS_UI.md`
+  and the job/manifest format in `docs/architecture/`.
+- [ ] **Deferred:** MP4 on Windows through Media Foundation; an optional
+  user-installed `ffmpeg` for Linux and WebM; GIF/APNG; recording a drag as
+  editable keyframes; Histogram coloring with normalization frozen across the
+  video.
+
+#### Journey video export
+
 - [ ] **Journey video export:** author keyframes for view position/zoom and
   supported formula, Julia and palette parameters; configure duration, frame
   rate, output dimensions and quality. Define interpolation, exact deep-zoom
