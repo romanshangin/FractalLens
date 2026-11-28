@@ -54,6 +54,9 @@ platform location with both apps closed. Schema is unchanged.
 - interactive antialiasing render modes for standard zoom (`renderMode`) and
   deep zoom (`deepZoomRenderMode`): `BASE_ONLY`, `FAST` or `REFINED`.
 
+Binary64 numbers are written as their shortest round-trip decimal; negative
+zero is written as `0.0`, the value a decimal reads back as.
+
 Viewport strings are stored and restored without rounding. On restore the working
 precision is the larger of the depth budget (integer digits, scale depth and guard
 digits) and the stored digit count; guard digits are not added again to values that

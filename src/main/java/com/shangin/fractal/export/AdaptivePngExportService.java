@@ -44,6 +44,12 @@ import java.util.function.IntConsumer;
 /** Exports scene snapshots or completed frames with adaptive 2x2–8x8 sampling. */
 public final class AdaptivePngExportService implements AutoCloseable {
 
+    /**
+     * Identifies the adaptive antialiasing algorithm (regular sample grids, tile size and edge
+     * thresholds) in render job manifests; change it whenever exported pixels could change.
+     */
+    public static final String ALGORITHM_VERSION = "adaptive-regular-2x2-8x8/v1";
+
     static final int MIN_SAMPLE_GRID = 2;
     static final int MEDIUM_SAMPLE_GRID = 4;
     static final int MAX_SAMPLE_GRID = 8;

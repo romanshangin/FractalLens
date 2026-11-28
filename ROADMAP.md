@@ -762,7 +762,7 @@ their own acceptance.
 
 Tasks:
 
-- [ ] **Path and timeline model:** an immutable animation description holding
+- [x] **Path and timeline model:** an immutable animation description holding
   the base Julia scene, keyframe points, interpolation, timing mode, duration,
   frame rate, output size, render quality and format. One deterministic
   timeline shared by preview and export:
@@ -787,10 +787,18 @@ Tasks:
   even dimensions for MP4, frame rate and duration bounds, estimated frame count
   and disk space. Test the frame index -> `c` mapping without rendering. An
   editable animation project file stays optional.
-- [ ] **Render job manifest:** a versioned JSON manifest written with every job:
+  Implemented (2026-11-28): `JuliaVideo`, `JuliaVideoPath`, `JuliaVideoTimeline`
+  and `JuliaVideoBoundaryField`; see
+  [Julia video job](docs/architecture/JULIA_VIDEO_JOB.md). The disk-space check
+  covers PNG sequences; MP4 storage is estimated with the MP4 encoder settings.
+- [x] **Render job manifest:** a versioned JSON manifest written with every job:
   scene snapshot, path, timeline, output size, render quality and the AA
   algorithm version, format and encoder settings. Resume compares the manifest
   and skips only complete frames of a compatible job.
+  Implemented (2026-11-28): `JuliaVideoJobManifest` schema version 1 with strict
+  resume compatibility (identical manifest, PNG sequence only). Detecting complete
+  frames belongs to the PNG sequence writer; MP4 encoder settings join the
+  manifest in a new schema version with the MP4 encoder.
 - [ ] **Offline CPU frame rendering:** render frames off the JavaFX thread with a
   bounded render -> encoder queue, frame N of M progress with remaining-time
   estimate, and cancellation that waits for workers to stop. Reuse the PNG
