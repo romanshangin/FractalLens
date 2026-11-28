@@ -60,6 +60,7 @@
   "benchmarks/VALIDITY_MASK_OPTIMIZATION.md",
   "benchmarks/VIEWPORT_PRECISION_RESULTS.md",
   "benchmarks/VIEWPORT_PRECISION_SUMMARY.csv",
+  "benchmarks/VULKAN_HOST_BUFFER_VALIDATION.md",
   "benchmarks/WIDE_PREVIEW_SUMMARY.csv",
   "benchmarks/WIDE_PREVIEW_VALIDATION.md",
   "benchmarks/baseline-9-1-fx-fixed-20260907/summary.csv",

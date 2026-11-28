@@ -1188,7 +1188,7 @@ Windows and Intel/AMD Mac work stays in 8.7/8.8.
   benchmark entry points, runner scripts and historical measurement identities.
   Verify that the default application artifact omits those drivers and that the
   documented benchmark commands still run.
-- [ ] Consolidate repeated Vulkan host-visible buffer management. Preserve each
+- [x] Consolidate repeated Vulkan host-visible buffer management. Preserve each
   kernel's allocation budget, synchronization and CPU fallback. Validate cleanup
   after partial allocation failures, GPU output against the CPU reference and
   affected frame latency on supported hardware.

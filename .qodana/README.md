@@ -138,6 +138,39 @@ migrated baseline gave 58 unchanged, zero new, exit 0, and `check_qodana.py` acc
 the result. This is local evidence only, not the GitHub run; raw logs and reports
 stay private.
 
+## Reviewed Vulkan host-visible buffer consolidation (PR #100, 2026-11-28)
+
+PR #100 replaced the four inner kernel `Buffer` classes with a shared
+`VulkanHostBuffer`. Its first CI analysis, at `b37f3ca`, found 17 unchanged and
+36 new `AutoCloseableResource` findings.
+
+- 28 are accepted kernel entries whose lines shifted after unused imports and the
+  inner classes were removed. Rule, message and column match the saved entries,
+  and the source line is byte-identical to the one on `main` at `0b94e64`.
+- Four are accepted `VkDescriptorBufferInfo` entries whose line changed only from
+  field access to accessor calls (`buffer.handle` to `buffer.handle()`,
+  `.bytes` to `.bytes()`). Rule, message and column match.
+- Three are the accepted owner-managed `'Buffer'` entries in the palette, Julia
+  preview and resident kernels. They are now
+  `buffers[index] = newBuffer(...)`: the same slot assignment, owned by the
+  kernel's `buffers` array and closed in `close()`. Only the class name in the
+  message and the column changed.
+- One `VkMappedMemoryRange` in `VulkanHostBuffer` replaced the four accepted kernel
+  copies. It was fixed in code instead: the flush/invalidate call now passes a
+  single stack-allocated `VkMappedMemoryRange` to the single-range LWJGL overload,
+  and no `.get(0)` view remains.
+
+The 35 locations, fingerprints and the three messages were migrated, so no new
+contract was accepted (43 owner/stack-managed entries remain listed). The two
+Mandelbrot `'Buffer'` entries and the four kernel `VkMappedMemoryRange` entries are
+now resolved (`absent`), which the gate allows.
+
+Pinned-image local analysis on a disposable clone of `b37f3ca` reproduced the
+17 + 36 findings. A fresh clone with the code fix and the migrated baseline gave
+52 unchanged, zero new, `executionSuccessful: true`, exit 0, and
+`scripts/quality/check_qodana.py` accepted all 52. This is local evidence only,
+not the GitHub run; raw logs and reports stay private.
+
 ## Acceptance and report handling
 
 CI freshly imports Maven without IDE metadata, compiles production/tests with

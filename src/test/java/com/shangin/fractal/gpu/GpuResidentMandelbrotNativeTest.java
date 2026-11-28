@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 @EnabledIfSystemProperty(named = "fractal.gpu.residentNative", matches = "true")
 class GpuResidentMandelbrotNativeTest {
@@ -72,6 +73,46 @@ class GpuResidentMandelbrotNativeTest {
                 assertTrue(differing < cpuColors.length / 100, scene.name());
                 assertTrue(maximumChannelError <= 1, scene.name());
             }
+        }
+    }
+
+    @Test
+    void budgetRefusalAfterPartialAllocationFallsBackAndLeavesTheDeviceUsable() throws Exception {
+        assumeFalse(Boolean.getBoolean("fractal.gpu.expectUnavailable"),
+                "The budget refusal needs a working GPU");
+        int width = 384, height = 256;
+        RenderJob job = new RenderJob(FormulaDefinition.forPreset(FractalPreset.MANDELBROT, OrbitTrap.NONE),
+                new Viewport(-0.75, 0, 2.4), width, height, 300, RenderPriority.center(), Optional.empty());
+        RenderGrid grid = RenderGrid.from(job.viewport(), width, height);
+        var coloring = new SmoothPaletteColoring(PalettePreset.ICE.palette());
+        String previous = System.getProperty("fractal.gpu.resident.maxBytes");
+        // The axis buffer (about 8 KB) fits 64 KiB; the sample buffer (several hundred KB) does not.
+        System.setProperty("fractal.gpu.resident.maxBytes", Long.toString(64L * 1024));
+        try (GpuRuntime runtime = GpuRuntimeFactory.createDefault()) {
+            assertTrue(runtime.isUsableFor(GpuNumericCapability.FLOAT32), runtime.capabilityReport().toString());
+            var refused = runtime.renderResidentMandelbrot(
+                    new GpuResidentMandelbrotRequest(job, grid, coloring, new int[width * height]));
+            assertTrue(refused.isEmpty(), "A budget refusal must fall back to the CPU");
+            assertFalse(runtime.isUsableFor(GpuNumericCapability.FLOAT32));
+            assertEquals(GpuRuntimeState.UNAVAILABLE, runtime.capabilityReport().state());
+            assertTrue(runtime.capabilityReport().detail().contains("Resident allocation budget exceeded"),
+                    runtime.capabilityReport().detail());
+        } finally {
+            if (previous == null) System.clearProperty("fractal.gpu.resident.maxBytes");
+            else System.setProperty("fractal.gpu.resident.maxBytes", previous);
+        }
+        try (GpuRuntime runtime = GpuRuntimeFactory.createDefault();
+             var backend = new DirectDoubleRenderBackend()) {
+            int[] gpuColors = new int[width * height];
+            runtime.renderResidentMandelbrot(
+                    new GpuResidentMandelbrotRequest(job, grid, coloring, gpuColors)).orElseThrow();
+            RenderFrame cpu = RenderFrame.create(job, grid);
+            backend.render(cpu, () -> false, ignored -> {}, null);
+            int[] cpuColors = new int[width * height];
+            new FractalColorizer().color(cpu.samplePlane(), IntBuffer.wrap(cpuColors), coloring);
+            int differing = 0;
+            for (int i = 0; i < cpuColors.length; i++) if (cpuColors[i] != gpuColors[i]) differing++;
+            assertTrue(differing < cpuColors.length / 100, "differing=" + differing);
         }
     }
 
