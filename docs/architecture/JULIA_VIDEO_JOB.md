@@ -1,0 +1,156 @@
+# Julia parameter video: timeline and job manifest
+
+`ROADMAP.md`, "Julia parameter video from Explore Julia Parameters", owns the
+requirements and acceptance. This document records the implemented model: the
+immutable video description, the deterministic timeline and the versioned job
+manifest. Rendering, the PNG sequence writer, the path editor, the export dialog,
+MP4 and Fast GPU are not implemented yet.
+
+## Video description
+
+`scene/JuliaVideo` is immutable and validated before any rendering:
+
+- the base scene must be a Julia scene; its view, formula, palette and iteration
+  settings stay fixed and only the binary64 constant `c` moves. The stored base
+  scene carries the path's first point as its constant;
+- histogram coloring is rejected, because each frame would normalize its colors
+  separately (an orbit trap overrides the histogram flag, so it is accepted);
+- the duration is a decimal (more than 0, at most 3600 s, at most 9 decimal
+  places), kept exactly as entered after removing trailing zeros; the frame rate is an integer from 1 to
+  120 frames per second;
+- the output size is 16 to 8192 pixels per side; MP4 formats need an even width
+  and height. The export memory budget is checked again before rendering;
+- render quality is `FAST_GPU_DRAFT`, `BASE` or `ANTIALIASED`; the format is
+  `PNG_SEQUENCE`, `MP4_H264` or `MP4_HEVC`.
+
+The frame count is `round(duration × fps)`, half up on the decimal value, and at
+least 2. Frame `i` has timestamp `i / fps`; the actual duration is
+`frameCount / fps` (5 s at 30 fps gives 150 frames and 5 s; 1.05 s at 30 fps gives
+32 frames and about 1.067 s).
+
+PNG sequence storage is estimated conservatively as uncompressed RGBA pixels plus
+per-row filter bytes and 4 KiB overhead per frame; `requireStorage` rejects a job
+that may not fit. MP4 storage depends on encoder settings and is estimated by the
+MP4 encoder task.
+
+## Path
+
+`scene/JuliaVideoPath` holds up to 1024 keyframe points. Consecutive coincident
+points (numerically equal, so `+0.0` and `-0.0` coincide) are merged, signed zero
+is stored as `+0.0`, and a path that collapses to one point is rejected. Points may
+lie anywhere in the finite binary64 range, also outside the map.
+
+The interpolation is a centripetal Catmull-Rom spline (knot spacing by the square
+root of chord length) through every point, with mirrored phantom end points
+`P0 + (P0 - P1)` and `Pn-1 + (Pn-1 - Pn-2)`. Two points give a straight segment.
+Before any spline or length arithmetic the coordinates are divided by the power of
+two that brings the largest one below 2 (exact, apart from coordinates far below the
+path's own size; a coordinate shared by every point is kept exactly), and the spline
+is evaluated with normalized weights. Each interpolation step adds one rounded,
+weighted difference, so a straight segment's frames move monotonically and never
+leave it, even across a single ulp. Lengths stay
+in these units and boundary-field midpoints are formed in them, so a curve that stays
+finite is timed in both modes without overflow. When the timeline is built, every
+coordinate of every segment is checked at its extrema (the cubic's ends and the
+zeros of its slope), with a relative margin of 1e-9, so no frame between table
+samples can leave the finite range. A path whose
+curve leaves the finite range, or whose points are too close together relative to
+their magnitude to give distinct knots, is rejected when the timeline is built.
+
+## Timeline
+
+`scene/JuliaVideoTimeline` maps a frame index to `c` without rendering:
+
+1. the spline is sampled at 256 points per segment to build a cumulative
+   travel-time table: chord length, divided by the relative speed at the chord's
+   midpoint for boundary slowdown;
+2. frame `i` of `N` targets the fraction `ease(i / (N - 1))` of the total travel
+   time. `ease` accelerates with a smoothstep speed ramp over the first 15 % of the
+   motion, cruises, and brakes symmetrically over the last 15 %;
+3. the table is inverted by linear interpolation between samples and the spline is
+   evaluated there (Barry-Goldman form). Frame 0 and frame `N - 1` return the
+   first and last keyframe exactly.
+
+Only `+`, `-`, `*`, `/`, power-of-two scaling and `StrictMath` (`hypot`, `sqrt`) are used, so a job gives
+bit-identical constants on every platform for the same boundary field. The
+algorithm identifier `JuliaVideoTimeline.ALGORITHM` changes whenever a frame's
+constant could change.
+
+### Boundary slowdown
+
+Boundary slowdown reads a Mandelbrot boundary field computed for the job, never the
+explorer's asynchronously loaded thumbnail. `render/JuliaVideoBoundaryField`
+renders the Mandelbrot home view on the job's recorded grid
+(`BoundaryFieldSettings`: width, height, iterations, range, minimum speed; default
+560 × 384, 1000 iterations, range 16, minimum 0.1; the range is at most 64
+pixels, and the grid is at least 1.1 times as wide as high so it covers the whole
+set) with the CPU preview backends and
+builds `MandelbrotBoundaryDistance` from it, using the same iteration count for the
+exterior distance estimate. Where that estimate is unavailable, a point beyond the
+grid adds its distance from the grid's edge, so points far outside the set are never
+slowed. The relative speed is `distance / range`, clamped to
+`[minimumSpeed, 1]`. The timeline is built only from a field whose settings equal
+the job's; uniform timing takes no field. Computing the field blocks its thread
+and must run off the JavaFX Application Thread. It returns `null` on cancellation,
+which is checked during the map render, once the map completes, and in the distance
+pass after at most 65,536 neighbor tests (or one search row, if longer).
+
+## Job manifest
+
+`scene/JuliaVideoJobManifest` is written with every job as UTF-8 JSON. Schema
+version 1:
+
+```json
+{
+  "schemaVersion": 1,
+  "kind": "juliaParameterVideoJob",
+  "timelineAlgorithm": "centripetal-catmull-rom/arc-length-256/ease-0.15/v1",
+  "scene": { "schemaVersion": 2, "fractal": "JULIA", "...": "scene format" },
+  "path": {
+    "interpolation": "CENTRIPETAL_CATMULL_ROM",
+    "points": [{"real": -0.8, "imaginary": 0.156}, {"real": 0.285, "imaginary": 0.01}]
+  },
+  "timing": {
+    "mode": "BOUNDARY_SLOWDOWN",
+    "boundaryField": {"width": 560, "height": 384, "iterations": 1000, "range": 16, "minimumSpeed": 0.1}
+  },
+  "timeline": {"durationSeconds": "1.05", "framesPerSecond": 30, "frameCount": 32},
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "renderQuality": "ANTIALIASED",
+    "antialiasAlgorithm": "adaptive-regular-2x2-8x8/v1",
+    "format": "PNG_SEQUENCE"
+  }
+}
+```
+
+- `scene` is the [scene format](SESSION_FORMAT.md#schema-contract) snapshot of the
+  base scene;
+- path constants and the minimum speed are written with `Double.toString`, so they
+  read back bit for bit (negative zero, which JSON decimals cannot carry, is
+  written as `0.0`); the duration is a decimal string;
+- `boundaryField` is present only for `BOUNDARY_SLOWDOWN`;
+- `frameCount` is derived and written for inspection; a reader rejects a manifest
+  whose value disagrees with its duration and frame rate;
+- algorithm identifiers must be non-blank text that UTF-8 can encode (no lone
+  surrogates), checked when a manifest is created or read;
+- `antialiasAlgorithm` is `AdaptivePngExportService.ALGORITHM_VERSION` for
+  `ANTIALIASED` and `null` otherwise. MP4 encoder settings are added by the MP4
+  encoder task in a new schema version.
+
+Readers reject other schema versions and kinds, missing fields, invalid values,
+and manifests over 1 MiB of UTF-8. Unknown fields are ignored. A manifest is refused
+when it is created if its UTF-8 text would be longer than 1 MiB, or if its scene would not read back to
+the same scene text (for example a palette with more stops than the scene reader
+accepts), so every job can resume from its own manifest.
+
+Resume compatibility is strict: a job may keep the frames of an earlier job only
+for a PNG sequence whose canonical manifest is identical, including both algorithm
+identifiers. The existing file is read and written again in canonical form, so its
+formatting and fields the schema version does not define are not compared. Every
+field that can change a frame belongs to the schema; adding one needs a new schema
+version, which older readers reject. Any difference, also a change of frame rate or
+size, means a new job.
+MP4 export always restarts. Which frames are complete is decided by the PNG
+sequence writer, not by the manifest.

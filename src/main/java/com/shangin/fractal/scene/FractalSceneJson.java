@@ -37,9 +37,9 @@ public final class FractalSceneJson {
                 .append("  \"schemaVersion\": ").append(CURRENT_SCHEMA_VERSION).append(",\n")
                 .append("  \"fractal\": ").append(quoted(scene.fractal().name())).append(",\n")
                 .append("  \"juliaParameters\": {\"real\": ")
-                .append(Double.toString(scene.juliaParameters().real()))
+                .append(number(scene.juliaParameters().real()))
                 .append(", \"imaginary\": ")
-                .append(Double.toString(scene.juliaParameters().imaginary())).append("},\n")
+                .append(number(scene.juliaParameters().imaginary())).append("},\n")
                 .append("  \"viewport\": {\n")
                 .append("    \"centerReal\": ").append(decimal(scene.viewport().center().real())).append(",\n")
                 .append("    \"centerImaginary\": ").append(decimal(scene.viewport().center().imaginary())).append(",\n")
@@ -56,15 +56,15 @@ public final class FractalSceneJson {
         List<ColorStop> stops = scene.coloring().paletteStops();
         for (int index = 0; index < stops.size(); index++) {
             ColorStop stop = stops.get(index);
-            json.append("      {\"position\": ").append(Double.toString(stop.position()))
+            json.append("      {\"position\": ").append(number(stop.position()))
                     .append(", \"color\": ").append(quoted(String.format("#%08X", stop.color())))
                     .append('}');
             if (index + 1 < stops.size()) json.append(',');
             json.append('\n');
         }
         json.append("    ],\n")
-                .append("    \"colorScale\": ").append(Double.toString(scene.coloring().colorScale())).append(",\n")
-                .append("    \"offset\": ").append(Double.toString(scene.coloring().offset())).append(",\n")
+                .append("    \"colorScale\": ").append(number(scene.coloring().colorScale())).append(",\n")
+                .append("    \"offset\": ").append(number(scene.coloring().offset())).append(",\n")
                 .append("    \"histogramColoring\": ").append(scene.coloring().histogramColoring()).append(",\n")
                 .append("    \"orbitTrap\": ").append(quoted(scene.coloring().orbitTrap().name())).append("\n")
                 .append("  },\n")
@@ -86,18 +86,22 @@ public final class FractalSceneJson {
             throw new IllegalArgumentException("Scene JSON exceeds the 1 MiB limit");
         }
         try {
-            Map<String, Object> root = object(parse(json), "root");
-            int version = integer(required(root, "schemaVersion"), "schemaVersion");
-            return switch (version) {
-                case 1 -> readVersion1(root);
-                case CURRENT_SCHEMA_VERSION -> readVersion2(root);
-                default -> throw new IllegalArgumentException("Unsupported scene schema version: " + version);
-            };
+            return readObject(object(parse(json), "root"));
         } catch (IllegalArgumentException exception) {
             throw exception;
         } catch (RuntimeException exception) {
             throw new IllegalArgumentException("Invalid scene JSON", exception);
         }
+    }
+
+    /** Reads a scene from an already parsed JSON object, such as one embedded in a job manifest. */
+    static FractalScene readObject(Map<String, Object> root) {
+        int version = integer(required(root, "schemaVersion"), "schemaVersion");
+        return switch (version) {
+            case 1 -> readVersion1(root);
+            case CURRENT_SCHEMA_VERSION -> readVersion2(root);
+            default -> throw new IllegalArgumentException("Unsupported scene schema version: " + version);
+        };
     }
 
     /** Parses JSON text into maps, lists, strings, {@link BigDecimal} numbers, booleans and null. */
@@ -287,7 +291,16 @@ public final class FractalSceneJson {
         return quoted(value.toString());
     }
 
-    private static String quoted(String value) {
+    /**
+     * Shortest round-trip decimal text of a finite binary64 value. JSON numbers are read as
+     * decimals, which have no negative zero, so {@code -0.0} is written as {@code 0.0} and a
+     * written scene reads back to the same text.
+     */
+    static String number(double value) {
+        return Double.toString(value + 0.0);
+    }
+
+    static String quoted(String value) {
         StringBuilder escaped = new StringBuilder(value.length() + 2).append('"');
         for (int index = 0; index < value.length(); index++) {
             char character = value.charAt(index);

@@ -226,4 +226,16 @@ class FractalSceneJsonTest {
         assertThrows(IllegalArgumentException.class,
                 () -> FractalSceneJson.read("{\"schemaVersion\":2,\"fractal\":\"UNKNOWN\"}"));
     }
+
+    @Test
+    void negativeZeroIsWrittenAsTheZeroItReadsBackAs() {
+        FractalScene scene = FractalScene.create(com.shangin.fractal.formula.FractalPreset.JULIA,
+                com.shangin.fractal.coloring.PalettePreset.ICE)
+                .withColoring(new ColoringSettings(com.shangin.fractal.coloring.PalettePreset.ICE, 1.0, -0.0))
+                .withJuliaParameters(new JuliaParameters(-0.0, -0.0));
+        String json = FractalSceneJson.write(scene);
+
+        assertFalse(json.contains("-0.0"), json);
+        assertEquals(json, FractalSceneJson.write(FractalSceneJson.read(json)));
+    }
 }
