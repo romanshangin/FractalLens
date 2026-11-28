@@ -296,6 +296,13 @@ class FractalDialogsFxTest {
                 assertTrue(pane.lookup("#dialog-validation-error").isVisible());
                 pane.getScene().getPreferences().setColorScheme(ColorScheme.DARK);
                 snapshot(dialog, "julia-dark-validation");
+                real.setText(" -4e-1 ");
+                primary(dialog).fire();
+                assertTrue(dialog.isShowing());
+                assertSame(imaginary, pane.getScene().getFocusOwner());
+                assertNull(real.getAccessibleHelp());
+                assertEquals("Enter a finite number.", imaginary.getAccessibleHelp());
+                assertEquals("1e309", imaginary.getText());
                 Button reset = pane.getButtonTypes().stream()
                         .filter(type -> "Reset to Defaults".equals(type.getText()))
                         .map(type -> (Button) pane.lookupButton(type)).findFirst().orElseThrow();

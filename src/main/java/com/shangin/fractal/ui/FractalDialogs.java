@@ -401,8 +401,7 @@ final class FractalDialogs {
             });
         }
         dialog.setResultConverter(button -> button == apply
-                ? new JuliaParameters(Double.parseDouble(real.getText().trim()),
-                        Double.parseDouble(imaginary.getText().trim())) : null);
+                ? JuliaParameterInput.parse(real.getText(), imaginary.getText()) : null);
         return dialog;
     }
 
@@ -645,7 +644,7 @@ final class FractalDialogs {
                                                     Label error, boolean focus) {
         TextField firstInvalid = null;
         for (TextField field : List.of(real, imaginary)) {
-            boolean invalid = !isFiniteDouble(field.getText());
+            boolean invalid = !JuliaParameterInput.isFiniteComponent(field.getText());
             field.pseudoClassStateChanged(PseudoClass.getPseudoClass("invalid"), invalid);
             field.setAccessibleHelp(invalid ? "Enter a finite number." : null);
             if (invalid && firstInvalid == null) firstInvalid = field;
@@ -657,14 +656,6 @@ final class FractalDialogs {
         showError(dialog, error, "Enter finite real and imaginary values.");
         if (focus) { firstInvalid.requestFocus(); firstInvalid.selectAll(); }
         return false;
-    }
-
-    private static boolean isFiniteDouble(String text) {
-        try {
-            return Double.isFinite(Double.parseDouble(text.trim()));
-        } catch (NumberFormatException exception) {
-            return false;
-        }
     }
 
     private static void showError(Dialog<?> dialog, Label error, String message) {

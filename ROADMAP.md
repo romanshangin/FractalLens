@@ -1178,6 +1178,21 @@ Windows and Intel/AMD Mac work stays in 8.7/8.8.
   retain/reject decision for each completed experiment; only demonstrated,
   compatible improvements enter production.
 
+### Codebase maintenance
+
+- [ ] Share input rules between AppKit and JavaFX. Start with Julia parameter
+  parsing and validation, then check PNG export dimensions for equivalent rules.
+  Verify valid and invalid input in both presentations, including focus, draft
+  retention, reset and cancel.
+- [ ] Compile graphical benchmark drivers only in opt-in builds. Preserve the
+  benchmark entry points, runner scripts and historical measurement identities.
+  Verify that the default application artifact omits those drivers and that the
+  documented benchmark commands still run.
+- [ ] Consolidate repeated Vulkan host-visible buffer management. Preserve each
+  kernel's allocation budget, synchronization and CPU fallback. Validate cleanup
+  after partial allocation failures, GPU output against the CPU reference and
+  affected frame latency on supported hardware.
+
 ### Target milestone
 
 - [ ] Deliver a stable interactive Mandelbrot/Julia explorer with smooth pan/zoom,
