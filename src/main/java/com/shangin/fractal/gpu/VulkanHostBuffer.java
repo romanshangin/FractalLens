@@ -227,8 +227,8 @@ final class VulkanHostBuffer implements AutoCloseable {
 
         private void synchronize(long memory, boolean flush) {
             try (MemoryStack stack = MemoryStack.stackPush()) {
-                VkMappedMemoryRange.Buffer range = VkMappedMemoryRange.calloc(1, stack);
-                range.get(0).sType$Default().memory(memory).offset(0).size(VK_WHOLE_SIZE);
+                VkMappedMemoryRange range = VkMappedMemoryRange.calloc(stack)
+                        .sType$Default().memory(memory).offset(0).size(VK_WHOLE_SIZE);
                 check(flush ? vkFlushMappedMemoryRanges(device, range) : vkInvalidateMappedMemoryRanges(device, range),
                         flush ? "flush memory" : "invalidate memory");
             }
