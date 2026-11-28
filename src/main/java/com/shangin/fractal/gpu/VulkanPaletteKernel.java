@@ -5,12 +5,10 @@ import com.shangin.fractal.render.AntialiasSampleCache;
 import com.shangin.fractal.render.BaseColorPhaseCache;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.*;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 import java.nio.charset.StandardCharsets;
@@ -31,7 +29,7 @@ final class VulkanPaletteKernel implements AutoCloseable {
     private final VkPhysicalDevice physical;
     private final VkQueue queue;
     private final int family;
-    private final Buffer[] buffers = new Buffer[4];
+    private final VulkanHostBuffer[] buffers = new VulkanHostBuffer[4];
     private final long budget = Long.getLong("fractal.gpu.palette.maxBytes", 256L * 1024 * 1024);
     private long maxStorage;
     private int maxGroupsX, maxGroupsY;
@@ -167,7 +165,7 @@ final class VulkanPaletteKernel implements AutoCloseable {
         if (budget <= 0 || totalBytes > budget) throw new GpuException("Palette memory budget exceeded", false);
         // Release resized allocations before creating any replacements, bounding peak residency.
         for (int i = 0; i < 4; i++) {
-            if (buffers[i] != null && buffers[i].bytes != words[i] * 4) {
+            if (buffers[i] != null && buffers[i].bytes() != words[i] * 4) {
                 buffers[i].close();
                 buffers[i] = null;
                 if (i == 0) residentBase = null;
@@ -178,7 +176,7 @@ final class VulkanPaletteKernel implements AutoCloseable {
         long allocationBytes = 0;
         for (int i = 0; i < 4; i++) {
             ensureBuffer(i, words[i] * 4);
-            allocationBytes += buffers[i].allocationBytes;
+            allocationBytes += buffers[i].allocationBytes();
         }
         if (allocationBytes > budget) throw new GpuException("Palette allocations exceed memory budget", false);
         long allocated = System.nanoTime();
@@ -215,7 +213,7 @@ final class VulkanPaletteKernel implements AutoCloseable {
     }
 
     private void ensureBuffer(int index, int bytes) {
-        if (buffers[index] != null && buffers[index].bytes == bytes) return;
+        if (buffers[index] != null && buffers[index].bytes() == bytes) return;
         if (buffers[index] != null) {
             buffers[index].close();
             buffers[index] = null;
@@ -223,7 +221,7 @@ final class VulkanPaletteKernel implements AutoCloseable {
         if (index == 0) residentBase = null;
         if (index == 1) residentAa = null;
         if (index == 2) residentPalette = null;
-        buffers[index] = new Buffer(bytes);
+        buffers[index] = newBuffer(bytes);
     }
 
     private void dispatch(PaletteRecolorRequest request) {
@@ -231,7 +229,7 @@ final class VulkanPaletteKernel implements AutoCloseable {
             VkWriteDescriptorSet.Buffer writes = VkWriteDescriptorSet.calloc(4, stack);
             for (int i = 0; i < 4; i++) {
                 VkDescriptorBufferInfo.Buffer info = VkDescriptorBufferInfo.calloc(1, stack);
-                info.get(0).buffer(buffers[i].handle).offset(0).range(buffers[i].bytes);
+                info.get(0).buffer(buffers[i].handle()).offset(0).range(buffers[i].bytes());
                 writes.get(i).sType$Default().dstSet(descriptorSet).dstBinding(i)
                         .descriptorType(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(1).pBufferInfo(info);
             }
@@ -313,73 +311,9 @@ final class VulkanPaletteKernel implements AutoCloseable {
         residentBase = null; residentAa = null; residentPalette = null;
     }
 
-    private final class Buffer implements AutoCloseable {
-        private final int bytes;
-        private long handle, memory, allocationBytes;
-        private ByteBuffer mapped;
-        private boolean coherent;
-
-        Buffer(int bytes) {
-            this.bytes = bytes;
-            try (MemoryStack stack = MemoryStack.stackPush()) {
-                LongBuffer out = stack.callocLong(1);
-                check(vkCreateBuffer(device, VkBufferCreateInfo.calloc(stack).sType$Default().size(bytes)
-                        .usage(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT).sharingMode(VK_SHARING_MODE_EXCLUSIVE),
-                        null, out), "create buffer");
-                handle = out.get(0);
-                VkMemoryRequirements requirements = VkMemoryRequirements.calloc(stack);
-                vkGetBufferMemoryRequirements(device, handle, requirements);
-                allocationBytes = requirements.size();
-                long residentBytes = allocationBytes;
-                for (Buffer buffer : buffers) {
-                    if (buffer != null) residentBytes += buffer.allocationBytes;
-                }
-                if (residentBytes > budget) throw new GpuException("Palette allocation budget exceeded", false);
-                VkPhysicalDeviceMemoryProperties props = VkPhysicalDeviceMemoryProperties.calloc(stack);
-                vkGetPhysicalDeviceMemoryProperties(physical, props);
-                int selected = -1;
-                for (int i = 0; i < props.memoryTypeCount(); i++) {
-                    int flags = props.memoryTypes(i).propertyFlags();
-                    if ((requirements.memoryTypeBits() & (1 << i)) != 0
-                            && (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0) {
-                        selected = i;
-                        if ((flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0) break;
-                    }
-                }
-                if (selected < 0) throw new GpuException("No host-visible palette memory", false);
-                coherent = (props.memoryTypes(selected).propertyFlags() & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
-                check(vkAllocateMemory(device, VkMemoryAllocateInfo.calloc(stack).sType$Default()
-                        .allocationSize(allocationBytes).memoryTypeIndex(selected), null, out), "allocate memory");
-                memory = out.get(0);
-                check(vkBindBufferMemory(device, handle, memory, 0), "bind memory");
-                PointerBuffer pointer = stack.mallocPointer(1);
-                check(vkMapMemory(device, memory, 0, VK_WHOLE_SIZE, 0, pointer), "map memory");
-                mapped = MemoryUtil.memByteBuffer(pointer.get(0), bytes).order(ByteOrder.nativeOrder());
-            } catch (RuntimeException | LinkageError failure) {
-                close();
-                throw failure;
-            }
-        }
-
-        IntBuffer ints() { return mapped.asIntBuffer(); }
-        void flush() { if (!coherent) synchronizeMemory(true); }
-        void invalidate() { if (!coherent) synchronizeMemory(false); }
-
-        private void synchronizeMemory(boolean flush) {
-            try (MemoryStack stack = MemoryStack.stackPush()) {
-                VkMappedMemoryRange.Buffer range = VkMappedMemoryRange.calloc(1, stack);
-                range.get(0).sType$Default().memory(memory).offset(0).size(VK_WHOLE_SIZE);
-                check(flush ? vkFlushMappedMemoryRanges(device, range) : vkInvalidateMappedMemoryRanges(device, range),
-                        flush ? "flush memory" : "invalidate memory");
-            }
-        }
-
-        @Override
-        public void close() {
-            if (mapped != null) { vkUnmapMemory(device, memory); mapped = null; }
-            if (handle != 0) { vkDestroyBuffer(device, handle, null); handle = 0; }
-            if (memory != 0) { vkFreeMemory(device, memory, null); memory = 0; }
-        }
+    private VulkanHostBuffer newBuffer(int bytes) {
+        return VulkanHostBuffer.allocate(VulkanHostBuffer.Api.of(device, physical), bytes, "palette", budget,
+                VulkanHostBuffer.totalAllocationBytes(buffers));
     }
 
     private static void check(int result, String operation) {

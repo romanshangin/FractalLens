@@ -41,6 +41,17 @@ loaders. Initialization rolls back partial resources. Shutdown waits for device,
 destroys logical device/instance, releases loader; known-lost devices destroy
 without recovery wait.
 
+All four kernels (`VulkanMandelbrotKernel`, `VulkanPaletteKernel`,
+`VulkanJuliaPreviewKernel`, `VulkanResidentMandelbrotKernel`) keep their storage
+buffers in `VulkanHostBuffer`: a persistently mapped buffer that prefers the first
+coherent host-visible memory type (otherwise the last host-visible one, with
+explicit flush/invalidate). Each kernel still owns its budget, its buffer slots,
+its resize/free order, its barriers and fence wait. A refusal or Vulkan failure
+at any allocation step (create, budget, memory type, allocate, bind, map)
+releases what that step had created before the `GpuException` reaches
+`runOrFallback`. The kernel closes its own earlier buffers when the session
+disables it.
+
 `runOrFallback(required, gpuWork, cpuWork)` serializes native work/shutdown.
 Unavailable/insufficient capability → CPU. `GpuException` disables/cleans native
 before CPU retry; device loss latches `DEVICE_LOST`, never auto-retries.
@@ -374,7 +385,11 @@ preview within one color level on at least 95% of pixels (five constants), buffe
 reallocation, palette change, injected loss and reopen, a warm-up followed by
 frames bit-identical to those of a runtime without one; actual
 palette kernels across presets/wraps, exact base/one-level AA, zero repeat uploads,
-AA/scale/size/palette invalidation and dispatch cleanup/reopen.
+AA/scale/size/palette invalidation and dispatch cleanup/reopen; a resident
+budget that admits the axis buffer but refuses the sample buffer falls back to
+CPU, and a fresh runtime then renders a conformant resident frame. The portable
+`VulkanHostBufferTest` injects a failure at every allocation step through a fake
+Vulkan API and checks that each created handle is released exactly once.
 
 Run failure-path checks in fresh JVMs:
 
@@ -397,7 +412,8 @@ injected at the runtime boundary, not induced on the physical GPU. Palette dispa
 output conformance and the JavaFX benchmark were also validated on this Mac.
 Intel/AMD Mac validation is tracked in roadmap 8.8 and Windows runtime work in
 8.7. Non-coherent heaps and Vulkan validation-layer diagnostics also remain
-unvalidated.
+unvalidated on hardware; the flush/invalidate choice is covered only by the
+fake-API `VulkanHostBufferTest`.
 
 After the LWJGL 3.4.2/FFM update on the same date, the bundled MoltenVK reports
 Vulkan 1.1.350 on this Mac. The portable suite, native lifecycle/palette gate

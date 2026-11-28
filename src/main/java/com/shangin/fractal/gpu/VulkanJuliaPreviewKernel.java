@@ -3,7 +3,6 @@ package com.shangin.fractal.gpu;
 import com.shangin.fractal.coloring.GradientPalette;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.*;
 
 import java.io.IOException;
@@ -30,7 +29,7 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
     private final VkPhysicalDevice physical;
     private final VkQueue queue;
     private final int family;
-    private final Buffer[] buffers = new Buffer[DESCRIPTORS];
+    private final VulkanHostBuffer[] buffers = new VulkanHostBuffer[DESCRIPTORS];
     private final long budget = Long.getLong("fractal.gpu.juliaPreview.maxBytes", 128L * 1024 * 1024);
     private long maxStorage;
     private int maxGroupsX, maxGroupsY;
@@ -170,7 +169,7 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
             // is returned unfiltered, and the caller filters it on the CPU.
             boolean filtered = request.filterBrightPoints() && buffers[FILTERED] != null;
             long allocated = System.nanoTime();
-            request.writeAxes(buffers[0].mapped.asFloatBuffer());
+            request.writeAxes(buffers[0].floats());
             buffers[0].flush();
             if (residentPalette != request.palette()) {
                 request.palette().writeLookup(buffers[1].ints());
@@ -182,12 +181,11 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
             long dispatched = System.nanoTime();
             // Cancellation after submission still drains the fence first; the output is then discarded.
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Julia preview cancelled");
-            Buffer output = buffers[filtered ? FILTERED : 2];
+            VulkanHostBuffer output = buffers[filtered ? FILTERED : 2];
             output.invalidate();
             output.ints().get(request.colors());
             long done = System.nanoTime();
-            long nativeBytes = 0;
-            for (Buffer buffer : buffers) if (buffer != null) nativeBytes += buffer.allocationBytes;
+            long nativeBytes = VulkanHostBuffer.totalAllocationBytes(buffers);
             return new GpuJuliaPreviewResult(request.colors(), allocated - started, uploaded - allocated,
                     dispatched - uploaded, done - dispatched, done - started, nativeBytes, filtered);
         } catch (GpuException failure) {
@@ -213,7 +211,7 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
      */
     private void ensureBuffers(int... sizes) {
         for (int index = 0; index < DESCRIPTORS; index++) {
-            if (buffers[index] != null && buffers[index].bytes != sizes[index]) {
+            if (buffers[index] != null && buffers[index].bytes() != sizes[index]) {
                 buffers[index].close();
                 buffers[index] = null;
                 if (index == 1) residentPalette = null;
@@ -227,33 +225,16 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
                     refusedFilteredBytes = sizes[index];
                     continue;
                 }
-                buffers[index] = new Buffer(sizes[index]);
+                buffers[index] = newBuffer(sizes[index]);
             }
         }
     }
 
     /** Whether a buffer of {@code bytes} would fit the budget beside the allocated buffers. */
     private boolean fitsBudget(int bytes) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            LongBuffer out = stack.callocLong(1);
-            check(vkCreateBuffer(device, VkBufferCreateInfo.calloc(stack).sType$Default().size(bytes)
-                    .usage(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT).sharingMode(VK_SHARING_MODE_EXCLUSIVE),
-                    null, out), "create preview buffer");
-            long handle = out.get(0);
-            try {
-                VkMemoryRequirements requirements = VkMemoryRequirements.calloc(stack);
-                vkGetBufferMemoryRequirements(device, handle, requirements);
-                return withinBudget(requirements.size());
-            } finally {
-                vkDestroyBuffer(device, handle, null);
-            }
-        }
-    }
-
-    private boolean withinBudget(long allocationBytes) {
-        long total = allocationBytes;
-        for (Buffer buffer : buffers) if (buffer != null) total += buffer.allocationBytes;
-        return budget > 0 && total <= budget;
+        long allocationBytes = VulkanHostBuffer.allocationBytes(
+                VulkanHostBuffer.Api.of(device, physical), bytes, "Julia preview");
+        return VulkanHostBuffer.fits(budget, VulkanHostBuffer.totalAllocationBytes(buffers), allocationBytes);
     }
 
     private void dispatch(GpuJuliaPreviewRequest request, boolean filtered) {
@@ -261,9 +242,9 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
             VkWriteDescriptorSet.Buffer writes = VkWriteDescriptorSet.calloc(DESCRIPTORS, stack);
             for (int i = 0; i < DESCRIPTORS; i++) {
                 // Without filtering the unused output binding aliases the colors; no dispatch reads it.
-                Buffer buffer = buffers[i] != null ? buffers[i] : buffers[2];
+                VulkanHostBuffer buffer = buffers[i] != null ? buffers[i] : buffers[2];
                 VkDescriptorBufferInfo.Buffer info = VkDescriptorBufferInfo.calloc(1, stack);
-                info.get(0).buffer(buffer.handle).offset(0).range(buffer.bytes);
+                info.get(0).buffer(buffer.handle()).offset(0).range(buffer.bytes());
                 writes.get(i).sType$Default().dstSet(descriptorSet).dstBinding(i)
                         .descriptorType(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(1).pBufferInfo(info);
             }
@@ -337,71 +318,9 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
         residentPalette = null;
     }
 
-    private final class Buffer implements AutoCloseable {
-        private final int bytes;
-        private long handle, memory, allocationBytes;
-        private ByteBuffer mapped;
-        private boolean coherent;
-
-        private Buffer(int bytes) {
-            this.bytes = bytes;
-            try (MemoryStack stack = MemoryStack.stackPush()) {
-                LongBuffer out = stack.callocLong(1);
-                check(vkCreateBuffer(device, VkBufferCreateInfo.calloc(stack).sType$Default().size(bytes)
-                        .usage(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT).sharingMode(VK_SHARING_MODE_EXCLUSIVE),
-                        null, out), "create preview buffer");
-                handle = out.get(0);
-                VkMemoryRequirements requirements = VkMemoryRequirements.calloc(stack);
-                vkGetBufferMemoryRequirements(device, handle, requirements);
-                allocationBytes = requirements.size();
-                if (!withinBudget(allocationBytes)) {
-                    throw new GpuException("Julia preview allocation budget exceeded", false);
-                }
-                VkPhysicalDeviceMemoryProperties props = VkPhysicalDeviceMemoryProperties.calloc(stack);
-                vkGetPhysicalDeviceMemoryProperties(physical, props);
-                int selected = -1;
-                for (int i = 0; i < props.memoryTypeCount(); i++) {
-                    int flags = props.memoryTypes(i).propertyFlags();
-                    if ((requirements.memoryTypeBits() & (1 << i)) != 0
-                            && (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0) {
-                        selected = i;
-                        if ((flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0) break;
-                    }
-                }
-                if (selected < 0) throw new GpuException("No host-visible Julia preview memory", false);
-                coherent = (props.memoryTypes(selected).propertyFlags() & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
-                check(vkAllocateMemory(device, VkMemoryAllocateInfo.calloc(stack).sType$Default()
-                        .allocationSize(allocationBytes).memoryTypeIndex(selected), null, out),
-                        "allocate preview memory");
-                memory = out.get(0);
-                check(vkBindBufferMemory(device, handle, memory, 0), "bind preview memory");
-                PointerBuffer pointer = stack.mallocPointer(1);
-                check(vkMapMemory(device, memory, 0, VK_WHOLE_SIZE, 0, pointer), "map preview memory");
-                mapped = MemoryUtil.memByteBuffer(pointer.get(0), bytes).order(ByteOrder.nativeOrder());
-            } catch (RuntimeException | LinkageError failure) {
-                close();
-                throw failure;
-            }
-        }
-
-        private IntBuffer ints() { return mapped.asIntBuffer(); }
-        private void flush() { if (!coherent) synchronizeMemory(true); }
-        private void invalidate() { if (!coherent) synchronizeMemory(false); }
-
-        private void synchronizeMemory(boolean flush) {
-            try (MemoryStack stack = MemoryStack.stackPush()) {
-                VkMappedMemoryRange.Buffer range = VkMappedMemoryRange.calloc(1, stack);
-                range.get(0).sType$Default().memory(memory).offset(0).size(VK_WHOLE_SIZE);
-                check(flush ? vkFlushMappedMemoryRanges(device, range) : vkInvalidateMappedMemoryRanges(device, range),
-                        flush ? "flush preview memory" : "invalidate preview memory");
-            }
-        }
-
-        @Override public void close() {
-            if (mapped != null) { vkUnmapMemory(device, memory); mapped = null; }
-            if (handle != 0) { vkDestroyBuffer(device, handle, null); handle = 0; }
-            if (memory != 0) { vkFreeMemory(device, memory, null); memory = 0; }
-        }
+    private VulkanHostBuffer newBuffer(int bytes) {
+        return VulkanHostBuffer.allocate(VulkanHostBuffer.Api.of(device, physical), bytes, "Julia preview", budget,
+                VulkanHostBuffer.totalAllocationBytes(buffers));
     }
 
     private static void check(int result, String operation) {
