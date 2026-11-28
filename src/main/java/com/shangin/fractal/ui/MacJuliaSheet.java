@@ -22,16 +22,11 @@ final class MacJuliaSheet extends MacParameterSheet<JuliaParameters> {
     private MacJuliaSheet(Window owner, Consumer<JuliaParameters> apply) { super(owner, apply); }
 
     @Override int invalidField(String first, String second) {
-        if (!finite(first)) return 1;
-        return finite(second) ? 0 : 2;
-    }
-
-    private static boolean finite(String draft) {
-        try { return Double.isFinite(Double.parseDouble(draft.trim())); }
-        catch (NumberFormatException invalid) { return false; }
+        if (!JuliaParameterInput.isFiniteComponent(first)) return 1;
+        return JuliaParameterInput.isFiniteComponent(second) ? 0 : 2;
     }
 
     @Override JuliaParameters parse(String first, String second) {
-        return new JuliaParameters(Double.parseDouble(first.trim()), Double.parseDouble(second.trim()));
+        return JuliaParameterInput.parse(first, second);
     }
 }

@@ -1037,8 +1037,9 @@ editors retain separate value types, defaults and validation rules.
 
 Julia's Real and Imaginary fields start with the current scene constant.
 Reset to Defaults changes both drafts to `-0.8` and `0.156` without applying
-or closing. Apply validates both components with Java's finite-double parsing
-contract before atomically updating the scene on the JavaFX thread. Empty,
+or closing. The AppKit sheet and JavaFX fallback use the same finite-double
+input rules. Apply validates both components before atomically updating the
+scene on the JavaFX thread. Empty,
 malformed, NaN, infinite and overflowing values keep the sheet open with an
 inline error and the invalid field selected. Return applies; Escape and Cancel
 leave the scene unchanged. Closing the owner or disposing a session suppresses
