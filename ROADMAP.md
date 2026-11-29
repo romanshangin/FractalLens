@@ -819,9 +819,9 @@ Tasks:
   frames are removed.
   The offline renderer and sequence writer are documented in
   [Julia video job](docs/architecture/JULIA_VIDEO_JOB.md).
-- [ ] **Path editor in Explore Julia Parameters:** add, move and delete points on
+- [x] **Path editor in Explore Julia Parameters:** add, move and delete points on
   the map, draw the spline, and preview motion along the shared timeline with
-  the live renderer.
+  the live renderer. See [the map workflow](docs/platform/MACOS_UI.md#julia-parameter-video-path).
 - [ ] **Export dialog and progress:** size presets (720p, 1080p, 1440p, 4K) and a
   custom size, duration, frame rate, render quality (Fast GPU, Base,
   Antialiased), format and destination. MP4 compression settings (codec,

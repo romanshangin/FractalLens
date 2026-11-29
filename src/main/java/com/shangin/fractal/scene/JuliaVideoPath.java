@@ -38,6 +38,21 @@ public record JuliaVideoPath(List<JuliaParameters> points, JuliaPathInterpolatio
         this(points, JuliaPathInterpolation.CENTRIPETAL_CATMULL_ROM);
     }
 
+    /** Samples every spline segment for drawing, independently of the video's timing. */
+    public List<JuliaParameters> outline() {
+        var spline = new JuliaVideoSpline(this);
+        int samplesPerSegment = 32;
+        int lastSample = (points.size() - 1) * samplesPerSegment;
+        var outline = new ArrayList<JuliaParameters>(lastSample + 1);
+        outline.add(first());
+        for (int sample = 1; sample < lastSample; sample++) {
+            outline.add(sample % samplesPerSegment == 0 ? points.get(sample / samplesPerSegment)
+                    : spline.parameterOf((double) sample / samplesPerSegment));
+        }
+        outline.add(last());
+        return List.copyOf(outline);
+    }
+
     public JuliaParameters first() {
         return points.getFirst();
     }

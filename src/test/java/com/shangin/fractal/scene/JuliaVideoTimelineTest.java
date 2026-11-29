@@ -51,6 +51,24 @@ class JuliaVideoTimelineTest {
     }
 
     @Test
+    void theMapOutlinePassesThroughEachKeyframeAndFollowsTheSameCurve() {
+        JuliaVideoPath path = path(c(-1, 0), c(0, 1), c(1, 0));
+        var outline = path.outline();
+        assertEquals(path.first(), outline.getFirst());
+        assertEquals(path.points().get(1), outline.get(outline.size() / 2));
+        assertEquals(path.last(), outline.getLast());
+        assertTrue(outline.stream().anyMatch(point -> point.real() < 0 && point.imaginary() > 1 + point.real()),
+                "The outline must curve away from a straight line joining the keyframes");
+
+        var timeline = JuliaVideoTimeline.of(video(path, "1", 120));
+        for (int frame = 0; frame < timeline.frameCount(); frame++) {
+            JuliaParameters point = timeline.parameterAt(frame);
+            assertTrue(outline.stream().anyMatch(sample -> Math.hypot(sample.real() - point.real(),
+                    sample.imaginary() - point.imaginary()) < 0.035));
+        }
+    }
+
+    @Test
     void framesStayBetweenTheEndsOfAStraightPathAtEveryFrameCount() {
         for (int fps = 1; fps <= 120; fps++) {
             JuliaVideoTimeline timeline = JuliaVideoTimeline.of(video(path(c(0, 0), c(1, 0)), "1", fps));
@@ -153,20 +171,20 @@ class JuliaVideoTimelineTest {
     void stationaryPointsOfACubicAreFound() {
         // u ↦ (u - 0.25)² sampled at 0, 1/3, 2/3, 1 has its minimum at 0.25.
         java.util.function.DoubleUnaryOperator square = u -> (u - 0.25) * (u - 0.25);
-        double[] roots = JuliaVideoTimeline.stationaryPoints(square.applyAsDouble(0), square.applyAsDouble(1 / 3.0),
+        double[] roots = JuliaVideoSpline.stationaryPoints(square.applyAsDouble(0), square.applyAsDouble(1 / 3.0),
                 square.applyAsDouble(2 / 3.0), square.applyAsDouble(1));
         assertEquals(1, roots.length);
         assertEquals(0.25, roots[0], 1e-12);
 
         // u ↦ u³ - 1.5u² + 0.5u = u (u - 0.5)(u - 1) has two stationary points inside (0, 1).
         java.util.function.DoubleUnaryOperator cubic = u -> u * u * u - 1.5 * u * u + 0.5 * u;
-        double[] both = JuliaVideoTimeline.stationaryPoints(cubic.applyAsDouble(0), cubic.applyAsDouble(1 / 3.0),
+        double[] both = JuliaVideoSpline.stationaryPoints(cubic.applyAsDouble(0), cubic.applyAsDouble(1 / 3.0),
                 cubic.applyAsDouble(2 / 3.0), cubic.applyAsDouble(1));
         assertEquals(2, both.length);
         assertEquals(0.5 - Math.sqrt(3) / 6, Math.min(both[0], both[1]), 1e-12);
         assertEquals(0.5 + Math.sqrt(3) / 6, Math.max(both[0], both[1]), 1e-12);
 
-        assertEquals(0, JuliaVideoTimeline.stationaryPoints(0, 1, 2, 3).length, "A line has none");
+        assertEquals(0, JuliaVideoSpline.stationaryPoints(0, 1, 2, 3).length, "A line has none");
     }
 
     @Test

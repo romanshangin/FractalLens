@@ -1,0 +1,301 @@
+package com.shangin.fractal.ui;
+
+import com.shangin.fractal.render.JuliaVideoBoundaryField;
+import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.JuliaVideo;
+import com.shangin.fractal.scene.JuliaVideoPath;
+import com.shangin.fractal.scene.JuliaVideoTimeline;
+import com.shangin.fractal.scene.JuliaVideoTiming;
+import com.shangin.fractal.scene.VideoFormat;
+import com.shangin.fractal.scene.VideoRenderQuality;
+import javafx.animation.AnimationTimer;
+import javafx.application.Platform;
+import javafx.geometry.Pos;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Edits map keyframes and plays a transient preview without changing the committed scene. */
+final class JuliaVideoPathEditor {
+    private static final int PREVIEW_SECONDS = 5;
+    private static final int PREVIEW_FPS = 30;
+    private static final String PREVIEW_FORMAT = PREVIEW_SECONDS + " s at " + PREVIEW_FPS + " fps";
+    private static final int POINT_RADIUS = 5;
+    private static final int HIT_RADIUS = 8;
+    private static final double SELECTION_RING_RADIUS = 7.5;
+
+    private final FractalView view;
+    private final Canvas overlay = new Canvas(JuliaExplorer.WIDTH, JuliaExplorer.HEIGHT);
+    private final ToggleButton mode = new ToggleButton("Edit path");
+    private final Button preview = new Button("Preview");
+    private final Button remove = new Button("Remove point");
+    private final CheckBox slowdown = new CheckBox("Slow near boundary");
+    private final Label status = new Label();
+    private final VBox controls;
+    private final List<JuliaParameters> points = new ArrayList<>();
+    private JuliaVideoPath path;
+    private int selected = -1;
+    private boolean dragging;
+    private double grabX;
+    private double grabY;
+
+    private Thread preparation;
+    private JuliaVideoTimeline timeline;
+    private int submittedFrame = -1;
+    private long startNanos;
+    private long lastFrameVisibleNanos;
+
+    private final AnimationTimer timer = new AnimationTimer() {
+        @Override public void handle(long now) {
+            advance(now);
+        }
+    };
+
+    JuliaVideoPathEditor(FractalView view) {
+        this.view = view;
+        overlay.setId("julia-video-path");
+        overlay.setMouseTransparent(true);
+        overlay.setVisible(false);
+        mode.setId("julia-video-edit-path");
+        preview.setId("julia-video-preview");
+        remove.setId("julia-video-remove-point");
+        slowdown.setId("julia-video-boundary-slowdown");
+        status.setId("julia-video-path-status");
+        status.setWrapText(true);
+        status.setMaxWidth(JuliaExplorer.WIDTH);
+        var buttons = new HBox(8, preview, remove);
+        buttons.setAlignment(Pos.CENTER_RIGHT);
+        controls = new VBox(6, buttons, slowdown, status);
+        controls.setVisible(false);
+        controls.setManaged(false);
+        preview.setOnAction(event -> {
+            if (isPreviewing()) stop(true);
+            else preparePreview();
+        });
+        preview.setTooltip(new Tooltip("Preview " + PREVIEW_FORMAT + "."));
+        remove.setOnAction(event -> removeSelected());
+        refresh();
+    }
+
+    ToggleButton modeButton() { return mode; }
+    VBox controls() { return controls; }
+    Canvas overlay() { return overlay; }
+    boolean isActive() { return mode.isSelected(); }
+    boolean isPreviewing() { return preparation != null || timeline != null; }
+
+    void modeChanged() {
+        if (!isActive()) stop(true);
+        dragging = false;
+        overlay.setVisible(isActive());
+        controls.setVisible(isActive());
+        controls.setManaged(isActive());
+    }
+
+    void press(double x, double y) {
+        if (isPreviewing()) return;
+        selected = hit(x, y);
+        if (selected < 0 && points.size() < JuliaVideoPath.MAX_POINTS) {
+            selected = points.size();
+            points.add(JuliaExplorer.point(x, y));
+        }
+        dragging = selected >= 0;
+        if (dragging) {
+            JuliaParameters point = points.get(selected);
+            grabX = JuliaExplorer.mapX(point) - x;
+            grabY = JuliaExplorer.mapY(point) - y;
+        }
+        refresh();
+    }
+
+    void drag(double x, double y) {
+        if (!dragging) return;
+        points.set(selected, JuliaExplorer.point(x + grabX, y + grabY));
+        refresh();
+    }
+
+    void release() {
+        dragging = false;
+    }
+
+    void removeSelected() {
+        if (selected < 0 || isPreviewing()) return;
+        points.remove(selected);
+        selected = -1;
+        dragging = false;
+        refresh();
+    }
+
+    private int hit(double x, double y) {
+        int nearest = -1;
+        double nearestDistance = Double.POSITIVE_INFINITY;
+        for (int index = points.size() - 1; index >= 0; index--) {
+            JuliaParameters point = points.get(index);
+            double distance = Math.hypot(JuliaExplorer.mapX(point) - x, JuliaExplorer.mapY(point) - y);
+            if (distance <= HIT_RADIUS && distance < nearestDistance) {
+                nearest = index;
+                nearestDistance = distance;
+            }
+        }
+        return nearest;
+    }
+
+    private void refresh() {
+        path = null;
+        if (points.size() >= 2 && points.stream().anyMatch(point -> !point.equals(points.getFirst()))) {
+            path = new JuliaVideoPath(points);
+        }
+        drawOverlay();
+        updateControls();
+        showEditingStatus();
+    }
+
+    private void showEditingStatus() {
+        if (path == null) status.setText("Click the map to add at least two distinct points.");
+        else if (selected >= 0) status.setText("Point " + (selected + 1) + " of " + points.size());
+        else status.setText("Click to add a point. Drag to move it.");
+    }
+
+    private void drawOverlay() {
+        GraphicsContext graphics = overlay.getGraphicsContext2D();
+        graphics.clearRect(0, 0, overlay.getWidth(), overlay.getHeight());
+        if (path != null) {
+            List<JuliaParameters> outline = path.outline();
+            JuliaParameters first = outline.getFirst();
+            graphics.beginPath();
+            graphics.moveTo(JuliaExplorer.mapX(first), JuliaExplorer.mapY(first));
+            for (int index = 1; index < outline.size(); index++) {
+                JuliaParameters point = outline.get(index);
+                graphics.lineTo(JuliaExplorer.mapX(point), JuliaExplorer.mapY(point));
+            }
+            graphics.setStroke(Color.BLACK);
+            graphics.setLineWidth(4);
+            graphics.stroke();
+            graphics.setStroke(Color.WHITE);
+            graphics.setLineWidth(2);
+            graphics.stroke();
+        }
+        graphics.setStroke(Color.BLACK);
+        graphics.setLineWidth(1);
+        for (int index = 0; index < points.size(); index++) {
+            JuliaParameters point = points.get(index);
+            double left = JuliaExplorer.mapX(point) - POINT_RADIUS;
+            double top = JuliaExplorer.mapY(point) - POINT_RADIUS;
+            graphics.setFill(index == selected ? Color.GOLD : Color.WHITE);
+            graphics.fillOval(left, top, POINT_RADIUS * 2, POINT_RADIUS * 2);
+            graphics.strokeOval(left, top, POINT_RADIUS * 2, POINT_RADIUS * 2);
+        }
+        if (selected >= 0) drawSelectionRing(graphics, points.get(selected));
+    }
+
+    // Stays visible around the live Julia marker when both share the same center.
+    private static void drawSelectionRing(GraphicsContext graphics, JuliaParameters point) {
+        double left = JuliaExplorer.mapX(point) - SELECTION_RING_RADIUS;
+        double top = JuliaExplorer.mapY(point) - SELECTION_RING_RADIUS;
+        double diameter = SELECTION_RING_RADIUS * 2;
+        graphics.setLineWidth(4);
+        graphics.strokeOval(left, top, diameter, diameter);
+        graphics.setStroke(Color.GOLD);
+        graphics.setLineWidth(2);
+        graphics.strokeOval(left, top, diameter, diameter);
+    }
+
+    private void updateControls() {
+        preview.setDisable(path == null);
+        preview.setText(isPreviewing() ? "Stop" : "Preview");
+        slowdown.setDisable(isPreviewing());
+        remove.setDisable(selected < 0 || isPreviewing());
+    }
+
+    private void preparePreview() {
+        dragging = false;
+        JuliaVideoTiming timing = slowdown.isSelected()
+                ? JuliaVideoTiming.boundarySlowdown(JuliaVideoTiming.BoundaryFieldSettings.DEFAULT)
+                : JuliaVideoTiming.uniform();
+        // The live view supplies its own render size. Output settings do not affect the timeline.
+        JuliaVideo video = new JuliaVideo(view.sceneSnapshot(), path, timing, BigDecimal.valueOf(PREVIEW_SECONDS),
+                PREVIEW_FPS, JuliaVideo.MIN_SIDE, JuliaVideo.MIN_SIDE, VideoRenderQuality.BASE,
+                VideoFormat.PNG_SEQUENCE);
+        preparation = Thread.ofVirtual().unstarted(() -> buildTimeline(video));
+        view.pauseColorCycleForJuliaVideoPreview();
+        updateControls();
+        status.setText("Preparing preview…");
+        preparation.start();
+    }
+
+    private void buildTimeline(JuliaVideo video) {
+        Thread worker = Thread.currentThread();
+        try {
+            JuliaVideoTiming.BoundaryFieldSettings settings = video.timing().boundaryField();
+            var field = settings == null ? null : JuliaVideoBoundaryField.compute(settings, worker::isInterrupted);
+            if (worker.isInterrupted() || settings != null && field == null) return;
+            var result = JuliaVideoTimeline.of(video, field);
+            Platform.runLater(() -> {
+                if (preparation != worker) return;
+                preparation = null;
+                timeline = result;
+                status.setText("Previewing " + PREVIEW_FORMAT + ".");
+                timer.start();
+            });
+        } catch (InterruptedException cancelled) {
+            worker.interrupt();
+        } catch (RuntimeException failure) {
+            Platform.runLater(() -> {
+                if (preparation != worker) return;
+                stop(false);
+                status.setText("Could not prepare the path preview.");
+            });
+        }
+    }
+
+    private void advance(long now) {
+        if (view.hasPendingMainViewRender()) return;
+        if (!view.isLatencyIdle()) return;
+
+        int last = timeline.frameCount() - 1;
+        long frameNanos = 1_000_000_000L / timeline.video().framesPerSecond();
+        if (submittedFrame == last) {
+            if (lastFrameVisibleNanos == 0) lastFrameVisibleNanos = now;
+            if (now - lastFrameVisibleNanos >= frameNanos) stop(true);
+            return;
+        }
+
+        // Start the clock when the first frame is ready. Keep up with the timeline by
+        // skipping intermediate frames on slow devices, and always show both endpoints.
+        int frame = 0;
+        if (submittedFrame >= 0) {
+            if (startNanos == 0) startNanos = now;
+            frame = (int) Math.min(last, (now - startNanos) * timeline.video().framesPerSecond() / 1_000_000_000L);
+        }
+        if (frame <= submittedFrame) return;
+        submittedFrame = frame;
+        JuliaParameters point = timeline.parameterAt(frame);
+        if (!view.showsExplorerPoint(point)) view.renderExplorerPoint(point);
+    }
+
+    /** Returns whether playback sent a frame and the live view may need restoration. */
+    boolean stop(boolean restore) {
+        if (!isPreviewing()) return false;
+        if (preparation != null) preparation.interrupt();
+        preparation = null;
+        timeline = null;
+        timer.stop();
+        boolean sentFrame = submittedFrame >= 0;
+        submittedFrame = -1;
+        startNanos = lastFrameVisibleNanos = 0;
+        updateControls();
+        showEditingStatus();
+        if (restore && sentFrame) view.restoreAfterJuliaVideoPreview();
+        return sentFrame;
+    }
+}

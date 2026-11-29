@@ -76,6 +76,11 @@ bit-identical constants on every platform for the same boundary field. The
 algorithm identifier `JuliaVideoTimeline.ALGORITHM` changes whenever a frame's
 constant could change.
 
+The editor draws samples of the same spline before timing is applied. Live preview
+evaluates the timeline with its preview duration and frame rate. Its renderer can
+skip intermediate frames when it falls behind, while showing both exact
+endpoint parameters. This does not affect offline frame count or ordering.
+
 ### Boundary slowdown
 
 Boundary slowdown reads a Mandelbrot boundary field computed for the job, never the

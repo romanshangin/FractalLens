@@ -656,13 +656,23 @@ public class FractalView extends StackPane {
     }
 
     void renderExplorerPoint(JuliaParameters point) {
-        stopColorCyclingForSceneChange();
+        if (!isJuliaVideoPreviewActive()) stopColorCyclingForSceneChange();
         renderController.cancelCurrent();
         var target = new RenderTarget(fractalSurface.renderWidth(), fractalSurface.renderHeight(), renderPriority);
         var defaultViewport = camera.defaultViewport((int) getWidth(), (int) getHeight());
         FractalScene pointScene = sceneSnapshot().withJuliaParameters(point);
         if (explorerOnCpu) renderController.renderJuliaExplorerPointOnCpu(pointScene, target, defaultViewport);
         else renderController.renderJuliaExplorerPoint(pointScene, target, defaultViewport);
+    }
+
+    /** Replaces a transient video preview with the unchanged, committed Julia scene. */
+    void restoreAfterJuliaVideoPreview() {
+        if (scene.fractal() != FractalPreset.JULIA || hasPendingMainViewRender()) return;
+        if (explorerOnCpu) renderSettledCpuExplorerPoint();
+        else {
+            renderController.cancelCurrent();
+            recalculate(false, true);
+        }
     }
 
     private boolean hasDeferredNavigationRender() {
@@ -691,15 +701,17 @@ public class FractalView extends StackPane {
      */
     void settleExplorerPoint(JuliaParameters point) {
         commitExplorerPoint(point);
-        if (explorerOnCpu && scene.fractal() == FractalPreset.JULIA) {
-            renderController.cancelCurrent();
-            fractalSurface.invalidateRefinement();
-            settlingCpuExplorer = true;
-            try {
-                recalculate();
-            } finally {
-                settlingCpuExplorer = false;
-            }
+        if (explorerOnCpu && scene.fractal() == FractalPreset.JULIA) renderSettledCpuExplorerPoint();
+    }
+
+    private void renderSettledCpuExplorerPoint() {
+        renderController.cancelCurrent();
+        fractalSurface.invalidateRefinement();
+        settlingCpuExplorer = true;
+        try {
+            recalculate();
+        } finally {
+            settlingCpuExplorer = false;
         }
     }
 
@@ -812,9 +824,20 @@ public class FractalView extends StackPane {
         colorCyclingStoppedHandler.run();
     }
 
+    void pauseColorCycleForJuliaVideoPreview() {
+        if (!colorCycling) return;
+        renderController.cancelRecolor();
+        colorCycleOffset = scene.coloring().offset();
+        lastCycleTick = 0L;
+    }
+
+    private boolean isJuliaVideoPreviewActive() {
+        return juliaExplorer != null && juliaExplorer.isPreviewingVideo();
+    }
+
     private void advanceColorCycle(long now) {
         if (!colorCycling || rendering || colorCyclePaused || !fractalSurface.hasCompletedFrame()
-                || juliaExplorer != null && juliaExplorer.isEditing()) {
+                || isJuliaVideoPreviewActive() || juliaExplorer != null && juliaExplorer.isEditing()) {
             lastCycleTick = 0L;
             return;
         }

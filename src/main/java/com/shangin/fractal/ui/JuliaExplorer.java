@@ -50,6 +50,7 @@ final class JuliaExplorer extends Stage {
     private static final RenderGrid GRID = RenderGrid.from(FractalPreset.MANDELBROT.defaultViewport(), WIDTH, HEIGHT);
     private final FractalView view;
     private final Pane map;
+    private final JuliaVideoPathEditor pathEditor;
     private final Circle marker = new Circle(5, Color.ORANGERED);
     private final Label realCoordinate = new Label();
     private final Label imaginaryCoordinate = new Label();
@@ -116,6 +117,7 @@ final class JuliaExplorer extends Stage {
     JuliaExplorer(Stage owner, FractalView view, JuliaClickSpeed clickSpeed,
                   Consumer<JuliaClickSpeed> onClickSpeedChanged) {
         this.view = view;
+        pathEditor = new JuliaVideoPathEditor(view);
         FractalScene initialScene = view.sceneSnapshot();
         committed = submitted = desired = initialScene.juliaParameters();
         thumbnailColoring = thumbnailColoring(initialScene.coloring());
@@ -126,11 +128,13 @@ final class JuliaExplorer extends Stage {
         var imageView = new ImageView(thumbnail);
         marker.setStroke(Color.WHITE);
         marker.setMouseTransparent(true);
-        map = new Pane(imageView, marker);
+        map = new Pane(imageView, marker, pathEditor.overlay());
+        marker.setViewOrder(-1);
         map.setPrefSize(WIDTH, HEIGHT);
         map.setPickOnBounds(true);
         map.setAccessibleText("Mandelbrot parameter map");
-        Tooltip.install(map, new Tooltip("Click to move, drag to explore, or Shift-drag for fine adjustment."));
+        var mapHelp = new Tooltip("Click to move, drag to explore, or Shift-drag for fine adjustment.");
+        Tooltip.install(map, mapHelp);
         var coordinates = new HBox(coordinate("Re", "Real coordinate", "julia-coordinate-real", realCoordinate),
                 coordinate("Im", "Imaginary coordinate", "julia-coordinate-imaginary", imaginaryCoordinate));
         var framedMap = new StackPane(map);
@@ -146,10 +150,10 @@ final class JuliaExplorer extends Stage {
         speedLabel.getStyleClass().add("speed-label");
         speedLabel.setLabelFor(speedChoice);
         speedChoice.setAccessibleText(speedLabel.getText());
-        var controls = new HBox(8, speedLabel, speedChoice);
+        var controls = new HBox(8, speedLabel, speedChoice, pathEditor.modeButton());
         controls.setAlignment(Pos.CENTER_RIGHT);
 
-        var root = new VBox(8, coordinates, framedMap, controls);
+        var root = new VBox(8, coordinates, framedMap, controls, pathEditor.controls());
         root.getStyleClass().add("julia-parameter-map");
         var scene = new Scene(root);
         scene.getStylesheets().add(Objects.requireNonNull(
@@ -165,8 +169,28 @@ final class JuliaExplorer extends Stage {
         setScene(scene);
         setX(owner.getX() + 20);
         setY(owner.getY() + 60);
+        pathEditor.modeButton().setOnAction(event -> {
+            if (pathEditor.isActive()) {
+                pressedPoint = null;
+                if (editing) {
+                    desired = displayed;
+                    view.keepExplorerPointOnClose(desired);
+                    commit();
+                }
+            }
+            pathEditor.modeChanged();
+            speedChoice.setDisable(pathEditor.isActive());
+            mapHelp.setText(pathEditor.isActive() ? "Click to add a keyframe. Drag to move it."
+                    : "Click to move, drag to explore, or Shift-drag for fine adjustment.");
+            sizeToScene();
+        });
         map.setOnMousePressed(e -> {
             if (e.getButton() != MouseButton.PRIMARY) return;
+            if (pathEditor.isActive()) {
+                map.requestFocus();
+                pathEditor.press(e.getX(), e.getY());
+                return;
+            }
             view.latency().input("map_press");
             timer.stop();
             previousFrameTime = 0;
@@ -183,7 +207,12 @@ final class JuliaExplorer extends Stage {
             dragged = false;
         });
         map.setOnMouseDragged(e -> {
-            if (!e.isPrimaryButtonDown() || pressedPoint == null) return;
+            if (!e.isPrimaryButtonDown()) return;
+            if (pathEditor.isActive()) {
+                pathEditor.drag(e.getX(), e.getY());
+                return;
+            }
+            if (pressedPoint == null) return;
             view.latency().input("map_drag");
             if (!dragged && Math.hypot(e.getX() - pressX, e.getY() - pressY) < DRAG_THRESHOLD) return;
             dragged = true;
@@ -192,7 +221,12 @@ final class JuliaExplorer extends Stage {
             timer.start();
         });
         map.setOnMouseReleased(e -> {
-            if (e.getButton() != MouseButton.PRIMARY || pressedPoint == null) return;
+            if (e.getButton() != MouseButton.PRIMARY) return;
+            if (pathEditor.isActive()) {
+                pathEditor.release();
+                return;
+            }
+            if (pressedPoint == null) return;
             view.latency().input("map_release");
             editing = true;
             desired = dragged ? dragPoint(e.getX(), e.getY(), e.isShiftDown()) : point(e.getX(), e.getY());
@@ -201,7 +235,14 @@ final class JuliaExplorer extends Stage {
             timer.start();
         });
         getScene().setOnKeyPressed(e -> {
-            if (e.getCode() == KeyCode.ESCAPE) close();
+            if (e.getCode() == KeyCode.ESCAPE) {
+                if (pathEditor.isPreviewing()) pathEditor.stop(true);
+                else close();
+                e.consume();
+            } else if (pathEditor.isActive() && (e.getCode() == KeyCode.DELETE || e.getCode() == KeyCode.BACK_SPACE)) {
+                pathEditor.removeSelected();
+                e.consume();
+            }
         });
         Thread thumbnailLoader = Thread.ofVirtual().unstarted(this::loadThumbnail);
         setOnShown(e -> {
@@ -212,7 +253,9 @@ final class JuliaExplorer extends Stage {
         setOnHidden(e -> {
             thumbnailLoader.interrupt();
             timer.stop();
+            boolean restorePreview = pathEditor.stop(false);
             view.setJuliaExplorer(null);
+            if (restorePreview && owner.isShowing()) view.restoreAfterJuliaVideoPreview();
             if (editing && owner.isShowing()) {
                 desired = displayed;
                 view.keepExplorerPointOnClose(desired);
@@ -289,6 +332,7 @@ final class JuliaExplorer extends Stage {
     }
 
     void resetToParameters(JuliaParameters parameters) {
+        pathEditor.stop(false);
         timer.stop();
         editing = finish = false;
         pressedPoint = null;
@@ -296,6 +340,16 @@ final class JuliaExplorer extends Stage {
     }
 
     void closeAfterRenderFailure() {
+        boolean restorePreview = pathEditor.stop(false);
+        if (restorePreview) {
+            FractalScene original = view.sceneSnapshot();
+            // Let the failed render finish unwinding before requesting the original scene.
+            Platform.runLater(() -> {
+                if (getOwner().isShowing() && view.isLatencyIdle() && original.equals(view.sceneSnapshot())) {
+                    view.restoreAfterJuliaVideoPreview();
+                }
+            });
+        }
         if (editing && view.showsApproximateJuliaPoint(displayed)) {
             desired = displayed;
             // Inside the failure report: record the point without rendering again.
@@ -308,6 +362,10 @@ final class JuliaExplorer extends Stage {
         return editing;
     }
 
+    boolean isPreviewingVideo() {
+        return pathEditor.isPreviewing();
+    }
+
     JuliaParameters closeForMainViewRender() {
         JuliaParameters point = editing ? displayed : committed;
         closeWithoutCommit();
@@ -315,6 +373,7 @@ final class JuliaExplorer extends Stage {
     }
 
     JuliaParameters prepareForMainViewRender() {
+        pathEditor.stop(false);
         submitted = editing ? displayed : committed;
         previousFrameTime = 0;
         replacePrevious = false;
@@ -323,6 +382,7 @@ final class JuliaExplorer extends Stage {
     }
 
     void closeWithoutCommit() {
+        pathEditor.stop(false);
         editing = false;
         close();
     }
@@ -453,8 +513,8 @@ final class JuliaExplorer extends Stage {
                 start.imaginary() * (1 - t) + end.imaginary() * t);
     }
 
-    private static double mapX(JuliaParameters c) { return (c.real() - GRID.originReal()) / GRID.realStep(); }
-    private static double mapY(JuliaParameters c) { return (GRID.originImaginary() - c.imaginary()) / GRID.imaginaryStep(); }
+    static double mapX(JuliaParameters c) { return (c.real() - GRID.originReal()) / GRID.realStep(); }
+    static double mapY(JuliaParameters c) { return (GRID.originImaginary() - c.imaginary()) / GRID.imaginaryStep(); }
 
     void showPublishedPoint(JuliaParameters c) {
         if (!c.equals(displayed)) {
