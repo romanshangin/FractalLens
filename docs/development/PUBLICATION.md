@@ -65,6 +65,18 @@ Review selected public evidence for secrets/prohibited machine data. Keep logs/
 dumps private; publish only necessary reviewed sanitized summaries/numbers and
 state replay gaps. Secret scans do not prove all private data was found.
 
+## Secret exposure response
+
+For a live secret in any working tree/published location: revoke/rotate with its
+issuer first, remove current copies, then arrange cleanup of every affected
+published Git ref, Actions log/artifact, release, cache and retained copy.
+Later file deletion neither removes history nor invalidates credentials.
+Verify each destination; a current-tree scan does not prove cleanup.
+
+Before publishing historical/generated evidence, scan included files and review
+relevant published history and retained Actions logs/artifacts. Shared-history
+rewrites and published log/artifact deletion require explicit owner authorization.
+
 ## Destination validation
 
 Migration is separate from historical acceptance. Keep destination private until

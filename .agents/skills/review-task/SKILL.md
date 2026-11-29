@@ -34,8 +34,8 @@ verification.
 After reporting the review result, stop and wait for the user or orchestrator
 to start the next workflow stage.
 
-Follow all project-wide rules, constraints, testing requirements, Git policy,
-and severity definitions in `AGENTS.md`.
+Follow all project-wide rules, constraints, testing requirements and Git policy
+in `AGENTS.md`, and the severity definitions in this skill.
 
 ## Keep review read-only
 
@@ -172,7 +172,7 @@ findings were identified in the reviewed portion. Report those findings and
 the unresolved review scope.
 
 - After the status, put findings first and order them by the severity definitions
-  in `AGENTS.md`.
+  below.
 - Give each finding the smallest useful file and line reference or references,
   the concrete impact, supporting evidence, and a practical remediation or
   correction direction.
@@ -184,6 +184,23 @@ the unresolved review scope.
   unexecuted tests, or validation gaps.
 - Report commands run and distinguish product failures from environment
   failures with evidence.
+
+## Severity definitions
+
+- **Critical**: realistic data loss, security exposure, unrecoverable corruption,
+  application-wide failure, fundamentally incorrect rendering or release-blocking
+  failure without a reasonable workaround.
+- **Major**: incorrect behavior, significant regression, broken platform/fallback,
+  concurrency/resource-lifecycle defect with meaningful correctness, stability,
+  leak or supported-workflow impact, or substantial performance/UX failure.
+  A workaround does not justify acceptance without a fix.
+- **Minor**: localized correctness, robustness, coverage, documentation or
+  maintainability issue with limited impact that preserves the main workflow.
+  Suggestions without concrete impact are not Minor.
+
+No lower severity exists. Exclude nits, informational notes and optional
+suggestions from findings; at most mention them as residual observations.
+Ignore style preferences unless they harm correctness/maintainability.
 
 A `CLEAN` review means that no actionable review findings were identified.
 It does not mean that independent verification has passed.

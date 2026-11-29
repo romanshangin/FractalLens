@@ -43,7 +43,7 @@ AppKit integration must degrade safely elsewhere.
 | `docs/platform/MACOS_UI.md` | Current UI behavior and native/JavaFX boundary |
 | `docs/platform/GPU_RUNTIME.md` | GPU scope, runtime flags and CPU fallback |
 | `docs/architecture/SESSION_FORMAT.md`, `PNG_EXPORT.md`, `SCENE_GALLERY.md`, `JULIA_VIDEO_JOB.md` | Scene file format, history, bookmarks; export pipeline; Interesting Places catalog; Julia video timeline and job manifest |
-| `docs/development/CI.md`, `TASK_ORCHESTRATOR.md`, `PUBLICATION.md` | CI, task workflow orchestration, evidence publication |
+| `docs/development/CI.md`, `TASK_ORCHESTRATOR.md`, `PUBLICATION.md`, `LONG_RUNS.md` | CI, task workflow orchestration and evidence reuse, evidence publication and secret exposure response, sleep inhibition for long runs |
 | `docs/packaging/RUNTIME_PACKAGING.md` | jlink/jpackage DMG/EXE runtime artifacts |
 | `benchmarks/README.md`, relevant `*_BENCHMARK.md`, `*_VALIDATION.md`, `*_RESULTS.md` | Measurement protocols and evidence |
 | `scripts/README.md` | Build, CI, packaging, publication, quality, benchmark and orchestration tools |
@@ -66,24 +66,15 @@ new experiments separately with environment, inputs, code state and decision.
 
 ## Repository map
 
-Java packages live under `src/main/java/com/shangin/fractal/` (see
-"Architecture constraints"). Other locations:
-
-| Path | Contents |
-| --- | --- |
-| `src/main/macos/` | AppKit bridge (`FractalContextMenu.m`, `FractalApplicationMenu.m`, `FractalParameterSheet.m`, `FractalStatusBadge.m`, `FractalGalleryPanel.m`), Dock launcher `FractalLauncher.c`, `Info.plist` |
-| `src/main/resources/com/shangin/fractal/` | App icons, GLSL compute shaders (`gpu/*.comp`), JavaFX CSS |
-| `src/test/java/` | JUnit tests mirroring main packages; benchmark mains (`*Benchmark.java`) |
-| `docs/` | `architecture/`, `development/`, `platform/`, `packaging/` documents |
-| `benchmarks/` | Selected public benchmark protocols and evidence |
-| `scripts/` | Reproducible tooling, indexed in `scripts/README.md` |
-| `.agents/skills/`, `.claude/skills/` | Task workflow skills (see "Task workflow") |
-| `.github/workflows/` | `ci`, `portable-ci`, `publication-checks`, `qodana_code_quality`, `runtime-artifacts` |
-| `.qodana/`, `scripts/quality/` | Qodana configuration, baseline and acceptance |
-| `packaging/`, `design/app-icon/` | Third-party license inventory for runtime artifacts; icon sources |
-
-`target/`, `node_modules/`, `.idea/` and raw benchmark output are not source; do
-not edit or commit them.
+- `src/main/java/com/shangin/fractal/`: Java packages (see "Architecture constraints").
+- `src/main/macos/`: AppKit bridge (`Fractal*.m`), Dock launcher `FractalLauncher.c`, `Info.plist`.
+- `src/main/resources/com/shangin/fractal/`: app icons, GLSL compute shaders (`gpu/*.comp`), JavaFX CSS.
+- `src/test/java/`: JUnit tests mirroring main packages; benchmark mains (`*Benchmark.java`).
+- `.github/workflows/`: CI (see `docs/development/CI.md`); `.qodana/` with
+  `scripts/quality/`: Qodana baseline and acceptance; `packaging/`: runtime-artifact
+  license inventory; `design/app-icon/`: icon sources.
+- `target/`, `node_modules/`, `.idea/` and raw benchmark output are not source; do
+  not edit or commit them.
 
 Main runtime flow: `FractalLauncher` -> `FractalFxApplication` -> `MainView`
 (menus/indicators) -> `FractalView` (input/camera/debounce) ->
@@ -102,16 +93,13 @@ restore, bookmarks, shared presets, undo/redo and export.
 ./mvnw compile javafx:run   # run the app; needs a graphical session
 ```
 
-- On macOS the `macos-native-menu`, `macos-app-name`, `gpu-macos` and
-  `macos-aarch64`/`macos-arm64` profiles activate automatically.
-  `scripts/macos/build-macos-menu` compiles the Objective-C bridge during
-  `process-classes` (requires Xcode Command Line Tools); `javafx:run` uses
-  `scripts/macos/macos-java` so the Dock shows `FractalLens`.
-- On Windows, `runtime-windows` adds LWJGL natives (no Vulkan GPU path yet).
-- Manual GPU toggles (`docs/platform/GPU_RUNTIME.md`), for example
-  `JAVA_TOOL_OPTIONS=-Dfractal.gpu.mandelbrot.enabled=true ./mvnw javafx:run`;
-  also `-Dfractal.gpu.palette.enabled=true` and `-Dfractal.gpu.enabled=false`.
-- Runtime installers: `python3 scripts/packaging/package_runtime.py --version 1.0.0`.
+- macOS profiles activate automatically; `scripts/macos/build-macos-menu` compiles
+  the Objective-C bridge during `process-classes` (needs Xcode Command Line
+  Tools), and `javafx:run` uses `scripts/macos/macos-java` so the Dock shows
+  `FractalLens`. On Windows, `runtime-windows` adds LWJGL natives (no Vulkan path).
+- GPU toggles such as `JAVA_TOOL_OPTIONS=-Dfractal.gpu.mandelbrot.enabled=true`
+  are in `docs/platform/GPU_RUNTIME.md`; installers in
+  `docs/packaging/RUNTIME_PACKAGING.md`.
 
 ## Project rules
 
@@ -138,17 +126,16 @@ restore, bookmarks, shared presets, undo/redo and export.
 ### Privacy and published data
 
 - Before committing new/generated evidence, run the Git policy's publication
-  checks. Keep `scripts/publication/public_benchmark_files.json` and the benchmark
-  index consistent when selecting new evidence.
-- Never attach personal self-hosted runners or expose secrets to pull requests.
-- Follow `benchmarks/README.md` and `docs/development/PUBLICATION.md`: privately
-  archive raw logs, dumps and unselected evidence; publish only reviewed
-  summaries and explicitly selected sanitized data. Preserve measurement
-  identities, label redacted derivatives, and never imply private inputs are in
-  the public checkout or historical checks were rerun.
-- Never commit active credentials, tokens, private keys, recovery codes or other
-  secrets. Inspect new benchmark results, logs, reports, generated files and
-  diagnostics for secrets/personal machine data; GitHub masking is insufficient.
+  checks; keep `scripts/publication/public_benchmark_files.json` and the benchmark
+  index consistent. Never attach personal self-hosted runners or expose secrets
+  to pull requests.
+- Per `docs/development/PUBLICATION.md`, archive raw logs, dumps and unselected
+  evidence privately; publish only reviewed, explicitly selected sanitized data,
+  label redacted derivatives, and never imply private inputs are public or
+  historical checks were rerun.
+- Never commit credentials, tokens, private keys, recovery codes or other
+  secrets. Inspect new evidence, logs, reports and generated files for secrets
+  and personal machine data; GitHub masking is insufficient.
 - Explicitly approved public identity:
   - Surname: `Shangin`, including `com.shangin` and `com.shangin.fractal` identifiers.
   - Contact email: `shangin.ro@gmail.com`.
@@ -164,14 +151,11 @@ restore, bookmarks, shared presets, undo/redo and export.
   OS/version, architecture, CPU/GPU model, core/memory counts, driver/runtime
   versions, power/thermal state. Filter system reports to these fields; never
   upload unfiltered hardware/software profiler output.
-- For a live secret in any working tree/published location: revoke/rotate with its
-  issuer first, remove current copies, then arrange cleanup of every affected
-  published Git ref, Actions log/artifact, release, cache and retained copy.
-  Later file deletion neither removes history nor invalidates credentials.
-  Verify each destination; a current-tree scan does not prove cleanup.
-- Before publishing historical/generated evidence, scan included files and review
-  relevant published history and retained Actions logs/artifacts. Shared-history
-  rewrites and published log/artifact deletion require explicit owner authorization.
+- For a live secret, or before publishing historical/generated evidence, follow
+  "Secret exposure response" in `docs/development/PUBLICATION.md`: revoke/rotate
+  first; file deletion neither removes history nor invalidates credentials.
+  Shared-history rewrites and published log/artifact deletion require explicit
+  owner authorization.
 
 ## Architecture constraints
 
@@ -179,19 +163,17 @@ Preserve package boundaries; move responsibilities only for a clear reason.
 
 | Area | Responsibility (key types) |
 | --- | --- |
-| `app` | Startup and application integration: launchers, last-session and bookmark stores, macOS app menu, app icon, runtime-artifact smoke entry |
-| `scene` | Scene/rendering configuration: immutable `FractalScene` and settings records, `FractalSceneJson`, `SceneHistory` (undo/redo) |
+| `app` | Startup/integration: launchers, last-session and bookmark stores, macOS app menu, icon, runtime-artifact smoke entry |
+| `scene` | Immutable `FractalScene` and settings records, `FractalSceneJson`, `SceneHistory` (undo/redo) |
 | `formula` | `FractalFormula` implementations, presets, destinations, samples |
-| `math` | Coordinates, viewports, numeric types: `PreciseComplex`, `BigDecimal`-based `Viewport` |
-| `render` | CPU/deep-zoom rendering, caches, reuse, progress publication: `FractalRenderService` (async lifecycle, generations, progress batching), `RenderBackend` implementations (DirectDouble, MandelbrotPerturbation + BLA, JuliaDeepZoom, PrecisionSelecting), `FrameReusePlanner`, `FrameReprojection`, `PixelShift*`, `SpareFrameStorage`, `RenderGrid`/`RenderTarget` |
+| `math` | Coordinates/numeric types: `PreciseComplex`, `BigDecimal`-based `Viewport` |
+| `render` | CPU/deep-zoom rendering, reuse, progress publication: `FractalRenderService` (lifecycle, generations), `RenderBackend` implementations, `FrameReusePlanner`, `FrameReprojection`, `RenderGrid`/`RenderTarget` |
 | `config` | Iteration-limit policies (adaptive limit) |
-| `controller` | Rendering orchestration/lifecycle: `FractalRenderController` (camera bridge, iteration policy, reuse, recoloring, `RenderStatus`) |
-| `ui` | JavaFX presentation, input, menus, dialogs, result display: `MainView`, `FractalView`, `FractalSurface`, native AppKit wrappers (`Mac*Sheet`, `MacContextMenu`), indicators, FX-launched benchmark mains |
-| `coloring` | Palettes, gradient stops, smooth/histogram/orbit-trap coloring |
-| `export` | Export workflows/rendering: `AdaptivePngExportService` (tiled high-res), `PngExporter`, interactive AA service |
-| `gpu` | Optional Vulkan/LWJGL runtime/backends: MoltenVK session, Mandelbrot and palette kernels, precision gate, diagnostics |
-| `src/main/macos` | Native macOS sources/metadata |
-| `scripts` | Reproducible build, diagnostic, benchmark tools |
+| `controller` | `FractalRenderController`: camera bridge, iteration policy, reuse, recoloring, `RenderStatus` |
+| `ui` | JavaFX presentation, input, menus, dialogs: `MainView`, `FractalView`, `FractalSurface`, AppKit wrappers (`Mac*`), FX-launched benchmark mains |
+| `coloring` | Palettes, gradients, smooth/histogram/orbit-trap coloring |
+| `export` | `AdaptivePngExportService` (tiled high-res), `PngExporter`, interactive AA service |
+| `gpu` | Optional Vulkan/LWJGL runtime: MoltenVK session, Mandelbrot/palette kernels, precision gate, diagnostics |
 
 UI must not implement fractal math; formulas must not depend on JavaFX; CPU
 execution must not require GPU code.
@@ -275,42 +257,15 @@ system `mvn` is not recorded validation. Surefire sets
 
 ### Mandatory sleep inhibition for long tests
 
-All long-running tests (multi-minute suites, sustained checks and runs of unknown
-or extended duration), especially performance/benchmark campaigns, MUST run with
-temporary OS-level sleep inhibition on the machine actually executing them.
-Keep both the system and display awake throughout the entire test/campaign,
-including warmups, pauses between processes and analysis that belongs to the run.
-Do not rely on a system-sleep-only assertion for graphical testing.
-
-- **macOS:** wrap the complete command in `caffeinate -di <command> [arguments...]`.
-  For a multi-command campaign, wrap the foreground controller script; it must
-  wait for all test children. Bare `caffeinate -i` does not protect the display.
-- **Windows:** use an owned, temporary power request or
-  [SetThreadExecutionState](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate)
-  with `ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED` on a thread
-  that remains alive for the run. Check acquisition success; release the owned
-  request or restore that thread's previous execution state in `finally`.
-- **Linux:** use an available session/OS inhibitor, for example
-  `systemd-inhibit --what=idle:sleep --mode=block <command> [arguments...]`.
-  For graphical runs also acquire the desktop session's display/screensaver
-  inhibitor: [logind inhibition](https://github.com/systemd/systemd/blob/main/docs/INHIBITOR_LOCKS.md)
-  alone does not cover every desktop's screen blanking/locking policy.
-
-Before starting, verify that the protection was acquired and, for graphical
-runs, that the desktop is unlocked and active. Monitor these conditions during
-long campaigns. Sleep inhibition does not prove that the session stays unlocked.
-If protection is unavailable, acquisition fails, or the graphical session locks
-or loses its active display, stop affected measurements and report an environment
-blocker; preserve the evidence and do not promote it as valid timing acceptance.
-Do not bypass a lock or weaken authentication/security policies.
-
-The protection MUST end after success, failure, cancellation, timeout or runner
-interruption. Use command-scoped lifetime and `finally`/signal cleanup as needed;
-drain or terminate owned test children before releasing it. Verify afterwards
-that this run's helper/assertions are gone and the prior power-management state
-is restored. Never change persistent sleep/display settings, leave a detached
-keep-awake process, or kill another application's/user's inhibitors. Record the
-protection method and cleanup outcome in the validation evidence.
+All long-running tests (multi-minute suites, sustained checks, runs of unknown
+or extended duration), especially performance/benchmark campaigns, MUST keep
+both system and display awake with temporary OS-level inhibition on the machine
+running them, following `docs/development/LONG_RUNS.md` (platform methods,
+pre-run checks, cleanup). On macOS wrap the whole command in
+`caffeinate -di <command>`; bare `caffeinate -i` does not protect the display.
+If protection fails or the graphical session locks, stop affected measurements
+and report an environment blocker. The protection must end with the run; never
+change persistent sleep settings or leave a detached keep-awake process.
 
 ### Targeted tests
 
@@ -362,21 +317,19 @@ Run from the repository root for each changed directory:
 | `scripts/packaging/` | `python3 scripts/packaging/test_package_runtime.py` |
 | `scripts/ci/` | `bash scripts/ci/test-run-ci-tests`; for PowerShell changes also `scripts/ci/test-run-ci-tests.ps1` in a PowerShell session |
 | `scripts/macos/` | `python3 scripts/macos/test_macos_launcher.py` (macOS with native developer tools) |
+| `.claude/settings.json` hooks | `python3 .claude/hooks/test_guard_main_branch.py` |
 
 Analyzer tests do not run campaigns; PowerShell on macOS is not Windows acceptance.
 Identify unrun platform-specific script tests.
 
 ### Reusing automated execution evidence
 
-Orchestrated checks may reuse earlier successful execution only for the exact
-current candidate (base revision, merge base, content), check definition and
-applicable environment, with intact execution logs. Use
-`scripts/orchestration/check.ts` and the private registry per
-`docs/development/TASK_ORCHESTRATOR.md`; prose handoffs are insufficient.
-Do not repeat valid PASS evidence for confidence alone. Reuse waives no portable,
-subsystem, visible or independent-review requirements. Replace stale,
-insufficient or suspicious evidence; a required skip is not PASS. Stage-specific
-reuse duties are in the workflow skills.
+Orchestrated checks may reuse earlier PASS only for the exact current candidate,
+check definition and environment with intact logs, through
+`scripts/orchestration/check.ts` ("Automated check evidence and reuse" in
+`docs/development/TASK_ORCHESTRATOR.md`); prose handoffs are insufficient. Do not
+repeat valid PASS for confidence alone. Reuse waives no portable, subsystem,
+visible or independent-review requirement; a required skip is not PASS.
 
 ### JavaFX and visible behavior
 
@@ -392,26 +345,22 @@ Model tests alone cannot validate visible UI changes.
 - Viewport-dependent menu tests must await initial rendering before actions.
 - Explicitly list unchecked visual behavior.
 
-JavaFX integration is opt-in. `*FxTest` classes (mostly in
-`src/test/java/com/shangin/fractal/ui/`, plus `app/FractalApplicationFxTest` and
-`app/FractalLauncherFxTest`) are gated by
-`@EnabledIfSystemProperty(fractal.fx.tests)`:
+JavaFX integration is opt-in: `*FxTest` classes (mostly `ui/`, a few in `app/`)
+are gated by `@EnabledIfSystemProperty(fractal.fx.tests)`:
 
 ```shell
 ./mvnw -Dfractal.fx.tests=true "-Djavafx.cachedir=TASK_SPECIFIC_TEMP_DIRECTORY" -DreuseForks=false -Dtest=RelevantFxTest test
 ```
 
-- Portable JavaFX tests require an active graphical session; macOS-specific/native
-  integration requires an active graphical macOS session.
-- With a known display-less sandbox, run JavaFX tests/initializing benchmarks
-  directly in the active desktop session. If an unexpected sandbox run reaches
-  `Screen.getMainScreen` with no screens, rerun the unchanged test on desktop and
-  record the sandbox failure as an environment limit.
-- Replace `TASK_SPECIFIC_TEMP_DIRECTORY` with a fresh task-specific platform-temp
-  directory: `$TMPDIR/fractallens-fx-<task>` on macOS, `/tmp/fractallens-fx-<task>`
-  on Linux, `$env:TEMP\fractallens-fx-<task>` in PowerShell. Fresh caches prevent
-  other runs' `.lock` interference. Never publish resolved machine-specific paths.
-- Use `-DreuseForks=false` when combining suites that call `Platform.exit()`.
+- JavaFX tests need an active graphical session (macOS-native ones, a macOS one).
+  In a known display-less sandbox run them, and JavaFX-initializing benchmarks,
+  directly in the desktop session. If an unexpected sandbox run reaches
+  `Screen.getMainScreen` with no screens, rerun unchanged on desktop and record
+  the sandbox failure as an environment limit.
+- `TASK_SPECIFIC_TEMP_DIRECTORY` is a fresh `fractallens-fx-<task>` directory in
+  the platform temp dir (`$TMPDIR`, `/tmp`, `$env:TEMP`), avoiding other runs'
+  `.lock` interference; never publish the resolved path.
+- `-DreuseForks=false` is needed when combining suites that call `Platform.exit()`.
 - `No toolkit found`, Prism, CVDisplayLink, `Screen.getMainScreen` and cache `.lock`
   failures may be environmental; classify with evidence before blaming the product.
 - A skipped test is not a pass.
@@ -445,22 +394,14 @@ Manually verify Dock identity and affected system behavior.
 
 ### Benchmarks
 
-Benchmarks are opt-in Maven profiles; never wire them into the default build.
-
-- Headless (exec in `integration-test`, test classpath): `benchmark` (frame
-  reuse), `baseline-benchmark`, `aa-benchmark`, `formula-benchmark`,
-  `symmetry-benchmark`, `render-tuning-benchmark`, `julia-pipeline-benchmark`,
-  `perturbation-benchmark`, `series-approximation-benchmark`,
-  `distance-estimation-benchmark`, `fp32-precision`. Example:
-  `./mvnw -Pperturbation-benchmark verify -DskipTests` (the `fp32-precision`
-  docs use `-DskipTests integration-test`).
-- JavaFX-launched (replace the `javafx:run` main class): `palette-benchmark`,
-  `interaction-latency`, `julia-explorer-latency`, `gpu-render-benchmark`,
-  `gpu-resident-benchmark`, `gpu-julia-benchmark`, `gpu-diagnostics`. Example:
-  `./mvnw -Ppalette-benchmark javafx:run`. Their `ui/*Benchmark` drivers compile
-  only in these profiles or `-Pgraphical-benchmarks`, never in the default artifact.
-- Protocol-specific properties are in the matching `benchmarks/*_BENCHMARK.md`;
-  paired A/B campaigns, frozen builds and analyzers live in `scripts/benchmarks/`.
+Benchmarks are opt-in Maven profiles (see `pom.xml`); never wire them into the
+default build. Headless profiles typically run as
+`./mvnw -P<profile> verify -DskipTests` (exact goals per protocol doc);
+JavaFX-launched ones as
+`./mvnw -P<profile> javafx:run`, and their `ui/*Benchmark` drivers compile only in
+those profiles or `-Pgraphical-benchmarks`. Protocols and properties are in
+`benchmarks/README.md` and the matching `benchmarks/*_BENCHMARK.md`; paired A/B
+campaigns, frozen builds and analyzers live in `scripts/benchmarks/`.
 
 ### Test design
 
@@ -480,7 +421,8 @@ Each stage has one skill, `.agents/skills/<stage>-task/`, read by Codex.
 `.claude/skills/<stage>-task` are symlinks to those folders for Claude Code; edit
 only `.agents/skills/`. A new skill also needs its symlink (exactly
 `../../.agents/skills/<name>`) and an entry in `SKILL_LINKS` in
-`scripts/publication/check_public_data.py`, which rejects every other symlink. Claude skills on Windows need a checkout with symlinks enabled. `verify-task` and
+`scripts/publication/check_public_data.py`, which rejects every other symlink.
+Claude skills on Windows need a checkout with symlinks enabled. `verify-task` and
 `deliver-task` run only when invoked explicitly (`disable-model-invocation` for
 Claude, `agents/openai.yaml` for Codex).
 `scripts/orchestration/task-orchestrator.ts` runs the whole workflow with Codex
@@ -493,9 +435,12 @@ and reasoning effort from the orchestrator: `CLAUDE_MODELS` for Claude Code,
 and transitions"). Read the current values there rather than copying them. If the
 session cannot be started with them, report the model and effort it actually uses.
 
-This file holds all agent instructions. `CLAUDE.md` only imports it
-(`@AGENTS.md`) so every Claude Code session loads it, including those that cannot
-read `AGENTS.md` directly; add nothing else there.
+This file holds all project-wide agent instructions; stage-specific rules (such
+as review severity definitions) live in the workflow skills, and detailed
+procedures in the documents listed under "Project overview and sources of
+truth". `CLAUDE.md` only imports this file (`@AGENTS.md`) so every Claude Code
+session loads it, including those that cannot read `AGENTS.md` directly; add
+nothing else there.
 
 ## Git policy
 
@@ -504,7 +449,12 @@ read `AGENTS.md` directly; add nothing else there.
 - Start every repository-changing task on a new task branch before any edit,
   including docs/one-line changes. Never edit on `main`; read-only analysis,
   reviews and checks need no branch. Exception: reuse a non-`main` branch the
-  user already selected/created for this task.
+  user already selected/created for this task. For Claude Code,
+  `.claude/settings.json` enforces this with a `PreToolUse` hook that blocks
+  Edit/Write/NotebookEdit on files in a checkout whose branch is `main`, judged
+  by the target file's path, not the working directory. Its logic is inlined in
+  the command so no script is located at run time. It does not cover
+  shell-command edits.
 - Branch from `main` unless the user names another base; verify base and merge
   base. With pre-existing changes, branch in place (for example
   `git switch -c <branch>`) without stashing, resetting or disturbing them.
@@ -539,20 +489,3 @@ read `AGENTS.md` directly; add nothing else there.
   merge, close or auto-merge, nor later tasks/runs.
 - Never push directly to `main`; merge only through PRs. Do not create, merge or
   close PRs without explicit instruction; never bypass CI failures.
-
-## Review severity definitions
-
-- **Critical**: realistic data loss, security exposure, unrecoverable corruption,
-  application-wide failure, fundamentally incorrect rendering or release-blocking
-  failure without a reasonable workaround.
-- **Major**: incorrect behavior, significant regression, broken platform/fallback,
-  concurrency/resource-lifecycle defect with meaningful correctness, stability,
-  leak or supported-workflow impact, or substantial performance/UX failure.
-  A workaround does not justify acceptance without a fix.
-- **Minor**: localized correctness, robustness, coverage, documentation or
-  maintainability issue with limited impact that preserves the main workflow.
-  Suggestions without concrete impact are not Minor.
-
-No lower severity exists. Exclude nits, informational notes and optional
-suggestions from findings; at most mention them as residual observations.
-Ignore style preferences unless they harm correctness/maintainability.
