@@ -2,9 +2,9 @@
 
 `ROADMAP.md`, "Julia parameter video from Explore Julia Parameters", owns the
 requirements and acceptance. This document records the implemented model: the
-immutable video description, the deterministic timeline and the versioned job
-manifest. Rendering, the PNG sequence writer, the path editor, the export dialog,
-MP4 and Fast GPU are not implemented yet.
+immutable video description, deterministic timeline, versioned job manifest,
+and offline CPU export to a PNG sequence. The path editor, export dialog, MP4
+and Fast GPU are subsequent tasks.
 
 ## Video description
 
@@ -152,5 +152,40 @@ formatting and fields the schema version does not define are not compared. Every
 field that can change a frame belongs to the schema; adding one needs a new schema
 version, which older readers reject. Any difference, also a change of frame rate or
 size, means a new job.
-MP4 export always restarts. Which frames are complete is decided by the PNG
-sequence writer, not by the manifest.
+MP4 export always restarts.
+
+## Offline CPU export and PNG sequences
+
+`export/JuliaVideoPngExport` consumes a `JuliaVideo` on a background caller.
+One dedicated producer computes CPU frames using the standalone
+[PNG export pipeline](PNG_EXPORT.md#contract). The same scene-to-grid mapping
+keeps the exact center and decimal vertical span, with square pixel spacing.
+The iteration limit follows the captured scene and is constant across the
+sequence. Base colors the completed base pass. Antialiased also applies the
+standalone adaptive 2×2–8×8 pass, regardless of the scene's interactive AA mode.
+
+The caller writes frames in order while the producer can render one frame
+ahead. Admission uses the standalone full-frame memory check with an extra
+four bytes per pixel for that additional ARGB output. Progress counts published
+frames and frames retained on resume. Once a new frame completes, the average
+elapsed time per newly written frame estimates the remaining time. Cancellation
+signals the renderer and encoder and drains active render tasks before releasing
+the destination. A frame already committed by its atomic move remains usable.
+
+The destination has a `manifest.json` file and zero-based names
+`frame-000000.png`, `frame-000001.png`, and so on. Frame rate and playback
+duration come from the manifest. A new job requires a directory that is empty
+apart from recognized OS metadata. Use explicit resume with a compatible
+manifest to reuse previous work. Resume checks each expected frame's PNG
+signature, dimensions, chunk checksums and end marker. Missing or damaged
+frames are rendered again. Both new jobs and resume ignore and preserve
+regular metadata files named `.DS_Store`, `._*` (AppleDouble), `Thumbs.db` and
+`desktop.ini`. Other unexpected entries cause the export to fail. Storage
+admission uses the estimate for the remaining frames.
+
+The writer locks `.fractallens.lock` for the duration of each export. The file
+stays with the manifest so later runs can acquire the same lock. Manifest and
+frames are staged in the destination and published by atomic moves. A file
+system without locking or atomic moves reports an error. Cancellation and
+failure remove the current staging file and keep completed frames. Resume also
+removes recognized staging files left by an interrupted process.

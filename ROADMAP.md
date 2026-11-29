@@ -799,7 +799,7 @@ Tasks:
   resume compatibility (identical manifest, PNG sequence only). Detecting complete
   frames belongs to the PNG sequence writer; MP4 encoder settings join the
   manifest in a new schema version with the MP4 encoder.
-- [ ] **Offline CPU frame rendering:** render frames off the JavaFX thread with a
+- [x] **Offline CPU frame rendering:** render frames off the JavaFX thread with a
   bounded render -> encoder queue, frame N of M progress with remaining-time
   estimate, and cancellation that waits for workers to stop. Reuse the PNG
   export pipeline and its framing: changing the aspect ratio keeps the exact
@@ -810,12 +810,15 @@ Tasks:
   2×2–8×8 samples, `AdaptivePngExportService`), not the interactive display
   modes in `AntialiasSettings`; the manifest records the algorithm's version
   identifier, and it works when interactive AA is off.
-- [ ] **PNG sequence writer:** a new job requires an empty destination folder
-  and refuses a non-empty one, so frames of an earlier sequence can never
-  remain after a shorter export. An existing folder is accepted only to resume
-  the job of a compatible manifest found there. Each frame is written through a
-  temporary file and moved into place when complete. After cancellation or
-  failure the completed frames stay for resume; partial frames are removed.
+- [x] **PNG sequence writer:** a new job requires a destination folder empty
+  apart from recognized OS metadata. This prevents frames of an earlier
+  sequence from remaining after a shorter export. A folder with export files is
+  accepted only to resume the job of a compatible manifest found there. Each
+  frame is written through a temporary file and moved into place when complete.
+  After cancellation or failure the completed frames stay for resume; partial
+  frames are removed.
+  The offline renderer and sequence writer are documented in
+  [Julia video job](docs/architecture/JULIA_VIDEO_JOB.md).
 - [ ] **Path editor in Explore Julia Parameters:** add, move and delete points on
   the map, draw the spline, and preview motion along the shared timeline with
   the live renderer.

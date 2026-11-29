@@ -85,9 +85,13 @@ public final class AdaptivePngExportService implements AutoCloseable {
 
     /** Limits full-frame sample/color storage before allocation (including PNG staging). */
     public static void validateTarget(RenderTarget target) {
+        validateTarget(target, 64);
+    }
+
+    static void validateTarget(RenderTarget target, int bytesPerPixel) {
         Objects.requireNonNull(target);
         long pixels = (long) target.width() * target.height();
-        long limit = Math.min(16_777_216L, Runtime.getRuntime().maxMemory() / 3 / 64);
+        long limit = Math.min(16_777_216L, Runtime.getRuntime().maxMemory() / 3 / bytesPerPixel);
         if (pixels > limit) {
             throw new IllegalArgumentException("Export exceeds the memory budget (maximum "
                     + limit + " pixels)");
@@ -110,28 +114,14 @@ public final class AdaptivePngExportService implements AutoCloseable {
         Objects.requireNonNull(onError);
         validateTarget(target);
         ensureOpen();
-        RenderJob job = new RenderJob(FormulaDefinition.forScene(scene), scene.viewport(),
-                target.width(), target.height(), scene.iterations().maxIterations(
-                        scene.fractal().defaultViewport().scaleExact(), scene.viewport().scaleExact()),
-                target.priority(), java.util.Optional.empty());
-        if (!backend.supports(job)) {
-            throw new IllegalArgumentException("No CPU backend supports this export precision");
-        }
+        RenderJob job = sceneJob(scene, target);
         long exportId = generation.incrementAndGet();
         Progress progress = new Progress(exportId, Objects.requireNonNull(onProgress));
         coordinator.submit(() -> {
             try {
                 if (shouldCancel(exportId)) return;
                 progress.report(0);
-                AtomicLong basePixels = new AtomicLong();
-                long totalPixels = (long) target.width() * target.height();
-                RenderFrame frame = backend.render(RenderFrame.create(job),
-                        () -> shouldCancel(exportId), region -> {
-                            // Mirrored regions may overlap; only backend return completes this stage.
-                            long pixels = basePixels.addAndGet((long) region.width() * region.height());
-                            progress.report((int) Math.min(44, 45 * pixels / totalPixels));
-                        }, null);
-                if (shouldCancel(exportId)) return;
+                RenderFrame frame = renderBase(job, () -> shouldCancel(exportId), progress::report);
                 runExport(exportId, frame, scene.coloring().createStrategy(frame.samplePlane()),
                         path, onSuccess, onError, progress);
             } catch (InterruptedException exception) {
@@ -140,6 +130,40 @@ public final class AdaptivePngExportService implements AutoCloseable {
                 reportError(exportId, exception, onError);
             }
         });
+    }
+
+    private RenderJob sceneJob(FractalScene scene, RenderTarget target) {
+        RenderJob job = new RenderJob(FormulaDefinition.forScene(scene), scene.viewport(),
+                target.width(), target.height(), scene.iterations().maxIterations(
+                        scene.fractal().defaultViewport().scaleExact(), scene.viewport().scaleExact()),
+                target.priority(), java.util.Optional.empty());
+        if (!backend.supports(job)) {
+            throw new IllegalArgumentException("No CPU backend supports this export precision");
+        }
+        return job;
+    }
+
+    private RenderFrame renderBase(RenderJob job, BooleanSupplier cancelled, IntConsumer progress)
+            throws InterruptedException {
+        if (cancelled.getAsBoolean()) throw new CancellationException();
+        AtomicLong basePixels = new AtomicLong();
+        long totalPixels = (long) job.width() * job.height();
+        RenderFrame frame = backend.render(RenderFrame.create(job), cancelled, region -> {
+            // Mirrored regions may overlap; only backend return completes this stage.
+            long pixels = basePixels.addAndGet((long) region.width() * region.height());
+            progress.accept((int) Math.min(44, 45 * pixels / totalPixels));
+        }, null);
+        if (cancelled.getAsBoolean()) throw new CancellationException();
+        return frame;
+    }
+
+    /** Synchronous, used by the dedicated video renderer on its own thread. */
+    int[] renderVideoFrame(FractalScene scene, RenderTarget target, boolean antialias, BooleanSupplier cancelled)
+            throws InterruptedException, ExecutionException {
+        IntConsumer ignoreProgress = ignored -> {};
+        RenderFrame frame = renderBase(sceneJob(scene, target), cancelled, ignoreProgress);
+        return colorFrame(frame, scene.coloring().createStrategy(frame.samplePlane()),
+                antialias, cancelled, ignoreProgress);
     }
 
     private final class Progress {
@@ -208,32 +232,9 @@ public final class AdaptivePngExportService implements AutoCloseable {
             Progress progress
     ) {
         try {
-            if (shouldCancel(exportId)) return;
+            int[] output = colorFrame(sourceFrame, coloring, true,
+                    () -> shouldCancel(exportId), progress::report);
             SamplePlane data = sourceFrame.samplePlane();
-
-            if (!sourceFrame.isComplete()) {
-                throw new IllegalArgumentException("Adaptive export requires a completed frame");
-            }
-
-            progress.report(45);
-            int[] baseColors = colorBaseFrame(data, coloring);
-            if (shouldCancel(exportId)) return;
-            int[] output = new int[data.size()];
-            List<Future<?>> tasks = createTasks(
-                    exportId,
-                    sourceFrame,
-                    coloring,
-                    baseColors,
-                    output,
-                    progress
-            );
-
-            awaitWorkers(tasks);
-
-            if (shouldCancel(exportId)) {
-                return;
-            }
-
             progress.report(95);
             writeAndPublish(exportId, target, data.width(), data.height(), output, path -> {
                 progress.report(100);
@@ -250,6 +251,24 @@ public final class AdaptivePngExportService implements AutoCloseable {
         }
     }
 
+    private int[] colorFrame(RenderFrame frame, ColoringStrategy coloring, boolean antialias,
+                             BooleanSupplier cancelled, IntConsumer progress)
+            throws InterruptedException, ExecutionException {
+        if (cancelled.getAsBoolean()) throw new CancellationException();
+        if (!frame.isComplete()) {
+            throw new IllegalArgumentException("PNG export requires a completed frame");
+        }
+        progress.accept(45);
+        int[] baseColors = colorBaseFrame(frame.samplePlane(), coloring);
+        if (cancelled.getAsBoolean()) throw new CancellationException();
+        if (!antialias) return baseColors;
+
+        int[] output = new int[baseColors.length];
+        awaitWorkers(createTasks(frame, coloring, baseColors, output, cancelled, progress));
+        if (cancelled.getAsBoolean()) throw new CancellationException();
+        return output;
+    }
+
     static int[] colorBaseFrame(SamplePlane data, ColoringStrategy coloring) {
         int[] colors = new int[data.size()];
         COLORIZER.color(data, IntBuffer.wrap(colors), coloring);
@@ -257,8 +276,8 @@ public final class AdaptivePngExportService implements AutoCloseable {
     }
 
     private List<Future<?>> createTasks(
-            long exportId, RenderFrame frame, ColoringStrategy coloring,
-            int[] baseColors, int[] output, Progress progress
+            RenderFrame frame, ColoringStrategy coloring, int[] baseColors, int[] output,
+            BooleanSupplier cancelled, IntConsumer progress
     ) throws InterruptedException, ExecutionException {
         List<Future<?>> tasks = new ArrayList<>();
         AtomicInteger completedTiles = new AtomicInteger();
@@ -269,16 +288,16 @@ public final class AdaptivePngExportService implements AutoCloseable {
                 && !frame.job().formula().preset().hasSufficientDirectPrecision(
                 frame.job().viewport(), frame.job().width(), frame.job().height());
         PreciseFractalSampler sampler = deep ? PreciseFractalSampler.create(
-                frame.job(), () -> shouldCancel(exportId)).orElseThrow(CancellationException::new) : null;
+                frame.job(), cancelled).orElseThrow(CancellationException::new) : null;
         try {
             for (int y = 0; y < frame.job().height(); y += TILE_SIZE) {
                 for (int x = 0; x < frame.job().width(); x += TILE_SIZE) {
-                    if (shouldCancel(exportId)) throw new CancellationException();
+                    if (cancelled.getAsBoolean()) throw new CancellationException();
                     int xFrom = x;
                     int yFrom = y;
                     tasks.add(workers.submit(() -> {
-                        renderTile(exportId, frame, coloring, baseColors, output, xFrom, yFrom, sampler);
-                        progress.report(45 + 50 * completedTiles.incrementAndGet() / totalTiles);
+                        renderTile(frame, coloring, baseColors, output, xFrom, yFrom, sampler, cancelled);
+                        progress.accept(45 + 50 * completedTiles.incrementAndGet() / totalTiles);
                     }));
                 }
             }
@@ -311,20 +330,20 @@ public final class AdaptivePngExportService implements AutoCloseable {
         if (failure != null) throw failure;
     }
 
-    private void renderTile(long exportId, RenderFrame frame, ColoringStrategy coloring,
-                            int[] baseColors, int[] output, int xFrom, int yFrom,
-                            PreciseFractalSampler sampler) {
+    private void renderTile(RenderFrame frame, ColoringStrategy coloring, int[] baseColors,
+                            int[] output, int xFrom, int yFrom, PreciseFractalSampler sampler,
+                            BooleanSupplier cancelled) {
         SamplePlane data = frame.samplePlane();
         RenderGrid grid = frame.renderGrid();
         FractalCalculator calculator = frame.job().formula().createDirectCalculator();
         for (int y = yFrom; y < Math.min(yFrom + TILE_SIZE, data.height()); y++) {
             for (int x = xFrom; x < Math.min(xFrom + TILE_SIZE, data.width()); x++) {
-                if (shouldCancel(exportId)) throw new CancellationException();
+                if (cancelled.getAsBoolean()) throw new CancellationException();
                 int index = y * data.width() + x;
                 int color = sampler != null ? samplePrecisePixel(sampler, coloring,
                         grid.preciseGrid() != null ? grid.preciseGrid() : frame.job().preciseGrid(),
                         frame.job().maxIterations(), data, baseColors, x, y,
-                        () -> shouldCancel(exportId)) : samplePixel(calculator, coloring, grid,
+                        cancelled) : samplePixel(calculator, coloring, grid,
                         frame.job().maxIterations(), data, baseColors, x, y);
                 output[index] = data.escaped(index) ? dither(color, x, y) : color;
             }

@@ -5,7 +5,11 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Random;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -23,6 +27,48 @@ class PngExporterTest {
                 tempDirectory.resolve("cancelled.png"), 16, 16, new int[256],
                 () -> checks.incrementAndGet() > 18));
         assertTrue(checks.get() > 18);
+    }
+
+    @Test
+    void cancellationDuringImageIoWriteDoesNotLeakACacheFile() throws Exception {
+        Path cache = Files.createDirectory(tempDirectory.resolve("imageio-cache"));
+        var previousDirectory = ImageIO.getCacheDirectory();
+        boolean previousUseCache = ImageIO.getUseCache();
+        ImageIO.setCacheDirectory(cache.toFile());
+        ImageIO.setUseCache(true);
+        try {
+            int[] pixels = new Random(42).ints(256 * 128).toArray();
+            for (int attempt = 1; attempt <= 12; attempt++) {
+                Path target = tempDirectory.resolve("cancelled-" + attempt + ".png");
+                int cancelAt = attempt;
+                var encodingChecks = new AtomicInteger();
+                assertThrows(CancellationException.class, () -> PngExporter.write(target, 256, 128, pixels,
+                        () -> Files.exists(target) && encodingChecks.incrementAndGet() >= cancelAt));
+                try (var files = Files.list(cache)) {
+                    assertEquals(0, files.count(), "ImageIO cache after cancellation " + attempt);
+                }
+            }
+        } finally {
+            ImageIO.setUseCache(previousUseCache);
+            ImageIO.setCacheDirectory(previousDirectory);
+        }
+    }
+
+    @Test
+    void interruptionDuringImageIoWriteIsCancellationAndKeepsInterruptStatus() {
+        Path target = tempDirectory.resolve("interrupted.png");
+        var encodingChecks = new AtomicInteger();
+        try {
+            assertThrows(CancellationException.class, () -> PngExporter.write(target, 16, 16, new int[256], () -> {
+                if (Files.exists(target) && encodingChecks.incrementAndGet() == 2) {
+                    Thread.currentThread().interrupt();
+                }
+                return false;
+            }));
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
     }
 
     @Test
