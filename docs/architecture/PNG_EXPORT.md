@@ -30,8 +30,10 @@ captured export; new service request supersedes its generation. Cancel/close
 invalidate callbacks/publication. Coordinator drains actual registered workers
 before next export; idempotent close schedules cleanup after drain without FX waits.
 
-Encoding checks cancellation during row copy/byte writes, staging in a unique
-sibling temp. Only current completed generation atomically replaces destination.
+Encoding checks cancellation during row copy and at ImageIO progress callbacks.
+The PNG writer aborts cooperatively and flushes chunks through an in-memory seek
+buffer. The encoded file is staged in a unique sibling temp. Only the current
+completed generation atomically replaces the destination.
 Cancellation/render/encoding/replacement failure removes staging and preserves
 destination; no atomic sibling move means error, never destructive fallback.
 Errors name chosen file/cause (e.g. folder write permission), never hidden temp.

@@ -20,7 +20,7 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
     public static final int CURRENT_SCHEMA_VERSION = 1;
     public static final String KIND = "juliaParameterVideoJob";
     /** Largest manifest in UTF-8 bytes, the encoding it is stored in. */
-    private static final int MAX_JSON_LENGTH = 1_048_576;
+    public static final int MAX_JSON_BYTES = 1_048_576;
 
     public JuliaVideoJobManifest {
         Objects.requireNonNull(video, "Video must not be null");
@@ -227,8 +227,8 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
 
     /** Whether the manifest's UTF-8 file would exceed 1 MiB; a UTF-16 unit is at least one byte. */
     private static boolean exceedsLimit(String json) {
-        return json.length() > MAX_JSON_LENGTH
-                || json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_JSON_LENGTH;
+        return json.length() > MAX_JSON_BYTES
+                || json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_JSON_BYTES;
     }
 
     private static void requireIdentifier(String value, String name) {
