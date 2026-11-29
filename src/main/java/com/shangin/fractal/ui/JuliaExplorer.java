@@ -117,7 +117,12 @@ final class JuliaExplorer extends Stage {
     JuliaExplorer(Stage owner, FractalView view, JuliaClickSpeed clickSpeed,
                   Consumer<JuliaClickSpeed> onClickSpeedChanged) {
         this.view = view;
-        pathEditor = new JuliaVideoPathEditor(view);
+        var speedChoice = new ChoiceBox<JuliaClickSpeed>();
+        speedChoice.setId("julia-click-speed");
+        speedChoice.getItems().setAll(JuliaClickSpeed.values());
+        speedChoice.setValue(clickSpeed);
+        speedChoice.setOnAction(event -> onClickSpeedChanged.accept(speedChoice.getValue()));
+        pathEditor = new JuliaVideoPathEditor(view, view.juliaVideoExport(owner), speedChoice::getValue);
         FractalScene initialScene = view.sceneSnapshot();
         committed = submitted = desired = initialScene.juliaParameters();
         thumbnailColoring = thumbnailColoring(initialScene.coloring());
@@ -141,12 +146,7 @@ final class JuliaExplorer extends Stage {
         framedMap.getStyleClass().add("map-frame");
         showPublishedPoint(Objects.requireNonNullElse(view.displayedJuliaPoint(), submitted));
 
-        var speedChoice = new ChoiceBox<JuliaClickSpeed>();
-        speedChoice.setId("julia-click-speed");
-        speedChoice.getItems().setAll(JuliaClickSpeed.values());
-        speedChoice.setValue(clickSpeed);
-        speedChoice.setOnAction(event -> onClickSpeedChanged.accept(speedChoice.getValue()));
-        var speedLabel = new Label("Click speed");
+        var speedLabel = new Label("Move speed");
         speedLabel.getStyleClass().add("speed-label");
         speedLabel.setLabelFor(speedChoice);
         speedChoice.setAccessibleText(speedLabel.getText());
@@ -179,7 +179,6 @@ final class JuliaExplorer extends Stage {
                 }
             }
             pathEditor.modeChanged();
-            speedChoice.setDisable(pathEditor.isActive());
             mapHelp.setText(pathEditor.isActive() ? "Click to add a keyframe. Drag to move it."
                     : "Click to move, drag to explore, or Shift-drag for fine adjustment.");
             sizeToScene();

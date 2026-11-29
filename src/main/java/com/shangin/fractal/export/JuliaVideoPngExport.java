@@ -61,8 +61,7 @@ public final class JuliaVideoPngExport {
 
         boolean antialias = video.quality() == VideoRenderQuality.ANTIALIASED;
         var target = new RenderTarget(video.width(), video.height());
-        // A second ARGB render output may be ready while the current frame is being encoded.
-        AdaptivePngExportService.validateTarget(target, 64 + Integer.BYTES);
+        validateSize(video);
         var manifest = JuliaVideoJobManifest.create(video, antialias ? AdaptivePngExportService.ALGORITHM_VERSION : null);
 
         var stop = new AtomicBoolean();
@@ -96,6 +95,12 @@ public final class JuliaVideoPngExport {
                 }
             }
         }
+    }
+
+    /** Checks the CPU PNG sequence frame size against its working memory budget. */
+    public static void validateSize(JuliaVideo video) {
+        // A second ARGB render output may be ready while the current frame is being encoded.
+        AdaptivePngExportService.validateTarget(new RenderTarget(video.width(), video.height()), 64 + Integer.BYTES);
     }
 
     private static void renderSequence(JuliaVideoTimeline timeline, RenderTarget target, boolean antialias,

@@ -1,5 +1,6 @@
 package com.shangin.fractal.ui;
 
+import com.shangin.fractal.config.JuliaClickSpeed;
 import com.shangin.fractal.render.JuliaVideoBoundaryField;
 import com.shangin.fractal.scene.JuliaParameters;
 import com.shangin.fractal.scene.JuliaVideo;
@@ -25,20 +26,22 @@ import javafx.scene.paint.Color;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /** Edits map keyframes and plays a transient preview without changing the committed scene. */
 final class JuliaVideoPathEditor {
     private static final int PREVIEW_SECONDS = 5;
     private static final int PREVIEW_FPS = 30;
-    private static final String PREVIEW_FORMAT = PREVIEW_SECONDS + " s at " + PREVIEW_FPS + " fps";
     private static final int POINT_RADIUS = 5;
     private static final int HIT_RADIUS = 8;
     private static final double SELECTION_RING_RADIUS = 7.5;
 
     private final FractalView view;
+    private final Supplier<JuliaClickSpeed> moveSpeed;
     private final Canvas overlay = new Canvas(JuliaExplorer.WIDTH, JuliaExplorer.HEIGHT);
     private final ToggleButton mode = new ToggleButton("Edit path");
     private final Button preview = new Button("Preview");
+    private final Button export = new Button("Export…");
     private final Button remove = new Button("Remove point");
     private final CheckBox slowdown = new CheckBox("Slow near boundary");
     private final Label status = new Label();
@@ -53,7 +56,8 @@ final class JuliaVideoPathEditor {
     private Thread preparation;
     private JuliaVideoTimeline timeline;
     private int submittedFrame = -1;
-    private long startNanos;
+    private long lastPlaybackPulseNanos;
+    private double elapsedTimelineNanos;
     private long lastFrameVisibleNanos;
 
     private final AnimationTimer timer = new AnimationTimer() {
@@ -62,19 +66,22 @@ final class JuliaVideoPathEditor {
         }
     };
 
-    JuliaVideoPathEditor(FractalView view) {
+    JuliaVideoPathEditor(FractalView view, JuliaVideoExportWindow exportWindow,
+                         Supplier<JuliaClickSpeed> moveSpeed) {
         this.view = view;
+        this.moveSpeed = moveSpeed;
         overlay.setId("julia-video-path");
         overlay.setMouseTransparent(true);
         overlay.setVisible(false);
         mode.setId("julia-video-edit-path");
         preview.setId("julia-video-preview");
+        export.setId("julia-video-export");
         remove.setId("julia-video-remove-point");
         slowdown.setId("julia-video-boundary-slowdown");
         status.setId("julia-video-path-status");
         status.setWrapText(true);
         status.setMaxWidth(JuliaExplorer.WIDTH);
-        var buttons = new HBox(8, preview, remove);
+        var buttons = new HBox(8, remove, preview, export);
         buttons.setAlignment(Pos.CENTER_RIGHT);
         controls = new VBox(6, buttons, slowdown, status);
         controls.setVisible(false);
@@ -83,7 +90,9 @@ final class JuliaVideoPathEditor {
             if (isPreviewing()) stop(true);
             else preparePreview();
         });
-        preview.setTooltip(new Tooltip("Preview " + PREVIEW_FORMAT + "."));
+        preview.setTooltip(new Tooltip("Play the path at the selected move speed."));
+        export.setOnAction(event -> exportWindow.show(
+                new JuliaVideoExportWindow.JobSnapshot(view.sceneSnapshot(), path, timing())));
         remove.setOnAction(event -> removeSelected());
         refresh();
     }
@@ -213,17 +222,21 @@ final class JuliaVideoPathEditor {
     private void updateControls() {
         preview.setDisable(path == null);
         preview.setText(isPreviewing() ? "Stop" : "Preview");
+        export.setDisable(path == null || isPreviewing());
         slowdown.setDisable(isPreviewing());
         remove.setDisable(selected < 0 || isPreviewing());
     }
 
-    private void preparePreview() {
-        dragging = false;
-        JuliaVideoTiming timing = slowdown.isSelected()
+    private JuliaVideoTiming timing() {
+        return slowdown.isSelected()
                 ? JuliaVideoTiming.boundarySlowdown(JuliaVideoTiming.BoundaryFieldSettings.DEFAULT)
                 : JuliaVideoTiming.uniform();
+    }
+
+    private void preparePreview() {
+        dragging = false;
         // The live view supplies its own render size. Output settings do not affect the timeline.
-        JuliaVideo video = new JuliaVideo(view.sceneSnapshot(), path, timing, BigDecimal.valueOf(PREVIEW_SECONDS),
+        JuliaVideo video = new JuliaVideo(view.sceneSnapshot(), path, timing(), BigDecimal.valueOf(PREVIEW_SECONDS),
                 PREVIEW_FPS, JuliaVideo.MIN_SIDE, JuliaVideo.MIN_SIDE, VideoRenderQuality.BASE,
                 VideoFormat.PNG_SEQUENCE);
         preparation = Thread.ofVirtual().unstarted(() -> buildTimeline(video));
@@ -244,7 +257,7 @@ final class JuliaVideoPathEditor {
                 if (preparation != worker) return;
                 preparation = null;
                 timeline = result;
-                status.setText("Previewing " + PREVIEW_FORMAT + ".");
+                status.setText("Previewing path…");
                 timer.start();
             });
         } catch (InterruptedException cancelled) {
@@ -259,10 +272,17 @@ final class JuliaVideoPathEditor {
     }
 
     private void advance(long now) {
-        if (view.hasPendingMainViewRender()) return;
-        if (!view.isLatencyIdle()) return;
-
+        boolean ready = !view.hasPendingMainViewRender() && view.isLatencyIdle();
         int last = timeline.frameCount() - 1;
+        if (submittedFrame >= 0 && submittedFrame < last) {
+            // Start the clock once the first frame is ready. Advance it even while later renders
+            // are busy, applying a speed change only to elapsed time since the previous pulse.
+            if (lastPlaybackPulseNanos != 0) {
+                elapsedTimelineNanos += (now - lastPlaybackPulseNanos) * moveSpeed.get().multiplier();
+            }
+            if (lastPlaybackPulseNanos != 0 || ready) lastPlaybackPulseNanos = now;
+        }
+        if (!ready) return;
         long frameNanos = 1_000_000_000L / timeline.video().framesPerSecond();
         if (submittedFrame == last) {
             if (lastFrameVisibleNanos == 0) lastFrameVisibleNanos = now;
@@ -270,13 +290,8 @@ final class JuliaVideoPathEditor {
             return;
         }
 
-        // Start the clock when the first frame is ready. Keep up with the timeline by
-        // skipping intermediate frames on slow devices, and always show both endpoints.
-        int frame = 0;
-        if (submittedFrame >= 0) {
-            if (startNanos == 0) startNanos = now;
-            frame = (int) Math.min(last, (now - startNanos) * timeline.video().framesPerSecond() / 1_000_000_000L);
-        }
+        // Keep up with elapsed time by skipping intermediate samples and always show both endpoints.
+        int frame = (int) Math.min(last, elapsedTimelineNanos / frameNanos);
         if (frame <= submittedFrame) return;
         submittedFrame = frame;
         JuliaParameters point = timeline.parameterAt(frame);
@@ -292,7 +307,8 @@ final class JuliaVideoPathEditor {
         timer.stop();
         boolean sentFrame = submittedFrame >= 0;
         submittedFrame = -1;
-        startNanos = lastFrameVisibleNanos = 0;
+        lastPlaybackPulseNanos = lastFrameVisibleNanos = 0;
+        elapsedTimelineNanos = 0;
         updateControls();
         showEditingStatus();
         if (restore && sentFrame) view.restoreAfterJuliaVideoPreview();

@@ -3,8 +3,9 @@
 `ROADMAP.md`, "Julia parameter video from Explore Julia Parameters", owns the
 requirements and acceptance. This document records the implemented model: the
 immutable video description, deterministic timeline, versioned job manifest,
-and offline CPU export to a PNG sequence. The path editor, export dialog, MP4
-and Fast GPU are subsequent tasks.
+and offline CPU export to a PNG sequence. The
+[parameter map and export dialog](../platform/MACOS_UI.md#export-a-julia-parameter-video)
+use this pipeline. MP4 and Fast GPU are subsequent tasks.
 
 ## Video description
 
@@ -77,7 +78,8 @@ algorithm identifier `JuliaVideoTimeline.ALGORITHM` changes whenever a frame's
 constant could change.
 
 The editor draws samples of the same spline before timing is applied. Live preview
-evaluates the timeline with its preview duration and frame rate. Its renderer can
+evaluates the timeline with its preview duration and frame rate. The map's move
+speed scales the playback clock. The live renderer can
 skip intermediate frames when it falls behind, while showing both exact
 endpoint parameters. This does not affect offline frame count or ordering.
 

@@ -34,6 +34,7 @@
 @property jmethodID completion;
 @property jmethodID validation;
 @property jmethodID submission;
+@property jmethodID validationMessage;
 @end
 
 static SEL editingAction(NSEvent *event, NSEventModifierFlags flags) {
@@ -211,6 +212,24 @@ static jint invalidField(FractalParameterSession *session) {
     return callWithDrafts(session, session.validation);
 }
 
+static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID method) {
+    BOOL attached;
+    JNIEnv *env = sheetEnvironment(session.vm, &attached);
+    if (!env) return nil;
+    jstring first = javaString(env, firstDraft(session));
+    jstring second = javaString(env, secondDraft(session));
+    jstring result = NULL;
+    if (first && second && !(*env)->ExceptionCheck(env))
+        result = (*env)->CallObjectMethod(env, session.callback, method, first, second);
+    NSString *message = result && !(*env)->ExceptionCheck(env) ? nativeString(env, result) : nil;
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionDescribe(env); (*env)->ExceptionClear(env); }
+    if (result) (*env)->DeleteLocalRef(env, result);
+    if (first) (*env)->DeleteLocalRef(env, first);
+    if (second) (*env)->DeleteLocalRef(env, second);
+    if (attached) (*session.vm)->DetachCurrentThread(session.vm);
+    return message;
+}
+
 @implementation FractalParameterSession
 - (void)updatePreview {
     if (!self.preview && !self.estimate) return;
@@ -265,6 +284,11 @@ static jint invalidField(FractalParameterSession *session) {
     (*env)->DeleteLocalRef(env, type);
     if (attached) (*self.vm)->DetachCurrentThread(self.vm);
 }
+- (void)choiceChanged:(id)sender {
+    (void)sender;
+    if (invalidField(self) == 0) self.error.hidden = YES;
+    [self updatePreview];
+}
 - (void)colorChanged:(id)sender {
     (void)sender;
     [self updatePreview];
@@ -275,8 +299,14 @@ static jint invalidField(FractalParameterSession *session) {
     // form that applies on submit has done so before the sheet starts closing.
     jint invalidIndex = callWithDrafts(self, self.submission ? self.submission : self.validation);
     if (invalidIndex != 0) {
-        self.error.stringValue = self.validationError;
+        NSString *message = self.validationMessage ? stringWithDrafts(self, self.validationMessage) : nil;
+        self.error.stringValue = message ?: self.validationError;
         self.error.hidden = NO;
+        if (self.validationMessage) [self updatePreview];
+        if (invalidIndex < 0) {
+            [self focusFirstChoice];
+            return;
+        }
         NSTextField *invalid = self.positions ? self.positions[MIN((NSUInteger)invalidIndex - 1, self.positions.count - 1)]
                 : self.textFields.count ? self.textFields[MIN((NSUInteger)invalidIndex - 1, self.textFields.count - 1)]
                 : invalidIndex == 1 ? self.first : invalidIndex == 3 && self.third ? self.third : self.second;
@@ -729,8 +759,9 @@ static NSTextField *sectionLabel(NSString *text) {
 JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoices
 (JNIEnv *env, jobject callback, jlong windowHandle, jstring title, jstring hintText,
  jobjectArray sectionTitles, jobjectArray fieldLabels, jobjectArray fieldIds, jobjectArray fieldHints,
- jobjectArray fieldChoices, jintArray selectedIndices, jintArray defaultIndices, jobjectArray fieldTexts,
- jobjectArray fieldDefaultTexts, jstring errorText, jstring resetTitle, jstring confirmTitle) {
+ jobjectArray fieldChoices, jintArray enabledChoiceCounts, jintArray selectedIndices, jintArray defaultIndices,
+ jobjectArray fieldTexts, jobjectArray fieldDefaultTexts, jstring errorText, jstring resetTitle,
+ jstring confirmTitle, jboolean liveSummary) {
     if (!sheetMainThread(env)) return 0;
     NSWindow *owner = (__bridge NSWindow *)(void *)(intptr_t)windowHandle;
     if (!owner.isVisible || owner.attachedSheet) return 0;
@@ -744,10 +775,13 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
     if (count == 0 || labels.count != count || ids.count != count || hints.count != count
             || texts.count != count || defaultTexts.count != count
             || (NSUInteger)(*env)->GetArrayLength(env, fieldChoices) != count
+            || (NSUInteger)(*env)->GetArrayLength(env, enabledChoiceCounts) != count
             || (NSUInteger)(*env)->GetArrayLength(env, selectedIndices) != count
             || (NSUInteger)(*env)->GetArrayLength(env, defaultIndices) != count) return 0;
+    jint enabled[count];
     jint selected[count];
     jint defaults[count];
+    (*env)->GetIntArrayRegion(env, enabledChoiceCounts, 0, (jsize)count, enabled);
     (*env)->GetIntArrayRegion(env, selectedIndices, 0, (jsize)count, selected);
     (*env)->GetIntArrayRegion(env, defaultIndices, 0, (jsize)count, defaults);
     if ((*env)->ExceptionCheck(env)) return 0;
@@ -776,14 +810,21 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
             [controls addObject:text];
             continue;
         }
-        if (selected[i] < 0 || (NSUInteger)selected[i] >= choices.count
-                || defaults[i] < 0 || (NSUInteger)defaults[i] >= choices.count) return 0;
+        if (enabled[i] < 1 || (NSUInteger)enabled[i] > choices.count || selected[i] < 0
+                || selected[i] >= enabled[i] || defaults[i] < 0 || defaults[i] >= enabled[i]) return 0;
         [choiceDefaults addObject:@(defaults[i])];
         NSPopUpButton *popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
         [popup addItemsWithTitles:choices];
+        popup.menu.autoenablesItems = NO;
+        for (NSUInteger index = (NSUInteger)enabled[i]; index < choices.count; index++)
+            [popup itemAtIndex:(NSInteger)index].enabled = NO;
         [popup selectItemAtIndex:selected[i]];
         popup.identifier = ids[i];
         popup.accessibilityLabel = labels[i];
+        if (liveSummary) {
+            popup.target = session;
+            popup.action = @selector(choiceChanged:);
+        }
         [popups addObject:popup];
         [controls addObject:popup];
     }
@@ -793,8 +834,11 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
     jclass type = (*env)->GetObjectClass(env, callback);
     session.completion = (*env)->GetMethodID(env, type, "completed", "(ZLjava/lang/String;Ljava/lang/String;)V");
     session.validation = (*env)->GetMethodID(env, type, "invalidField", "(Ljava/lang/String;Ljava/lang/String;)I");
+    if (liveSummary)
+        session.validationMessage = (*env)->GetMethodID(env, type, "validationMessage",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
     (*env)->DeleteLocalRef(env, type);
-    if (!session.completion || !session.validation) return 0;
+    if (!session.completion || !session.validation || (liveSummary && !session.validationMessage)) return 0;
     session.callback = (*env)->NewGlobalRef(env, callback);
     if (!session.callback) return 0;
     session.owner = owner;
@@ -848,12 +892,23 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
         field.orientation = NSUserInterfaceLayoutOrientationVertical;
         field.alignment = NSLayoutAttributeLeading;
         field.spacing = 4;
-        [constraints addObject:[fieldHint.leadingAnchor constraintEqualToAnchor:controls[i].leadingAnchor]];
-        [constraints addObject:[fieldHint.trailingAnchor constraintEqualToAnchor:field.trailingAnchor]];
+        if (hints[i].length == 0) fieldHint.hidden = YES;
+        else {
+            [constraints addObject:[fieldHint.leadingAnchor constraintEqualToAnchor:controls[i].leadingAnchor]];
+            [constraints addObject:[fieldHint.trailingAnchor constraintEqualToAnchor:field.trailingAnchor]];
+        }
         [rows addObject:field];
         [wide addObject:field];
     }
+    if (liveSummary) {
+        session.estimate = staticLabel(@"");
+        session.estimate.identifier = @"video-export-estimate";
+        session.estimate.textColor = NSColor.secondaryLabelColor;
+        [rows addObject:session.estimate];
+        [wide addObject:session.estimate];
+    }
     session.error = staticLabel(@"");
+    if (liveSummary) session.error.textColor = NSColor.systemRedColor;
     session.error.identifier = @"dialog-validation-error";
     // Hidden until Apply finds an invalid draft, so the stack keeps its usual spacing. A
     // detached view loses constraints to the stack, so the wrap width is set on the label.
@@ -861,14 +916,16 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
     session.error.preferredMaxLayoutWidth = 440;
     NSView *lastField = rows.lastObject;
     [rows addObject:session.error];
-    NSButton *reset = button(nativeString(env, resetTitle), session, @selector(resetChoices:));
+    NSString *resetCaption = nativeString(env, resetTitle);
+    NSButton *reset = resetCaption.length ? button(resetCaption, session, @selector(resetChoices:)) : nil;
     NSButton *cancel = button(@"Cancel", session, @selector(cancel:));
     NSButton *apply = button(nativeString(env, confirmTitle), session, @selector(apply:));
     cancel.keyEquivalent = @"\033";
     apply.keyEquivalent = @"\r";
     NSView *spacer = [NSView new];
     [spacer setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
-    NSStackView *actions = [NSStackView stackViewWithViews:@[reset, spacer, cancel, apply]];
+    NSStackView *actions = [NSStackView stackViewWithViews:reset ? @[reset, spacer, cancel, apply]
+            : @[spacer, cancel, apply]];
     actions.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     actions.spacing = 8;
     [rows addObject:actions];
@@ -895,5 +952,6 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
         complete(session, response == NSModalResponseOK && invalidField(session) == 0);
     }];
     [session focusFirstChoice];
+    [session updatePreview];
     return (jlong)(intptr_t)(__bridge_retained void *)session;
 }

@@ -79,10 +79,17 @@ abstract class MacParameterSheet<T> implements AutoCloseable {
     final void showChoicesNative(String title, String hint, List<SettingsWindow.Field> fields,
                                  int[] defaults, List<String> defaultTexts, String error,
                                  String resetTitle, String confirmTitle) {
+        showChoicesNative(title, hint, fields, defaults, defaultTexts, error, resetTitle, confirmTitle, false);
+    }
+
+    final void showChoicesNative(String title, String hint, List<SettingsWindow.Field> fields,
+                                 int[] defaults, List<String> defaultTexts, String error,
+                                 String resetTitle, String confirmTitle, boolean liveSummary) {
         requireFxThread();
         if (!owner.isShowing()) throw new IllegalStateException("Sheet owner must be showing");
         int[] selected = new int[fields.size()];
         int[] choiceDefaults = new int[fields.size()];
+        int[] enabledChoices = new int[fields.size()];
         String[] texts = new String[fields.size()];
         String[] textDefaults = new String[fields.size()];
         String[][] choices = new String[fields.size()][];
@@ -94,7 +101,10 @@ abstract class MacParameterSheet<T> implements AutoCloseable {
             choices[i] = new String[0];
             switch (fields.get(i)) {
                 case SettingsWindow.ChoiceField field -> {
-                    choices[i] = field.choices().toArray(String[]::new);
+                    var titles = new ArrayList<>(field.choices());
+                    titles.addAll(field.unavailable());
+                    choices[i] = titles.toArray(String[]::new);
+                    enabledChoices[i] = field.choices().size();
                     selected[i] = field.selected();
                     choiceDefaults[i] = defaults[choice++];
                 }
@@ -109,7 +119,8 @@ abstract class MacParameterSheet<T> implements AutoCloseable {
                 fields.stream().map(SettingsWindow.Field::label).toArray(String[]::new),
                 fields.stream().map(SettingsWindow.Field::id).toArray(String[]::new),
                 fields.stream().map(SettingsWindow.Field::hint).toArray(String[]::new),
-                choices, selected, choiceDefaults, texts, textDefaults, error, resetTitle, confirmTitle);
+                choices, enabledChoices, selected, choiceDefaults, texts, textDefaults, error, resetTitle,
+                confirmTitle, liveSummary);
         finishOpening();
     }
 
@@ -174,6 +185,8 @@ abstract class MacParameterSheet<T> implements AutoCloseable {
 
     String estimate(String first, String second) { return ""; }
 
+    String validationMessage(String first, String second) { return ""; }
+
     @SuppressWarnings("unused")
     private void completed(boolean accepted, String first, String second) {
         Platform.runLater(() -> {
@@ -217,9 +230,9 @@ abstract class MacParameterSheet<T> implements AutoCloseable {
                              int kind, String confirmTitle);
     private native long openChoices(long window, String title, String hint, String[] sections,
                                     String[] labels, String[] ids, String[] hints, String[][] choices,
-                                    int[] selected, int[] defaults, String[] texts,
+                                    int[] enabledChoices, int[] selected, int[] defaults, String[] texts,
                                     String[] defaultTexts, String error, String resetTitle,
-                                    String confirmTitle);
+                                    String confirmTitle, boolean liveSummary);
     private native long openNotice(long window, String title, String message,
                                    boolean confirmation, boolean modeless);
     private static native void dispose(long handle);
