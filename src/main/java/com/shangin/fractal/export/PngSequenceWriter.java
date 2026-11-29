@@ -28,7 +28,7 @@ import static java.nio.file.StandardOpenOption.CREATE_NEW;
 import static java.nio.file.StandardOpenOption.WRITE;
 
 /** Owns the destination lock and publishes only complete files. */
-final class PngSequenceWriter implements AutoCloseable {
+final class PngSequenceWriter implements JuliaVideoCpuExport.FrameWriter, AutoCloseable {
     private static final String MANIFEST = "manifest.json";
     private static final String LOCK = ".fractallens.lock";
     private static final String STAGING_PREFIX = ".fractallens-stage-";
@@ -168,7 +168,7 @@ final class PngSequenceWriter implements AutoCloseable {
         }
     }
 
-    void begin() throws IOException {
+    @Override public void begin() throws IOException {
         if (manifestPublished) return;
         Path staging = Files.createTempFile(directory, STAGING_PREFIX, ".tmp");
         try {
@@ -181,15 +181,15 @@ final class PngSequenceWriter implements AutoCloseable {
         }
     }
 
-    int completedCount() {
+    @Override public int completedCount() {
         return complete.cardinality();
     }
 
-    int nextMissing(int from) {
+    @Override public int nextMissing(int from) {
         return complete.nextClearBit(from);
     }
 
-    void writeFrame(int frame, int[] pixels) throws IOException {
+    @Override public void writeFrame(int frame, int[] pixels) throws IOException {
         checkCancelled(cancelled);
         Path target = directory.resolve(String.format(Locale.ROOT, "frame-%06d.png", frame));
         Path staging = Files.createTempFile(directory, STAGING_PREFIX, ".tmp");

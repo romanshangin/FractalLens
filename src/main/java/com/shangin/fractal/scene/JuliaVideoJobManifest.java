@@ -15,15 +15,31 @@ import java.util.Objects;
  * @param timelineAlgorithm  the {@link JuliaVideoTimeline#ALGORITHM} that maps frames to constants
  * @param antialiasAlgorithm the PNG export adaptive antialiasing version for
  *                           {@link VideoRenderQuality#ANTIALIASED}, otherwise {@code null}
+ * @param averageBitrate the MP4 encoder target in bits per second, or zero for PNG
  */
-public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, String antialiasAlgorithm) {
-    public static final int CURRENT_SCHEMA_VERSION = 1;
+public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, String antialiasAlgorithm,
+                                    int averageBitrate) {
+    public static final int DEFAULT_MP4_BITRATE = 20_000_000;
+    public static final int MAX_MP4_BITRATE = 240_000_000;
+    public static final int CURRENT_SCHEMA_VERSION = 2;
     public static final String KIND = "juliaParameterVideoJob";
     /** Largest manifest in UTF-8 bytes, the encoding it is stored in. */
     public static final int MAX_JSON_BYTES = 1_048_576;
 
+    public JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, String antialiasAlgorithm) {
+        this(video, timelineAlgorithm, antialiasAlgorithm,
+                video.format().requiresEvenDimensions() ? DEFAULT_MP4_BITRATE : 0);
+    }
+
     public JuliaVideoJobManifest {
         Objects.requireNonNull(video, "Video must not be null");
+        if (video.format().requiresEvenDimensions()) {
+            if (averageBitrate < 1_000_000 || averageBitrate > MAX_MP4_BITRATE) {
+                throw new IllegalArgumentException("MP4 average bitrate must be 1 to 240 Mbps");
+            }
+        } else if (averageBitrate != 0) {
+            throw new IllegalArgumentException("PNG sequences do not take an encoder bitrate");
+        }
         requireIdentifier(timelineAlgorithm, "Timeline algorithm");
         if (video.quality() == VideoRenderQuality.ANTIALIASED) {
             requireIdentifier(antialiasAlgorithm, "Antialiasing algorithm");
@@ -42,7 +58,7 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         if (!scene.equals(sceneReadBack)) {
             throw new IllegalArgumentException("The scene does not read back unchanged from a job manifest");
         }
-        if (exceedsLimit(write(video, timelineAlgorithm, antialiasAlgorithm))) {
+        if (exceedsLimit(write(video, timelineAlgorithm, antialiasAlgorithm, averageBitrate))) {
             throw new IllegalArgumentException("The job manifest would exceed the 1 MiB limit of its readers");
         }
     }
@@ -68,13 +84,14 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
 
     /** The canonical JSON text of this manifest. */
     public String write() {
-        return write(video, timelineAlgorithm, antialiasAlgorithm);
+        return write(video, timelineAlgorithm, antialiasAlgorithm, averageBitrate);
     }
 
-    private static String write(JuliaVideo video, String timelineAlgorithm, String antialiasAlgorithm) {
+    private static String write(JuliaVideo video, String timelineAlgorithm, String antialiasAlgorithm,
+                                int averageBitrate) {
         StringBuilder json = new StringBuilder(2_048);
         json.append("{\n")
-                .append("  \"schemaVersion\": ").append(CURRENT_SCHEMA_VERSION).append(",\n")
+                .append("  \"schemaVersion\": ").append(averageBitrate == 0 ? 1 : CURRENT_SCHEMA_VERSION).append(",\n")
                 .append("  \"kind\": ").append(FractalSceneJson.quoted(KIND)).append(",\n")
                 .append("  \"timelineAlgorithm\": ").append(FractalSceneJson.quoted(timelineAlgorithm)).append(",\n")
                 .append("  \"scene\": ").append(indented(FractalSceneJson.write(video.baseScene()))).append(",\n")
@@ -116,7 +133,11 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
                 .append("    \"renderQuality\": ").append(FractalSceneJson.quoted(video.quality().name())).append(",\n")
                 .append("    \"antialiasAlgorithm\": ")
                 .append(antialiasAlgorithm == null ? "null" : FractalSceneJson.quoted(antialiasAlgorithm)).append(",\n")
-                .append("    \"format\": ").append(FractalSceneJson.quoted(video.format().name())).append("\n")
+                .append("    \"format\": ").append(FractalSceneJson.quoted(video.format().name()));
+        if (averageBitrate != 0) {
+            json.append(",\n    \"averageBitrate\": ").append(averageBitrate);
+        }
+        json.append('\n')
                 .append("  }\n")
                 .append("}\n");
         return json.toString();
@@ -136,12 +157,12 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         try {
             Map<String, Object> root = FractalSceneJson.object(FractalSceneJson.parse(json), "root");
             int version = FractalSceneJson.integer(FractalSceneJson.required(root, "schemaVersion"), "schemaVersion");
-            if (version != CURRENT_SCHEMA_VERSION) {
+            if (version != 1 && version != CURRENT_SCHEMA_VERSION) {
                 throw new IllegalArgumentException("Unsupported job manifest schema version: " + version);
             }
             String kind = FractalSceneJson.string(FractalSceneJson.required(root, "kind"), "kind");
             if (!KIND.equals(kind)) throw new IllegalArgumentException("Not a Julia parameter video job: " + kind);
-            return readVersion1(root);
+            return readJob(root, version);
         } catch (IllegalArgumentException exception) {
             throw exception;
         } catch (RuntimeException exception) {
@@ -149,7 +170,7 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         }
     }
 
-    private static JuliaVideoJobManifest readVersion1(Map<String, Object> root) {
+    private static JuliaVideoJobManifest readJob(Map<String, Object> root, int version) {
         String timelineAlgorithm = FractalSceneJson.string(
                 FractalSceneJson.required(root, "timelineAlgorithm"), "timelineAlgorithm");
         FractalScene scene = FractalSceneJson.readObject(
@@ -204,8 +225,14 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
             throw new IllegalArgumentException("Recorded frame count " + frameCount
                     + " disagrees with the timeline's " + video.frameCount());
         }
+        boolean mp4 = video.format().requiresEvenDimensions();
+        if (mp4 != (version == CURRENT_SCHEMA_VERSION)) {
+            throw new IllegalArgumentException("Manifest schema version does not match the output format");
+        }
+        int bitrate = mp4 ? FractalSceneJson.integer(
+                FractalSceneJson.required(output, "averageBitrate"), "averageBitrate") : 0;
         return new JuliaVideoJobManifest(video, timelineAlgorithm,
-                antialias == null ? null : FractalSceneJson.string(antialias, "antialiasAlgorithm"));
+                antialias == null ? null : FractalSceneJson.string(antialias, "antialiasAlgorithm"), bitrate);
     }
 
     private static JuliaVideoTiming.BoundaryFieldSettings boundaryField(Map<String, Object> field) {

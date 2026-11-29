@@ -9,8 +9,10 @@ JDK 25 `jlink`/`jpackage` produces self-contained macOS DMG (`FractalLens.app`)
 and Windows EXE; destination needs no Java.
 
 GPU runtime starts disabled; fully functional CPU default. Include platform
-JavaFX/LWJGL natives, macOS-built AppKit menu bridge, icon, Apache License 2.0,
-complete pinned third-party licenses/notices, embedded JDK legal text/provenance.
+JavaFX/LWJGL natives, icon, Apache License 2.0, complete pinned third-party
+licenses/notices, and embedded JDK legal text/provenance. The macOS
+application module includes both native bridges, `libfractal-menu.dylib` for
+AppKit and `libfractal-video.dylib` for AVFoundation MP4 export.
 `packaging/THIRD-PARTY-LICENSES.txt` records each text's source tag/native revision.
 The default `clean package` build omits the graphical benchmark drivers
 (`com.shangin.fractal.ui.*Benchmark`); only opt-in benchmark profiles compile them
@@ -96,8 +98,10 @@ before launching the smoke test. Windows packaging does not use this override.
 
 `MACOS_DEPLOYMENT_FLOOR` is a packaging binary floor, not a promise of support
 on macOS 11.0. The inspected JDK, JavaFX graphics/Metal, jpackage launcher,
-LWJGL libraries and AppKit bridge have an 11.0 binary floor; native build
-scripts also target 11.0. The development launcher's source plist is unchanged
+LWJGL libraries and AppKit bridge have an 11.0 binary floor. The MP4 bridge
+`libfractal-video.dylib` also declares Mach-O `minos 11.0` in both its
+`arm64` and `x86_64` slices. The native build scripts target 11.0.
+The development launcher's source plist is unchanged
 and makes no minimum-version claim. Reassess this setting when changing JDK,
 JavaFX, native libraries, architecture or native build targets.
 
@@ -223,7 +227,12 @@ Use a machine without a development JDK or Maven installation.
 4. Pan, zoom, use Reset View, open the canvas context menu, and export a PNG.
    On macOS confirm the canvas menu uses AppKit; on Windows confirm the JavaFX
    fallback menu works.
-5. Close and reopen the application. Confirm that no Java, JavaFX, LWJGL or
+5. On macOS, open **Explore Julia Parameters** in the DMG-installed app and
+   export a short MP4 with each codec (H.264 and HEVC). Confirm that the format
+   is enabled and both files play. Verification of the MP4 bridge in an
+   installed DMG is pending. The packaged-launcher smoke covers AppKit and CPU
+   rendering, and the codec tests load the bridge from the development build.
+6. Close and reopen the application. Confirm that no Java, JavaFX, LWJGL or
    AppKit-library error is shown and that normal CPU rendering still works.
 
 Record run URL, artifact checksum/provenance, target machine, install/checklist

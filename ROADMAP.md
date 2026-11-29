@@ -797,8 +797,8 @@ Tasks:
   and skips only complete frames of a compatible job.
   Implemented (2026-11-28): `JuliaVideoJobManifest` schema version 1 with strict
   resume compatibility (identical manifest, PNG sequence only). Detecting complete
-  frames belongs to the PNG sequence writer; MP4 encoder settings join the
-  manifest in a new schema version with the MP4 encoder.
+  frames belongs to the PNG sequence writer. MP4 encoder settings are recorded
+  in schema version 2.
 - [x] **Offline CPU frame rendering:** render frames off the JavaFX thread with a
   bounded render -> encoder queue, frame N of M progress with remaining-time
   estimate, and cancellation that waits for workers to stop. Reuse the PNG
@@ -825,11 +825,11 @@ Tasks:
 - [x] **Export dialog and progress:** size presets (720p, 1080p, 1440p, 4K) and a
   custom size, duration, frame rate, render quality, format and destination.
   The native macOS sheet and JavaFX fallback offer Base and Antialiased PNG
-  sequences. Fast GPU and MP4 are disabled with explanations. The dialog shows
-  the frame count, rounded duration and storage estimate. The progress window
-  supports cancellation, and export errors reopen the entered settings.
+  sequences. The dialog shows the frame count, rounded duration and storage
+  estimate. The progress window supports cancellation, and export errors reopen
+  the entered settings.
   See [the export workflow](docs/platform/MACOS_UI.md#export-a-julia-parameter-video).
-- [ ] **macOS MP4 encoder:** H.264 and HEVC through AVFoundation in the
+- [x] **macOS MP4 encoder:** H.264 and HEVC through AVFoundation in the
   `src/main/macos` bridge. Add a separate MP4 compression group (codec and
   quality/bitrate) to the export dialog. Before rendering, check that each
   codec accepts the chosen size and compression settings for the MP4 container (for example
@@ -838,7 +838,9 @@ Tasks:
   startup on other platforms unaffected) separately from a failure of one job.
   The file is written to a temporary file and published whole only after
   successful completion; cancellation or failure leaves an existing destination
-  untouched, and MP4 export restarts from the beginning.
+  untouched, and MP4 export restarts from the beginning. See
+  [macOS MP4 encoding](docs/architecture/JULIA_VIDEO_JOB.md#macos-mp4-encoding)
+  for the implementation and codec tests.
 - [ ] **Fast GPU draft rendering:** requires an explicit change of the current
   GPU contract, which forbids exporting the approximate Julia preview
   ([Julia GPU paths](docs/platform/GPU_RUNTIME.md#julia-gpu-paths)); the file

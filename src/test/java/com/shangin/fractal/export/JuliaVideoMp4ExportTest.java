@@ -1,0 +1,187 @@
+package com.shangin.fractal.export;
+
+import com.shangin.fractal.coloring.PalettePreset;
+import com.shangin.fractal.formula.FractalPreset;
+import com.shangin.fractal.render.RenderTarget;
+import com.shangin.fractal.scene.FractalScene;
+import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.JuliaVideo;
+import com.shangin.fractal.scene.JuliaVideoJobManifest;
+import com.shangin.fractal.scene.JuliaVideoPath;
+import com.shangin.fractal.scene.JuliaVideoTimeline;
+import com.shangin.fractal.scene.JuliaVideoTiming;
+import com.shangin.fractal.scene.VideoFormat;
+import com.shangin.fractal.scene.VideoRenderQuality;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Scanner;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@EnabledOnOs(OS.MAC)
+@EnabledIfSystemProperty(named = "fractal.mp4.tests", matches = "true")
+class JuliaVideoMp4ExportTest {
+    private static final int BITRATE = 8_000_000;
+    @TempDir static Path tools;
+    @TempDir Path temporary;
+
+    @BeforeAll static void compileReader() throws Exception {
+        assertEquals("", JuliaVideoMp4Export.unavailableReason());
+        run("xcrun", "--sdk", "macosx", "clang", "-mmacosx-version-min=11.0",
+                "-fobjc-arc", "-Wno-deprecated-declarations",
+                "-framework", "Foundation", "-framework", "AVFoundation", "-framework", "CoreMedia",
+                "-framework", "CoreVideo", "src/test/macos/ReadMp4.m", "-o", tools.resolve("read-mp4").toString());
+    }
+
+    @Test void decodesH264WithTheSharedTimeline() throws Exception {
+        verifyDecodedVideo(VideoFormat.MP4_H264, VideoRenderQuality.BASE, 0x61766331); // avc1
+    }
+
+    @Test void decodesHevcWithTheSharedTimeline() throws Exception {
+        verifyDecodedVideo(VideoFormat.MP4_HEVC, VideoRenderQuality.ANTIALIASED, 0x68766331); // hvc1
+    }
+
+    @Test void cancellationOrFailurePreservesTheDestinationAndRemovesStaging() throws Exception {
+        var video = video(VideoFormat.MP4_H264, VideoRenderQuality.BASE);
+        Path destination = Files.writeString(temporary.resolve("Julia.mp4"), "original data");
+        var cancelled = new AtomicBoolean();
+        assertThrows(CancellationException.class, () -> JuliaVideoMp4Export.export(video, destination,
+                BITRATE, cancelled::get, progress -> cancelled.set(progress.completedFrames() == 1)));
+        assertEquals("original data", Files.readString(destination));
+        var failure = new IllegalStateException("Progress failed");
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> JuliaVideoMp4Export.export(video,
+                destination, BITRATE, () -> false, progress -> {
+                    if (progress.completedFrames() == 2) throw failure;
+                })));
+        assertEquals("original data", Files.readString(destination));
+        assertOnlyDestination(destination);
+    }
+
+    @Test void cancellationDuringFinalizationClosesTheNativeWriter() throws Exception {
+        var video = video(VideoFormat.MP4_H264, VideoRenderQuality.BASE);
+        var checks = new AtomicInteger();
+        var finalizing = new AtomicBoolean();
+        Path staging = temporary.resolve("staging.mp4");
+        try (var writer = MacMp4Writer.open(staging, JuliaVideoJobManifest.create(video, null),
+                () -> finalizing.get() && checks.incrementAndGet() == 2)) {
+            var pixels = new int[video.width() * video.height()];
+            Arrays.fill(pixels, 0xff123456);
+            for (int i = 0; i < video.frameCount(); i++) writer.writeFrame(i, pixels);
+            finalizing.set(true);
+            assertThrows(CancellationException.class, () -> writer.finish(video.frameCount()));
+        }
+        Files.deleteIfExists(staging);
+    }
+
+    private void verifyDecodedVideo(VideoFormat format, VideoRenderQuality quality, int codec) throws Exception {
+        var video = video(format, quality);
+        Path destination = Files.writeString(temporary.resolve("Julia – render.mp4"), "replace on success");
+        var progress = new ArrayList<Integer>();
+        JuliaVideoMp4Export.export(video, destination, BITRATE, () -> false,
+                update -> progress.add(update.completedFrames()));
+        assertEquals(List.of(0, 1, 2, 3, 4, 5), progress);
+        assertOnlyDestination(destination);
+
+        Path manifestPath = temporary.resolve("manifest.json");
+        Path decoded = temporary.resolve("decoded.bgra");
+        String info = run(tools.resolve("read-mp4").toString(), destination.toString(),
+                manifestPath.toString(), decoded.toString());
+        var manifest = JuliaVideoJobManifest.read(Files.readString(manifestPath));
+        assertEquals(video, manifest.video());
+        assertEquals(BITRATE, manifest.averageBitrate());
+        assertFalse(manifest.canResume(manifest));
+        boolean aa = quality == VideoRenderQuality.ANTIALIASED;
+        assertEquals(aa ? AdaptivePngExportService.ALGORITHM_VERSION : null, manifest.antialiasAlgorithm());
+
+        var timeline = JuliaVideoTimeline.of(video);
+        var target = new RenderTarget(video.width(), video.height());
+        var pixels = ByteBuffer.wrap(Files.readAllBytes(decoded)).order(ByteOrder.LITTLE_ENDIAN);
+        try (var reader = new Scanner(info); var renderer = new AdaptivePngExportService()) {
+            assertEquals(codec, reader.nextInt());
+            assertEquals(video.actualDurationSeconds(), readSeconds(reader), 1e-9);
+            var references = new ArrayList<int[]>(video.frameCount());
+            for (int frame = 0; frame < video.frameCount(); frame++) {
+                references.add(renderer.renderVideoFrame(timeline.sceneAt(frame), target, aa, () -> false));
+            }
+            int[] actual = new int[video.width() * video.height()];
+            for (int frame = 0; frame < video.frameCount(); frame++) {
+                assertEquals(video.width(), reader.nextInt());
+                assertEquals(video.height(), reader.nextInt());
+                // Adjacent presentation times and the asset duration also verify the last frame's hold time.
+                assertEquals(video.timestampSeconds(frame), readSeconds(reader), 1e-9);
+                for (int i = 0; i < actual.length; i++) actual[i] = pixels.getInt();
+                double error = meanColorError(references.get(frame), actual);
+                assertTrue(error < 12, "Mean absolute RGB error for frame " + frame + ": " + error);
+                for (int other = 0; other < references.size(); other++) {
+                    if (other == frame) continue;
+                    double wrongFrameError = meanColorError(references.get(other), actual);
+                    assertTrue(error < wrongFrameError, "Decoded frame " + frame + " matches frame " + other);
+                }
+            }
+            assertFalse(reader.hasNext());
+            assertFalse(pixels.hasRemaining());
+        }
+    }
+
+    private static double meanColorError(int[] expected, int[] actual) {
+        long error = 0;
+        for (int i = 0; i < expected.length; i++) {
+            for (int shift = 0; shift < 24; shift += 8) {
+                error += Math.abs(((actual[i] >>> shift) & 255) - ((expected[i] >>> shift) & 255));
+            }
+        }
+        return (double) error / (3 * expected.length);
+    }
+
+    private static double readSeconds(Scanner reader) {
+        return (double) reader.nextLong() / reader.nextInt();
+    }
+
+    private void assertOnlyDestination(Path destination) throws IOException {
+        try (var entries = Files.list(temporary)) {
+            assertEquals(List.of(destination), entries.toList());
+        }
+    }
+
+    private static JuliaVideo video(VideoFormat format, VideoRenderQuality quality) {
+        var scene = FractalScene.create(FractalPreset.JULIA, PalettePreset.ICE);
+        var path = new JuliaVideoPath(List.of(new JuliaParameters(-0.8, 0.156), new JuliaParameters(0.285, 0.01)));
+        return new JuliaVideo(scene, path, JuliaVideoTiming.uniform(), new BigDecimal("0.2"), 24,
+                160, 120, quality, format);
+    }
+
+    private static String run(String... command) throws Exception {
+        Path output = Files.createTempFile(tools, "process-", ".log");
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile()).start();
+        try {
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS), "MP4 reader command timed out");
+            String text = Files.readString(output);
+            assertEquals(0, process.exitValue(), text);
+            return text;
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+                process.waitFor();
+            }
+            Files.delete(output);
+        }
+    }
+}
