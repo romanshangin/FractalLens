@@ -41,7 +41,7 @@ final class FractalDialogs {
     private static final Map<Window, Dialog<Void>> HELP_FALLBACK = new IdentityHashMap<>();
     private static final Map<Window, Runnable> PALETTES = new IdentityHashMap<>();
 
-    private static boolean nativeDialog(Runnable show) {
+    static boolean nativeDialog(Runnable show) {
         if (!MacParameterSheet.isAvailable()) return false;
         try {
             show.run();
@@ -655,7 +655,7 @@ final class FractalDialogs {
         return false;
     }
 
-    private static void showError(Dialog<?> dialog, Label error, String message) {
+    static void showError(Dialog<?> dialog, Label error, String message) {
         boolean changed = !error.isVisible();
         error.setText(message);
         error.setVisible(true);
@@ -663,7 +663,7 @@ final class FractalDialogs {
         if (changed) resizeForValidation(dialog);
     }
 
-    private static void clearError(Dialog<?> dialog, Label error) {
+    static void clearError(Dialog<?> dialog, Label error) {
         boolean changed = error.isVisible();
         error.setVisible(false);
         error.setManaged(false);

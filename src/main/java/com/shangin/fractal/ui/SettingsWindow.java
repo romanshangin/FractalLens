@@ -48,14 +48,19 @@ final class SettingsWindow {
     }
 
     /** One exclusive choice; {@code selected} indexes {@code choices}. */
-    record ChoiceField(String section, String id, String label, String hint, List<String> choices, int selected)
-            implements Field {
+    record ChoiceField(String section, String id, String label, String hint, List<String> choices, int selected,
+                       List<String> unavailable) implements Field {
+        ChoiceField(String section, String id, String label, String hint, List<String> choices, int selected) {
+            this(section, id, label, hint, choices, selected, List.of());
+        }
+
         ChoiceField {
             Objects.requireNonNull(section);
             Objects.requireNonNull(id);
             Objects.requireNonNull(label);
             Objects.requireNonNull(hint);
             choices = List.copyOf(choices);
+            unavailable = List.copyOf(unavailable);
             if (choices.isEmpty()) throw new IllegalArgumentException("A choice field needs choices");
             Objects.checkIndex(selected, choices.size());
         }

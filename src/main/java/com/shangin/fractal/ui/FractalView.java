@@ -30,6 +30,7 @@ import javafx.geometry.Point2D;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.StackPane;
+import javafx.stage.Window;
 import javafx.util.Duration;
 
 import java.nio.file.Path;
@@ -53,6 +54,7 @@ public class FractalView extends StackPane {
     private boolean resizeKeepsExplorerFrame;
     private boolean navigationKeepsExplorerFrame;
     private JuliaExplorer juliaExplorer;
+    private JuliaVideoExportWindow juliaVideoExport;
     /**
      * Whether the latest parameter map renders its frames with the CPU preview because the
      * GPU kernel could not render the view when it opened. Kept after the map closes for
@@ -1447,6 +1449,11 @@ public class FractalView extends StackPane {
         resizeRender.stop();
         colorCycleTimer.stop();
         renderController.close();
+    }
+
+    JuliaVideoExportWindow juliaVideoExport(Window mainWindow) {
+        if (juliaVideoExport == null) juliaVideoExport = new JuliaVideoExportWindow(mainWindow);
+        return juliaVideoExport;
     }
 
     FractalScene sceneSnapshot() {

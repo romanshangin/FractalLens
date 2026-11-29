@@ -19,9 +19,11 @@ import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
@@ -40,6 +42,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.stage.Modality;
 import javafx.stage.PopupWindow;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -53,6 +56,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -679,7 +683,7 @@ class JuliaGpuModeFxTest {
                     var panelColor = (Color) panel.getBackground().getFills().getFirst().getFill();
                     var numberColor = (Color) real.getTextFill();
                     assertEquals(scheme == ColorScheme.DARK, panelColor.getBrightness() < numberColor.getBrightness());
-                    assertEquals("Click speed", speed.getAccessibleText());
+                    assertEquals("Move speed", speed.getAccessibleText());
                     assertEquals(java.util.List.of("Very slow", "Slow", "Default", "Fast", "Very fast"),
                             speed.getItems().stream().map(Object::toString).toList());
                     assertEquals(openingSpeed, speed.getValue());
@@ -897,6 +901,70 @@ class JuliaGpuModeFxTest {
     }
 
     @Test
+    void videoPathEnablesExportAndOpensItsSettings() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
+                var export = (Button) scene.lookup("#julia-video-export");
+                assertTrue(export.isDisabled());
+                clickMap(explorer.map(), 55, 75);
+                assertTrue(export.isDisabled());
+                clickMap(explorer.map(), 185, 115);
+                assertFalse(export.isDisabled());
+                export.fire();
+                if (MacParameterSheet.isAvailable()) {
+                    var sheet = assertInstanceOf(MacJuliaVideoSheet.class, AppKitParameterProbe.activeSheet(window.stage));
+                    AppKitParameterProbe.alertKey(sheet, "\u001b", (short) 53);
+                } else {
+                    var pane = Window.getWindows().stream().filter(Window::isShowing)
+                            .map(shown -> shown.getScene().getRoot())
+                            .filter(DialogPane.class::isInstance).map(DialogPane.class::cast)
+                            .filter(dialog -> dialog.lookup("#video-duration") != null)
+                            .findFirst().orElseThrow();
+                    ((Button) pane.lookupButton(ButtonType.CANCEL)).fire();
+                }
+                return null;
+            });
+            awaitCondition(() -> fx(() -> !MacParameterSheet.hasOpenSheet(window.stage)));
+            assertTrue(fx(explorer::isShowing));
+        }
+    }
+
+    @Test
+    void videoExportFinishesAfterTheParameterMapCloses(@TempDir Path destination) throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            var status = fx(() -> {
+                var job = JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform());
+                var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, "32", "24", "0.1", "20");
+                window.view.juliaVideoExport(window.stage).start(job, draft, destination);
+                Label progress = Window.getWindows().stream().filter(Window::isShowing)
+                        .map(shown -> shown.getScene().lookup("#video-export-progress-status"))
+                        .filter(Label.class::isInstance).map(Label.class::cast)
+                        .findFirst().orElseThrow();
+                Stage progressWindow = (Stage) progress.getScene().getWindow();
+                explorer.closeWithoutCommit();
+                assertFalse(explorer.isShowing());
+                assertTrue(progressWindow.isShowing(), "Closing the map must keep the progress window open");
+                assertNotEquals("Cancelling…", progress.getText(), "Closing the map must keep the job running");
+                assertSame(window.stage, progressWindow.getOwner());
+                assertEquals(Modality.NONE, progressWindow.getModality());
+                return progress;
+            });
+            awaitCondition(() -> fx(() -> status.getText().startsWith("2 PNG frames are ready")));
+            assertTrue(Files.isRegularFile(destination.resolve("frame-000000.png")));
+            assertTrue(Files.isRegularFile(destination.resolve("frame-000001.png")));
+            fx(() -> {
+                var pane = (DialogPane) status.getScene().getRoot();
+                ((Button) pane.lookupButton(ButtonType.CANCEL)).fire();
+                return null;
+            });
+        }
+    }
+
+    @Test
     void videoPathEditorSelectsTheNearestOfTwoOverlappingPoints() throws Exception {
         try (var window = new MainWindow()) {
             var explorer = openExplorer(window);
@@ -1074,6 +1142,43 @@ class JuliaGpuModeFxTest {
                 assertEquals(couldUndo, window.view.canUndo(), "The preview must not create history");
                 return null;
             });
+        }
+    }
+
+    @Test
+    void moveSpeedCanAccelerateAnInProgressPathPreview() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            var original = fx(window.view::displayedJuliaPoint);
+            var first = JuliaExplorer.point(55, 50);
+            var last = JuliaExplorer.point(224, 86);
+            var reachedEnd = new java.util.concurrent.CompletableFuture<Void>();
+            var speed = fx(() -> {
+                var scene = explorer.getScene();
+                var choice = (ChoiceBox<?>) scene.lookup("#julia-click-speed");
+                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
+                assertFalse(choice.isDisabled(), "Move speed stays available in Edit path");
+                choice.getSelectionModel().select(choice.getItems().indexOf(JuliaClickSpeed.VERY_SLOW));
+                clickMap(explorer.map(), 55, 50);
+                clickMap(explorer.map(), 224, 86);
+                window.view.setOnRenderingChanged(active -> {
+                    if (!active && last.equals(window.view.displayedJuliaPoint())) reachedEnd.complete(null);
+                });
+                ((Button) scene.lookup("#julia-video-preview")).fire();
+                return choice;
+            });
+            awaitCondition(() -> fx(() -> {
+                var point = window.view.displayedJuliaPoint();
+                return point != null && !point.equals(original) && !point.equals(first) && !point.equals(last);
+            }));
+            fx(() -> {
+                assertFalse(speed.isDisabled(), "Move speed can change while the preview is playing");
+                speed.getSelectionModel().select(speed.getItems().indexOf(JuliaClickSpeed.VERY_FAST));
+                return null;
+            });
+            reachedEnd.get(4, TimeUnit.SECONDS);
+            awaitCondition(() -> fx(() -> !explorer.isPreviewingVideo()));
         }
     }
 

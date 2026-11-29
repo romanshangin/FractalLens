@@ -19,8 +19,12 @@ final class DialogAppearance {
     private DialogAppearance() {}
 
     static void install(Dialog<?> dialog, Window owner, Supplier<Node> initialFocus) {
+        install(dialog, owner, Modality.WINDOW_MODAL, initialFocus);
+    }
+
+    static void install(Dialog<?> dialog, Window owner, Modality modality, Supplier<Node> initialFocus) {
         dialog.initOwner(owner);
-        dialog.initModality(Modality.WINDOW_MODAL);
+        dialog.initModality(modality);
         dialog.setResizable(true);
         var pane = dialog.getDialogPane();
         pane.getStyleClass().add("fractal-dialog");

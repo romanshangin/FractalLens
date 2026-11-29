@@ -822,16 +822,17 @@ Tasks:
 - [x] **Path editor in Explore Julia Parameters:** add, move and delete points on
   the map, draw the spline, and preview motion along the shared timeline with
   the live renderer. See [the map workflow](docs/platform/MACOS_UI.md#julia-parameter-video-path).
-- [ ] **Export dialog and progress:** size presets (720p, 1080p, 1440p, 4K) and a
-  custom size, duration, frame rate, render quality (Fast GPU, Base,
-  Antialiased), format and destination. MP4 compression settings (codec,
-  quality/bitrate) are a separate group from render quality. Unavailable
-  options are disabled and explained. Native macOS sheet with a JavaFX
-  fallback; progress window with Cancel; encoder and disk errors keep the
-  entered settings.
+- [x] **Export dialog and progress:** size presets (720p, 1080p, 1440p, 4K) and a
+  custom size, duration, frame rate, render quality, format and destination.
+  The native macOS sheet and JavaFX fallback offer Base and Antialiased PNG
+  sequences. Fast GPU and MP4 are disabled with explanations. The dialog shows
+  the frame count, rounded duration and storage estimate. The progress window
+  supports cancellation, and export errors reopen the entered settings.
+  See [the export workflow](docs/platform/MACOS_UI.md#export-a-julia-parameter-video).
 - [ ] **macOS MP4 encoder:** H.264 and HEVC through AVFoundation in the
-  `src/main/macos` bridge. Before rendering, check that each codec accepts the
-  chosen size and compression settings for the MP4 container (for example
+  `src/main/macos` bridge. Add a separate MP4 compression group (codec and
+  quality/bitrate) to the export dialog. Before rendering, check that each
+  codec accepts the chosen size and compression settings for the MP4 container (for example
   `AVAssetWriter canApplyOutputSettings:forMediaType:`). Report a missing or
   failing native bridge (MP4 disabled with a reason, PNG still available,
   startup on other platforms unaffected) separately from a failure of one job.

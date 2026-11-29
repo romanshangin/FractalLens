@@ -5,6 +5,7 @@ import com.shangin.fractal.render.RenderTarget;
 import com.shangin.fractal.scene.AntialiasSettings;
 import com.shangin.fractal.scene.InteractiveRenderMode;
 import com.shangin.fractal.scene.IterationSettings;
+import com.shangin.fractal.scene.JuliaVideoTiming;
 import com.shangin.fractal.scene.WidePreviewSettings;
 import javafx.application.Platform;
 import javafx.scene.Scene;
@@ -14,6 +15,8 @@ import javafx.stage.Modality;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.*;
 
+import java.lang.foreign.MemoryLayout;
+import java.lang.foreign.MemorySegment;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.*;
@@ -318,6 +321,36 @@ class MacModalWindowsFxTest {
                 new AntialiasSettings(InteractiveRenderMode.BASE_ONLY, InteractiveRenderMode.REFINED), true, 3.0, 4),
                 result.get(10, TimeUnit.SECONDS));
         fx(() -> { assertFalse(sheet.isOpen()); return null; });
+    }
+
+    @Test void videoSheetValidatesTextAndDisablesUnavailableEncoders() throws Exception {
+        var result = new CompletableFuture<JuliaVideoExportSettings.Draft>();
+        var job = JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform());
+        var sheet = fx(() -> MacJuliaVideoSheet.show(owner, job, JuliaVideoExportSettings.Draft.DEFAULT,
+                JuliaVideoExportSettings.HINT, result::complete));
+        fx(() -> {
+            var format = AppKitParameterProbe.choice(sheet, 2);
+            for (long index = 1; index <= 2; index++) {
+                var codec = (MemorySegment) AppKitMenuProbe.message(format, "itemAtIndex:",
+                        ADDRESS, new MemoryLayout[]{JAVA_LONG}, index);
+                assertFalse(AppKitParameterProbe.enabled(codec));
+            }
+            var duration = AppKitParameterProbe.textField(sheet, 2);
+            AppKitParameterProbe.setText(duration, "0");
+            for (String appearance : List.of("NSAppearanceNameAqua", "NSAppearanceNameDarkAqua")) {
+                AppKitParameterProbe.appearance(sheet, appearance);
+                AppKitParameterProbe.action(sheet, "apply");
+                assertTrue(AppKitParameterProbe.showing(sheet));
+                assertTrue(AppKitParameterProbe.editing(duration));
+                assertEquals("0", AppKitParameterProbe.stringValue(duration));
+                assertTrue(AppKitParameterProbe.text(sheet, "error").contains("duration"));
+            }
+            AppKitParameterProbe.typeIntoEditor(duration, "1.05");
+            assertTrue(AppKitParameterProbe.text(sheet, "estimate").contains("32 frames · 1.067 seconds"));
+            AppKitParameterProbe.alertKey(sheet, "\r", (short) 36);
+            return null;
+        });
+        assertEquals("1.05", result.get(10, TimeUnit.SECONDS).duration());
     }
 
     @Test void settingsTabStopsAreOnlyControls() throws Exception {

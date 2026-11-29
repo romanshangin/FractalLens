@@ -1313,9 +1313,10 @@ Above the map, **Re** and **Im** show the Mandelbrot marker's current coordinate
 to three decimal places. The marker and coordinates follow the visible Julia
 frame, including while a click, drag, undo, or redo is waiting for rendering.
 Large off-map values use scientific notation.
-**Click speed** below the map offers **Very slow** (0.25×), **Slow** (0.5×),
+**Move speed** below the map offers **Very slow** (0.25×), **Slow** (0.5×),
 **Default** (1×), **Fast** (2×), and **Very fast** (4×). The selection is an
-application preference and takes effect on the next click. Each preset keeps
+application preference. It takes effect on the next map click and can change
+the speed of a path preview while it plays. Each preset keeps
 the adaptive slowdowns and smooth start and finish. For every preset, cruise
 time grows in proportion to distance under comparable rendering conditions.
 The speeds below are for **Default**. Other presets multiply them by their
@@ -1380,14 +1381,42 @@ the selected keyframe, even when it overlaps the live Julia marker. The line
 follows the spline through the keyframes in the order they were added. Turning
 off **Edit path** keeps the draft until the map closes.
 
-**Preview** plays the draft in the main Julia view for five seconds at a target
-of 30 fps using the live renderer. **Slow near boundary** uses the video job's
+**Preview** plays the draft in the main Julia view using a five-second timeline
+sampled at 30 fps. **Move speed** scales how quickly playback moves through
+that timeline. At a constant preset it takes about 20 seconds at **Very slow**,
+five seconds at **Default**, or 1.25 seconds at **Very fast** when rendering
+keeps up. You can change the preset during playback. Export uses the duration
+and frame rate from its own settings. **Slow near boundary** uses the video job's
 Mandelbrot boundary field. Slow renders may skip intermediate frames while
 keeping both endpoints. **Stop** or Escape ends playback and restores the
 committed Julia view, as does finishing playback or closing the map. A new
 main-window render ends playback and takes precedence. Palette animation pauses
 during preparation and playback, and resumes afterward. Keyframe edits and
 playback leave scene history unchanged.
+
+#### Export a Julia parameter video
+
+After adding at least two distinct keyframes, choose **Export…** from **Edit
+path**. The macOS sheet or its JavaFX fallback lets you choose a frame size
+(720p, 1080p, 1440p, 4K, or Custom), duration, frame rate, and Base or
+Antialiased render quality. It shows the rounded frame count, actual duration,
+and estimated storage. The job uses the current Julia scene and the map's
+**Slow near boundary** setting. Both qualities render offline on the CPU.
+
+Choose **New sequence** and select an empty folder, or select an existing job
+with **Resume matching sequence**. Resuming requires the same scene, path,
+timing, and output settings. The progress window reports completed frames and
+estimates the remaining time. You can keep using the main window, and the export
+continues if the parameter map closes. **Cancel** waits for rendering to stop and
+leaves completed frames available for resume. Closing the main window also
+cancels the job. A failed export returns to the settings in the main window
+with the submitted values so you can correct them or choose another folder.
+
+PNG image sequence is currently available. The format menu marks H.264 and
+HEVC as unavailable until the macOS MP4 encoder is implemented. Fast GPU draft
+is unavailable until the GPU video path is implemented. Histogram coloring is
+unavailable for video because each frame would normalize its colors separately.
+See [Julia video job](../architecture/JULIA_VIDEO_JOB.md) for the file format.
 
 ### CPU parameter map
 
@@ -1396,7 +1425,7 @@ Windows and Linux today, the GPU disabled with `-Dfractal.gpu.enabled=false`, or
 a view beyond the kernel's FP32 precision), the map renders its frames with the
 CPU preview and leaves **Render > Julia GPU** off. Opening the map keeps the
 current frame on screen; the first gesture replaces it. Gestures, pacing, the
-marker and coordinates, click speed and history work as on the GPU.
+marker and coordinates, move speed and history work as on the GPU.
 
 During a gesture each frame calculates binary64 samples on a grid with the
 view's center and `s` times its pixel spacing, colors them with the scene's

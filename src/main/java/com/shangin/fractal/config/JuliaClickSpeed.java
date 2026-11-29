@@ -1,6 +1,6 @@
 package com.shangin.fractal.config;
 
-/** Speed presets for clicking the Mandelbrot parameter map. */
+/** Speed presets for map click movement and Julia path playback. */
 public enum JuliaClickSpeed {
     VERY_SLOW("Very slow", 0.25),
     SLOW("Slow", 0.5),
