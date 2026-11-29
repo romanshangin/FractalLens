@@ -16,11 +16,16 @@ import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.SnapshotParameters;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
@@ -47,8 +52,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -750,6 +758,11 @@ class JuliaGpuModeFxTest {
                 } finally {
                     speed.hide();
                 }
+                speed.requestFocus();
+                speed.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.TAB,
+                        false, false, false, false));
+                assertSame(scene.lookup("#julia-video-edit-path"), scene.getFocusOwner(),
+                        "The path editor must also be reachable with Tab");
                 return null;
             });
         }
@@ -881,6 +894,251 @@ class JuliaGpuModeFxTest {
                 return null;
             });
         }
+    }
+
+    @Test
+    void videoPathEditorSelectsTheNearestOfTwoOverlappingPoints() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
+                var map = explorer.map();
+                clickMap(map, 55, 50);
+                clickMap(map, 90, 50);
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 90, 50, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 61, 50, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 61, 50, false));
+                var status = (Label) scene.lookup("#julia-video-path-status");
+
+                clickMap(map, 55, 50);
+                assertEquals("Point 1 of 2", status.getText());
+                ((Button) scene.lookup("#julia-video-remove-point")).fire();
+                clickMap(map, 70, 50);
+                assertEquals("Point 2 of 2", status.getText(), "Removing the first point must leave the second");
+                var pixels = map.snapshot(null, null).getPixelReader();
+                assertEquals(Color.WHITE, pixels.getColor(59, 50));
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void videoPathEditorHighlightsTheSelectedPointAroundTheLiveJuliaMarker() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            fx(() -> {
+                var current = window.view.displayedJuliaPoint();
+                var map = explorer.map();
+                double x = JuliaExplorer.mapX(current);
+                double y = JuliaExplorer.mapY(current);
+                ((ToggleButton) explorer.getScene().lookup("#julia-video-edit-path")).fire();
+                clickMap(map, x, y);
+                var pixels = map.snapshot(null, null).getPixelReader();
+                assertEquals(Color.ORANGERED, pixels.getColor((int) x, (int) y));
+                var outline = pixels.getColor((int) x + 7, (int) y);
+                // The map coordinates may put the outline between pixel centers.
+                assertEquals(Color.GOLD.getRed(), outline.getRed(), 0.03);
+                assertEquals(Color.GOLD.getGreen(), outline.getGreen(), 0.03);
+                assertEquals(Color.GOLD.getBlue(), outline.getBlue(), 0.03);
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void videoPathPreviewPausesPaletteAnimationAndDropsAnInFlightRecolor() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            var animation = (CheckMenuItem) fx(() -> window.item("Color", "Animate Palette"));
+            var surface = fx(() -> (FractalSurface) window.view.getChildrenUnmodifiable().getFirst());
+            Button play = fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-video-edit-path")).fire();
+                clickMap(explorer.map(), 55, 75);
+                clickMap(explorer.map(), 185, 115);
+                ((CheckBox) explorer.getScene().lookup("#julia-video-boundary-slowdown")).setSelected(true);
+                return (Button) explorer.getScene().lookup("#julia-video-preview");
+            });
+
+            int started = window.runtime.started();
+            window.runtime.setGated(true);
+            try {
+                fx(() -> {
+                    animation.setSelected(true);
+                    animation.fire();
+                    return null;
+                });
+                awaitCondition(() -> window.runtime.started() > started);
+                FractalScene original = fx(() -> {
+                    FractalScene before = window.view.sceneSnapshot();
+                    play.fire();
+                    return before;
+                });
+                window.runtime.release();
+                awaitCondition(() -> window.runtime.started() > started + 1);
+                fx(() -> {
+                    assertEquals(original, window.view.sceneSnapshot(), "The cancelled recolor must not change the scene");
+                    assertEquals(original.juliaParameters(), window.view.displayedJuliaPoint());
+                    assertEquals(FakeJuliaPreviewRuntime.expectedColor(original.coloring(),
+                            original.juliaParameters().real()), displayed(surface)[0]);
+                    return null;
+                });
+                window.runtime.release();
+                awaitCondition(() -> fx(() -> !original.juliaParameters().equals(window.view.displayedJuliaPoint())));
+                awaitCondition(() -> window.runtime.started() > started + 2);
+                fx(() -> {
+                    assertTrue(animation.isSelected(), "Playback must suspend the animation without deselecting it");
+                    assertEquals(original, window.view.sceneSnapshot());
+                    JuliaParameters point = window.view.displayedJuliaPoint();
+                    assertEquals(FakeJuliaPreviewRuntime.expectedColor(original.coloring(), point.real()),
+                            displayed(surface)[0], "The preview frame must use the frozen palette");
+                    play.fire();
+                    assertEquals(original, window.view.sceneSnapshot());
+                    return null;
+                });
+                window.runtime.setGated(false);
+                window.runtime.release();
+                awaitCondition(() -> fx(() -> original.juliaParameters().equals(window.view.displayedJuliaPoint())
+                        && !original.coloring().equals(window.view.sceneSnapshot().coloring())));
+                assertTrue(fx(animation::isSelected));
+            } finally {
+                window.runtime.setGated(false);
+                window.runtime.release();
+            }
+        }
+    }
+
+    @Test
+    void videoPathEditorDrawsAndPlaysTheEditedTimelineWithoutChangingTheScene() throws Exception {
+        try (var window = new MainWindow()) {
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            boolean couldUndo = fx(window.view::canUndo);
+            var published = new ArrayList<JuliaParameters>();
+            var first = JuliaExplorer.point(55, 50);
+            var middle = JuliaExplorer.point(120, 42);
+            var last = JuliaExplorer.point(224, 86);
+            var video = new JuliaVideo(original, new JuliaVideoPath(List.of(first, middle, last)),
+                    JuliaVideoTiming.uniform(), BigDecimal.valueOf(5), 30, 16, 16,
+                    VideoRenderQuality.BASE, VideoFormat.PNG_SEQUENCE);
+            var timeline = JuliaVideoTimeline.of(video);
+
+            var preview = fx(() -> {
+                var scene = explorer.getScene();
+                var edit = (ToggleButton) scene.lookup("#julia-video-edit-path");
+                edit.fire();
+                var play = (Button) scene.lookup("#julia-video-preview");
+                assertTrue(play.isDisabled());
+                var map = explorer.map();
+                clickMap(map, 55, 50);
+                assertTrue(play.isDisabled());
+                clickMap(map, 120, 75);
+                clickMap(map, 224, 86);
+                clickMap(map, 180, 175);
+                ((Button) scene.lookup("#julia-video-remove-point")).fire();
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 120, 75, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 120, 42, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 120, 42, false));
+                var overlay = (Canvas) scene.lookup("#julia-video-path");
+                assertTrue(overlay.isVisible());
+                var snapshot = new SnapshotParameters();
+                snapshot.setFill(Color.TRANSPARENT);
+                var pixels = overlay.snapshot(snapshot, null).getPixelReader();
+                assertEquals(Color.GOLD, pixels.getColor(120, 42), "The moved point is selected");
+                assertEquals(0.0, pixels.getColor(120, 75).getOpacity(), "The old point was moved");
+                assertEquals(0.0, pixels.getColor(180, 175).getOpacity(), "The removed point was erased");
+                assertEquals(original, window.view.sceneSnapshot());
+                assertFalse(play.isDisabled());
+                window.view.setOnRenderingChanged(active -> {
+                    if (!active) published.add(window.view.displayedJuliaPoint());
+                });
+                play.fire();
+                return play;
+            });
+            awaitCondition(() -> fx(() -> "Preview".equals(preview.getText()) && window.view.isLatencyIdle()
+                    && window.view.showsExplorerPoint(original.juliaParameters())));
+            fx(() -> {
+                var timelinePoints = new ArrayList<JuliaParameters>();
+                for (int frame = 0; frame < timeline.frameCount(); frame++) timelinePoints.add(timeline.parameterAt(frame));
+                assertEquals(first, published.getFirst());
+                assertTrue(published.contains(last), "The final keyframe was published");
+                assertTrue(published.size() > 3, "The live renderer published intermediate points");
+                assertTrue(published.stream().filter(point -> !original.juliaParameters().equals(point))
+                        .allMatch(point -> timelinePoints.stream().anyMatch(expected ->
+                                Math.hypot(point.real() - expected.real(), point.imaginary() - expected.imaginary()) < 1e-12)),
+                        "Every preview frame must be on the export timeline");
+                assertEquals(original, window.view.sceneSnapshot());
+                assertEquals(couldUndo, window.view.canUndo(), "The preview must not create history");
+                return null;
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void closingVideoPathEditorRestoresTheCommittedFrameDuringPlayback(boolean gpu) throws Exception {
+        try (var window = new MainWindow()) {
+            window.runtime.setAvailable(gpu);
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-video-edit-path")).fire();
+                clickMap(explorer.map(), 45, 40);
+                clickMap(explorer.map(), 230, 110);
+                ((CheckBox) explorer.getScene().lookup("#julia-video-boundary-slowdown")).setSelected(true);
+                ((Button) explorer.getScene().lookup("#julia-video-preview")).fire();
+                return null;
+            });
+            awaitCondition(() -> fx(() -> !original.juliaParameters().equals(window.view.displayedJuliaPoint())));
+            fx(() -> {
+                explorer.close();
+                assertFalse(explorer.isShowing());
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle()
+                    && original.juliaParameters().equals(window.view.displayedJuliaPoint())));
+            assertEquals(gpu, fx(window.view::showsJuliaGpuFrame));
+            assertTrue(fx(window.view::canExportPng));
+            if (!gpu) assertTrue(fx(window.view::hasExportableFrame));
+            assertEquals(original, fx(window.view::sceneSnapshot));
+        }
+    }
+
+    @Test
+    void changingMainViewSettingsStopsVideoPreviewAndRendersTheNewScene() throws Exception {
+        try (var window = new MainWindow()) {
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            var preview = fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-video-edit-path")).fire();
+                clickMap(explorer.map(), 55, 75);
+                clickMap(explorer.map(), 185, 115);
+                var play = (Button) explorer.getScene().lookup("#julia-video-preview");
+                play.fire();
+                return play;
+            });
+            awaitCondition(() -> fx(() -> !original.juliaParameters().equals(window.view.displayedJuliaPoint())));
+            var iterations = new IterationSettings(123, 0);
+            fx(() -> {
+                window.view.setIterations(iterations);
+                assertEquals("Preview", preview.getText(), "A main-view render must stop playback");
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle()
+                    && window.view.showsExplorerPoint(original.juliaParameters())));
+            assertEquals(original.withIterations(iterations), fx(window.view::sceneSnapshot));
+            assertEquals(123, window.runtime.lastMaxIterations());
+        }
+    }
+
+    private static void clickMap(Pane map, double x, double y) {
+        map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, x, y, true));
+        map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, x, y, false));
     }
 
     private static JuliaExplorer openExplorer(MainWindow window) throws Exception {

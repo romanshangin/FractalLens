@@ -1368,7 +1368,26 @@ Closing the map while a resize, zoom, or pan is queued or rendering keeps that r
 Restoring a saved scene or using Undo/Redo cancels any active map gesture.
 The restored scene uses its saved Julia constant, and the map stays open
 when the restored Julia view supports GPU rendering.
-Escape or closing the map during an edit commits the last visible point.
+Escape or closing the map during a click or drag commits the last visible point.
+
+#### Julia parameter video path
+
+Choose **Edit path** to draft a Julia video path on this map. Click an empty
+part of the map to add a keyframe to the end of the path. Select and drag a
+keyframe to move it, or use **Remove point**, Delete, or Backspace to remove it.
+Clicking near multiple keyframes selects the nearest one. A gold outline marks
+the selected keyframe, even when it overlaps the live Julia marker. The line
+follows the spline through the keyframes in the order they were added. Turning
+off **Edit path** keeps the draft until the map closes.
+
+**Preview** plays the draft in the main Julia view for five seconds at a target
+of 30 fps using the live renderer. **Slow near boundary** uses the video job's
+Mandelbrot boundary field. Slow renders may skip intermediate frames while
+keeping both endpoints. **Stop** or Escape ends playback and restores the
+committed Julia view, as does finishing playback or closing the map. A new
+main-window render ends playback and takes precedence. Palette animation pauses
+during preparation and playback, and resumes afterward. Keyframe edits and
+playback leave scene history unchanged.
 
 ### CPU parameter map
 
