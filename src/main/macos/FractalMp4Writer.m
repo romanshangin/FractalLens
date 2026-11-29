@@ -3,7 +3,16 @@
 #import <jni.h>
 #import <stdint.h>
 
+// Limit waits so Java can observe cooperative cancellation or interruption
+// even when AVFoundation does not signal (for example after a writer failure).
+static const int64_t cancellationInterval = 25 * NSEC_PER_MSEC;
+static NSString *const inputReadinessKey = @"readyForMoreMediaData";
+static char inputReadinessContext;
+
 @interface FractalMp4Session : NSObject
+- (void)observeInputReadiness;
+- (void)stopObservingInputReadiness;
+- (void)awaitInputReadiness;
 @property(nonatomic, strong) AVAssetWriter *writer;
 @property(nonatomic, strong) AVAssetWriterInput *input;
 @property(nonatomic, strong) AVAssetWriterInputPixelBufferAdaptor *adaptor;
@@ -13,7 +22,48 @@
 @property(nonatomic) jint fps;
 @end
 
-@implementation FractalMp4Session
+@implementation FractalMp4Session {
+    NSCondition *_readinessChanged;
+    NSUInteger _readinessGeneration;
+}
+
+- (void)observeInputReadiness {
+    _readinessChanged = [NSCondition new];
+    [self.input addObserver:self forKeyPath:inputReadinessKey options:0 context:&inputReadinessContext];
+}
+
+- (void)stopObservingInputReadiness {
+    [self.input removeObserver:self forKeyPath:inputReadinessKey context:&inputReadinessContext];
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object
+                       change:(NSDictionary<NSKeyValueChangeKey, id> *)change context:(void *)context {
+    if (context != &inputReadinessContext) {
+        [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+        return;
+    }
+    [_readinessChanged lock];
+    _readinessGeneration++;
+    [_readinessChanged signal];
+    [_readinessChanged unlock];
+}
+
+- (void)awaitInputReadiness {
+    [_readinessChanged lock];
+    NSUInteger generation = _readinessGeneration;
+    [_readinessChanged unlock];
+
+    // AVFoundation can notify under its own locks. Read its properties outside our condition lock.
+    if (self.input.readyForMoreMediaData || self.writer.status != AVAssetWriterStatusWriting) return;
+
+    [_readinessChanged lock];
+    if (_readinessGeneration == generation) {
+        [_readinessChanged waitUntilDate:[NSDate dateWithTimeIntervalSinceNow:
+                (double)cancellationInterval / NSEC_PER_SEC]];
+    }
+    [_readinessChanged unlock];
+}
+
 @end
 
 static NSString *nativeString(JNIEnv *env, jstring string) {
@@ -53,7 +103,7 @@ JNIEXPORT jint JNICALL Java_com_shangin_fractal_export_MacMp4Writer_bridgeVersio
 (JNIEnv *env, jclass type) {
     (void)env;
     (void)type;
-    return 1;
+    return 2;
 }
 
 JNIEXPORT jlong JNICALL Java_com_shangin_fractal_export_MacMp4Writer_openNative
@@ -122,11 +172,12 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_export_MacMp4Writer_openNative
         session.width = width;
         session.height = height;
         session.fps = fps;
+        [session observeInputReadiness];
         return (jlong)(intptr_t)(__bridge_retained void *)session;
     }
 }
 
-JNIEXPORT jboolean JNICALL Java_com_shangin_fractal_export_MacMp4Writer_appendNative
+JNIEXPORT jboolean JNICALL Java_com_shangin_fractal_export_MacMp4Writer_appendOrAwaitInput
 (JNIEnv *env, jclass type, jlong handle, jint frame, jintArray pixels) {
     (void)type;
     @autoreleasepool {
@@ -135,7 +186,10 @@ JNIEXPORT jboolean JNICALL Java_com_shangin_fractal_export_MacMp4Writer_appendNa
             fail(env, @"The MP4 encoder stopped while writing a frame", session.writer.error);
             return JNI_FALSE;
         }
-        if (!session.input.readyForMoreMediaData) return JNI_FALSE;
+        if (!session.input.readyForMoreMediaData) {
+            [session awaitInputReadiness];
+            return JNI_FALSE;
+        }
         if ((*env)->GetArrayLength(env, pixels) != session.width * session.height) {
             fail(env, @"The rendered frame does not match the MP4 dimensions", nil);
             return JNI_FALSE;
@@ -185,12 +239,14 @@ JNIEXPORT void JNICALL Java_com_shangin_fractal_export_MacMp4Writer_finishNative
     }
 }
 
-JNIEXPORT jboolean JNICALL Java_com_shangin_fractal_export_MacMp4Writer_finishedNative
+JNIEXPORT jboolean JNICALL Java_com_shangin_fractal_export_MacMp4Writer_awaitFinished
 (JNIEnv *env, jclass type, jlong handle) {
     (void)type;
     @autoreleasepool {
         FractalMp4Session *session = sessionFor(handle);
-        if (dispatch_group_wait(session.finishing, DISPATCH_TIME_NOW) != 0) return JNI_FALSE;
+        if (dispatch_group_wait(session.finishing, dispatch_time(DISPATCH_TIME_NOW, cancellationInterval)) != 0) {
+            return JNI_FALSE;
+        }
         if (session.writer.status != AVAssetWriterStatusCompleted) {
             fail(env, @"Could not finalize the MP4 file", session.writer.error);
             return JNI_FALSE;
@@ -205,7 +261,13 @@ JNIEXPORT void JNICALL Java_com_shangin_fractal_export_MacMp4Writer_closeNative
     (void)type;
     @autoreleasepool {
         FractalMp4Session *session = (__bridge_transfer FractalMp4Session *)(void *)(intptr_t)handle;
-        if (session.writer.status == AVAssetWriterStatusWriting) [session.writer cancelWriting];
-        if (session.finishing) dispatch_group_wait(session.finishing, DISPATCH_TIME_FOREVER);
+        [session stopObservingInputReadiness];
+        if (session.finishing) {
+            // Cancelling after finishWriting can prevent its completion handler from running.
+            // Drain the in-flight finish before the caller removes the staging file.
+            dispatch_group_wait(session.finishing, DISPATCH_TIME_FOREVER);
+        } else if (session.writer.status == AVAssetWriterStatusWriting) {
+            [session.writer cancelWriting];
+        }
     }
 }

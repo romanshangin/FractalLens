@@ -14,6 +14,7 @@ import com.shangin.fractal.scene.VideoFormat;
 import com.shangin.fractal.scene.VideoRenderQuality;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -75,20 +76,43 @@ class JuliaVideoMp4ExportTest {
         assertOnlyDestination(destination);
     }
 
-    @Test void cancellationDuringFinalizationClosesTheNativeWriter() throws Exception {
-        var video = video(VideoFormat.MP4_H264, VideoRenderQuality.BASE);
-        var checks = new AtomicInteger();
-        var finalizing = new AtomicBoolean();
+    @Test
+    @Timeout(20)
+    void writerFinishesWhenFramesArriveAsFastAsTheEncoderAcceptsThem() throws Exception {
+        var sample = video(VideoFormat.MP4_H264, VideoRenderQuality.BASE);
+        var video = new JuliaVideo(sample.baseScene(), sample.path(), sample.timing(), BigDecimal.ONE,
+                120, 640, 360, sample.quality(), sample.format());
         Path staging = temporary.resolve("staging.mp4");
+        var pixels = new int[video.width() * video.height()];
+        Arrays.fill(pixels, 0xff123456);
         try (var writer = MacMp4Writer.open(staging, JuliaVideoJobManifest.create(video, null),
-                () -> finalizing.get() && checks.incrementAndGet() == 2)) {
-            var pixels = new int[video.width() * video.height()];
-            Arrays.fill(pixels, 0xff123456);
-            for (int i = 0; i < video.frameCount(); i++) writer.writeFrame(i, pixels);
-            finalizing.set(true);
-            assertThrows(CancellationException.class, () -> writer.finish(video.frameCount()));
+                Thread.currentThread()::isInterrupted)) {
+            for (int frame = 0; frame < video.frameCount(); frame++) writer.writeFrame(frame, pixels);
+            writer.finish(video.frameCount());
         }
-        Files.deleteIfExists(staging);
+        assertTrue(Files.size(staging) > 0);
+    }
+
+    @Test
+    @Timeout(value = 45, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void repeatedCancellationDuringFinalizationDiscardsTheStagingFile() throws Exception {
+        var sample = video(VideoFormat.MP4_H264, VideoRenderQuality.BASE);
+        var video = new JuliaVideo(sample.baseScene(), sample.path(), sample.timing(), sample.durationSeconds(),
+                sample.framesPerSecond(), 640, 360, sample.quality(), sample.format());
+        Path destination = Files.writeString(temporary.resolve("Julia.mp4"), "original data");
+        Thread coordinator = Thread.currentThread();
+        for (int round = 0; round < 30; round++) {
+            var lastFrameWritten = new AtomicBoolean();
+            var checksAfterLastFrame = new AtomicInteger();
+            assertThrows(CancellationException.class, () -> JuliaVideoMp4Export.export(video, destination, BITRATE,
+                    // After the last progress update, the first coordinator check precedes finishNative
+                    // and the second follows its request to AVFoundation.
+                    () -> Thread.currentThread() == coordinator && lastFrameWritten.get()
+                            && checksAfterLastFrame.incrementAndGet() >= 2,
+                    progress -> lastFrameWritten.set(progress.completedFrames() == video.frameCount())));
+            assertEquals("original data", Files.readString(destination));
+            assertOnlyDestination(destination);
+        }
     }
 
     private void verifyDecodedVideo(VideoFormat format, VideoRenderQuality quality, int codec) throws Exception {

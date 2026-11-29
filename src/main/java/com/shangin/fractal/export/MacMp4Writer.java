@@ -29,7 +29,7 @@ final class MacMp4Writer implements JuliaVideoCpuExport.FrameWriter, AutoCloseab
                 try {
                     Files.copy(source, library, StandardCopyOption.REPLACE_EXISTING);
                     System.load(library.toAbsolutePath().toString());
-                    if (bridgeVersion() == 1) return "";
+                    if (bridgeVersion() == 2) return "";
                     return "The native MP4 encoder bridge is incompatible.";
                 } finally {
                     try {
@@ -65,21 +65,18 @@ final class MacMp4Writer implements JuliaVideoCpuExport.FrameWriter, AutoCloseab
     @Override public int nextMissing(int from) { return from; }
     @Override public void begin() {}
 
-    @Override public void writeFrame(int frame, int[] pixels) throws IOException, InterruptedException {
+    @Override public void writeFrame(int frame, int[] pixels) throws IOException {
         do {
             checkCancelled(cancelled);
-            if (appendNative(handle, frame, pixels)) return;
-            Thread.sleep(5);
-        } while (true);
+        } while (!appendOrAwaitInput(handle, frame, pixels));
     }
 
-    void finish(int frames) throws IOException, InterruptedException {
+    void finish(int frames) throws IOException {
         checkCancelled(cancelled);
         finishNative(handle, frames);
-        while (!finishedNative(handle)) {
+        do {
             checkCancelled(cancelled);
-            Thread.sleep(5);
-        }
+        } while (!awaitFinished(handle));
         checkCancelled(cancelled);
     }
 
@@ -93,8 +90,8 @@ final class MacMp4Writer implements JuliaVideoCpuExport.FrameWriter, AutoCloseab
     private static native int bridgeVersion();
     private static native long openNative(String path, boolean hevc, int width, int height, int fps,
                                           int averageBitrate, String manifest) throws IOException;
-    private static native boolean appendNative(long handle, int frame, int[] pixels) throws IOException;
+    private static native boolean appendOrAwaitInput(long handle, int frame, int[] pixels) throws IOException;
     private static native void finishNative(long handle, int frames) throws IOException;
-    private static native boolean finishedNative(long handle) throws IOException;
+    private static native boolean awaitFinished(long handle) throws IOException;
     private static native void closeNative(long handle);
 }

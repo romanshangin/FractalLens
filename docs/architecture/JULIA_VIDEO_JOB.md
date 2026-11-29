@@ -209,7 +209,11 @@ encoder that refuses an individual job reports a job error. The pre-render
 admission check includes the estimated storage and the BGRA staging buffer.
 
 The writer appends frames in order at rational presentation times `i / fps`
-and ends the session at `frameCount / fps`. The version 2 JSON manifest is
+and ends the session at `frameCount / fps`. It waits for AVFoundation to
+signal input readiness and finalization. Bounded waits let the export worker
+check cancellation even if no signal arrives. Once finalization has started,
+cancellation waits for it to finish before discarding the staged file.
+The version 2 JSON manifest is
 embedded as the MP4 user comment, so the job description and video publish in
 one atomic replacement. A unique staging directory sits beside the chosen
 destination; failures and cancellation drain the writer, discard staging and
