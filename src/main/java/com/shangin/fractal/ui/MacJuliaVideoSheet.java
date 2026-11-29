@@ -15,7 +15,9 @@ final class MacJuliaVideoSheet extends MacParameterSheet<Draft> {
                                    String hint, Consumer<Draft> apply) {
         var sheet = new MacJuliaVideoSheet(owner, job, apply);
         sheet.showChoicesNative(JuliaVideoExportSettings.TITLE, hint, draft.fields(),
-                new int[]{1, 0, 0, 0}, List.of("1920", "1080", "5", "30"),
+                new int[]{Draft.DEFAULT.size(), 0, 0, 0, 0},
+                List.of(Draft.DEFAULT.width(), Draft.DEFAULT.height(), Draft.DEFAULT.duration(),
+                        Draft.DEFAULT.frameRate(), Draft.DEFAULT.bitrate()),
                 "", "", JuliaVideoExportSettings.CONFIRM, true);
         return sheet;
     }

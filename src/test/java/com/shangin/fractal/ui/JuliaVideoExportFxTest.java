@@ -1,5 +1,6 @@
 package com.shangin.fractal.ui;
 
+import com.shangin.fractal.export.JuliaVideoMp4Export;
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.scene.FractalScene;
@@ -34,6 +35,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
@@ -79,8 +81,8 @@ class JuliaVideoExportFxTest {
                 var submit = (Button) pane.lookupButton(pane.getButtonTypes().getLast());
                 assertTrue(submit.isDefaultButton());
                 assertTrue(((Button) pane.lookupButton(ButtonType.CANCEL)).isCancelButton());
-                assertTrue(format.getItems().get(1).isDisable());
-                assertTrue(format.getItems().get(2).isDisable());
+                assertEquals(!JuliaVideoMp4Export.unavailableReason().isEmpty(),
+                        format.getItems().get(1).isDisable());
                 assertTrue(quality.getItems().getLast().isDisable());
                 assertTrue(width.isDisabled());
                 size.getItems().getLast().fire();
@@ -98,6 +100,44 @@ class JuliaVideoExportFxTest {
                 assertFalse(dialog.isShowing());
                 assertEquals("1.05", dialog.getResult().duration());
                 assertEquals("16", dialog.getResult().width());
+            } finally {
+                dialog.close();
+            }
+            return null;
+        });
+    }
+
+    @Test void mp4CompressionFollowsFormatAndValidatesDrafts() throws Exception {
+        assumeTrue(JuliaVideoMp4Export.unavailableReason().isEmpty());
+        fx(() -> {
+            var dialog = JuliaVideoExportWindow.settingsDialog(owner, job(JuliaVideoTiming.uniform()),
+                    JuliaVideoExportSettings.Draft.DEFAULT, JuliaVideoExportSettings.HINT);
+            dialog.show();
+            try {
+                var pane = dialog.getDialogPane();
+                var format = (MenuButton) pane.lookup("#video-format");
+                var use = (MenuButton) pane.lookup("#video-mode");
+                var codec = (MenuButton) pane.lookup("#video-codec");
+                var bitrate = (TextField) pane.lookup("#video-bitrate");
+                var submit = (Button) pane.lookupButton(pane.getButtonTypes().getLast());
+                assertTrue(codec.isDisabled());
+                assertTrue(bitrate.isDisabled());
+                assertFalse(use.isDisabled());
+                format.getItems().get(1).fire();
+                assertFalse(codec.isDisabled());
+                assertFalse(bitrate.isDisabled());
+                assertTrue(use.isDisabled());
+                codec.getItems().get(1).fire();
+                bitrate.setText("0");
+                submit.fire();
+                assertTrue(dialog.isShowing());
+                assertEquals("0", bitrate.getSelectedText());
+                bitrate.setText("12");
+                assertTrue(((Label) pane.lookup("#video-export-estimate")).getText().contains("for MP4"));
+                submit.fire();
+                assertFalse(dialog.isShowing());
+                assertEquals(1, dialog.getResult().codec());
+                assertEquals(12_000_000, dialog.getResult().averageBitrate());
             } finally {
                 dialog.close();
             }
@@ -124,9 +164,21 @@ class JuliaVideoExportFxTest {
         });
     }
 
+    @Test void mp4ProgressFinishesAfterPublishingTheFile() throws Exception {
+        assumeTrue(JuliaVideoMp4Export.unavailableReason().isEmpty());
+        Path output = destination.resolve("Julia.mp4");
+        var draft = new JuliaVideoExportSettings.Draft(4, 0, 1, 0, 0, "160", "120", "0.2", "24", "8");
+        fx(() -> {
+            new JuliaVideoExportWindow(owner).start(job(JuliaVideoTiming.uniform()), draft, output);
+            return null;
+        });
+        awaitPane(dialog -> progressText(dialog).equals("MP4 video saved as Julia.mp4."));
+        assertTrue(Files.size(output) > 0);
+    }
+
     @Test void cancelClosesProgressAndLeavesTheOwnerOpen() throws Exception {
         var timing = JuliaVideoTiming.boundarySlowdown(JuliaVideoTiming.BoundaryFieldSettings.DEFAULT);
-        var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, "320", "240", "5", "30");
+        var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, 0, 0, "320", "240", "5", "30", "20");
         Window progress = fx(() -> {
             new JuliaVideoExportWindow(owner).start(job(timing), draft, destination);
             var pane = findPane(dialog -> !progressText(dialog).isEmpty());
@@ -171,7 +223,7 @@ class JuliaVideoExportFxTest {
     }
 
     private static JuliaVideoExportSettings.Draft shortDraft() {
-        return new JuliaVideoExportSettings.Draft(4, 0, 0, "32", "24", "0.1", "20");
+        return new JuliaVideoExportSettings.Draft(4, 0, 0, 0, 0, "32", "24", "0.1", "20", "20");
     }
 
     static JuliaVideoExportWindow.JobSnapshot job(JuliaVideoTiming timing) {

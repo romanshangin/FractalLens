@@ -19,6 +19,10 @@
 @property NSMutableArray<NSTextField *> *textFields;
 @property NSArray<NSString *> *textDefaults;
 @property NSView *firstControl;
+@property NSPopUpButton *videoFormat;
+@property NSPopUpButton *videoFolderUse;
+@property NSPopUpButton *videoCodec;
+@property NSTextField *videoBitrate;
 @property NSWindow *owner;
 @property NSTextField *first;
 @property NSTextField *second;
@@ -232,6 +236,12 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
 
 @implementation FractalParameterSession
 - (void)updatePreview {
+    if (self.videoCodec) {
+        BOOL mp4 = self.videoFormat.indexOfSelectedItem == 1;
+        self.videoFolderUse.enabled = !mp4;
+        self.videoCodec.enabled = mp4;
+        self.videoBitrate.enabled = mp4;
+    }
     if (!self.preview && !self.estimate) return;
     BOOL attached;
     JNIEnv *env = sheetEnvironment(self.vm, &attached);
@@ -805,6 +815,7 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
             text.target = session;
             text.action = @selector(apply:);
             [text.widthAnchor constraintGreaterThanOrEqualToConstant:160].active = YES;
+            if ([ids[i] isEqualToString:@"video-bitrate"]) session.videoBitrate = text;
             [textFields addObject:text];
             [textDefaults addObject:defaultTexts[i]];
             [controls addObject:text];
@@ -825,6 +836,9 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
             popup.target = session;
             popup.action = @selector(choiceChanged:);
         }
+        if ([ids[i] isEqualToString:@"video-format"]) session.videoFormat = popup;
+        if ([ids[i] isEqualToString:@"video-mode"]) session.videoFolderUse = popup;
+        if ([ids[i] isEqualToString:@"video-codec"]) session.videoCodec = popup;
         [popups addObject:popup];
         [controls addObject:popup];
     }

@@ -13,3 +13,11 @@ xcrun --sdk macosx clang -dynamiclib -fobjc-arc -Wall -Wextra -Werror \
     "$project_dir/src/main/macos/FractalStatusBadge.m" \
     "$project_dir/src/main/macos/FractalGalleryPanel.m" \
     -o "$output_dir/com/shangin/fractal/ui/native/libfractal-menu.dylib"
+
+mkdir -p "$output_dir/com/shangin/fractal/export/native"
+xcrun --sdk macosx clang -dynamiclib -fobjc-arc -Wall -Wextra -Werror \
+    -arch arm64 -arch x86_64 \
+    -mmacosx-version-min=11.0 -I"$java_home/include" -I"$java_home/include/darwin" \
+    -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo \
+    "$project_dir/src/main/macos/FractalMp4Writer.m" \
+    -o "$output_dir/com/shangin/fractal/export/native/libfractal-video.dylib"

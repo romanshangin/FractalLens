@@ -227,10 +227,15 @@ its flipped-coordinate convention. There is no manual Retina multiplication or
 conversion through the primary screen's height. AppKit positions the popup
 within the current display's available area.
 
-`macos-native-menu` builds universal `arm64`/`x86_64` `libfractal-menu.dylib`
-during `process-classes` into the JAR; both `mvn javafx:run` and `mvn package` run
-it. Building needs macOS SDK/Xcode Command Line Tools; packaged execution does not.
-Before direct IDE launch, run `mvn process-classes` for output-directory natives.
+During `process-classes`, the `macos-native-menu` profile builds two universal
+`arm64`/`x86_64` libraries targeting macOS 11.0. The application JAR carries
+`libfractal-menu.dylib` under `com/shangin/fractal/ui/native/` and the MP4 bridge
+`libfractal-video.dylib` under `com/shangin/fractal/export/native/`. The video
+bridge uses the system AVFoundation, CoreMedia and CoreVideo frameworks.
+Use `./mvnw compile javafx:run` for development or `./mvnw package` to build the
+JAR. Both builds need the macOS SDK and Xcode Command Line Tools.
+Before direct IDE launch, run `./mvnw process-classes` to build the native
+libraries into the output directory.
 Custom launchers need native access plus:
 
 ```text
@@ -239,10 +244,12 @@ Custom launchers need native access plus:
 --add-exports=javafx.graphics/com.sun.javafx.tk=com.shangin.fractal
 ```
 
-The library is extracted to a process-specific temporary file and scheduled for
-removal at JVM exit. The normal Maven launch and shared macOS run configuration
-already grant the JavaFX peer access. Distribution signing/notarization must
-include this library along with the other native dependencies.
+Both libraries are extracted to process-specific temporary files on load.
+The menu bridge schedules its file for removal at JVM exit. The video bridge
+tries to remove its file immediately after loading and schedules removal at
+JVM exit if needed. The normal Maven launch and shared macOS run configuration
+already grant the JavaFX peer access. Distribution signing and notarization
+must account for both bridges alongside the other native dependencies.
 
 See [AppKit popup positioning](https://developer.apple.com/documentation/appkit/nsmenu/popup(positioning:at:in:)?language=objc)
 and [native tracking cancellation](https://developer.apple.com/documentation/appkit/nsmenu/canceltrackingwithoutanimation()).
@@ -1410,11 +1417,19 @@ estimates the remaining time. You can keep using the main window, and the export
 continues if the parameter map closes. **Cancel** waits for rendering to stop and
 leaves completed frames available for resume. Closing the main window also
 cancels the job. A failed export returns to the settings in the main window
-with the submitted values so you can correct them or choose another folder.
+with the submitted values so you can correct them or choose another destination.
 
-PNG image sequence is currently available. The format menu marks H.264 and
-HEVC as unavailable until the macOS MP4 encoder is implemented. Fast GPU draft
-is unavailable until the GPU video path is implemented. Histogram coloring is
+For a single file on macOS, choose **MP4** and use **MP4 Compression** to set
+the codec (**H.264** or **HEVC**) and target average bitrate (1–240 Mbps,
+default 20 Mbps). Select an `.mp4` file in the save dialog. Custom dimensions
+must be even, and AVFoundation checks the selected size, frame rate and bitrate
+before rendering. The size estimate uses the target bitrate and can differ
+from the final file. On cancellation or failure, an existing destination is
+preserved. Each MP4 export starts from the first frame. When the native encoder
+bridge is unavailable, the format menu explains why MP4 is disabled and PNG
+remains available.
+
+Fast GPU draft is unavailable until the GPU video path is implemented. Histogram coloring is
 unavailable for video because each frame would normalize its colors separately.
 See [Julia video job](../architecture/JULIA_VIDEO_JOB.md) for the file format.
 

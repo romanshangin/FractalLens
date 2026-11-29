@@ -938,7 +938,7 @@ class JuliaGpuModeFxTest {
             var explorer = openExplorer(window);
             var status = fx(() -> {
                 var job = JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform());
-                var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, "32", "24", "0.1", "20");
+                var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, 0, 0, "32", "24", "0.1", "20", "20");
                 window.view.juliaVideoExport(window.stage).start(job, draft, destination);
                 Label progress = Window.getWindows().stream().filter(Window::isShowing)
                         .map(shown -> shown.getScene().lookup("#video-export-progress-status"))

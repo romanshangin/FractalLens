@@ -1,6 +1,7 @@
 package com.shangin.fractal.ui;
 
 import com.shangin.fractal.coloring.ColorStop;
+import com.shangin.fractal.export.JuliaVideoMp4Export;
 import com.shangin.fractal.render.RenderTarget;
 import com.shangin.fractal.scene.AntialiasSettings;
 import com.shangin.fractal.scene.InteractiveRenderMode;
@@ -52,6 +53,45 @@ class MacModalWindowsFxTest {
     }
     @AfterEach void close() throws Exception {
         fx(() -> { FractalDialogs.close(owner); owner.close(); return null; });
+    }
+
+    @Test void juliaVideoSheetEnablesCompressionAndKeepsInvalidBitrate() throws Exception {
+        assertEquals("", JuliaVideoMp4Export.unavailableReason());
+        var result = new CompletableFuture<JuliaVideoExportSettings.Draft>();
+        var sheet = fx(() -> MacJuliaVideoSheet.show(owner, JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform()),
+                JuliaVideoExportSettings.Draft.DEFAULT, JuliaVideoExportSettings.HINT, result::complete));
+        try {
+            fx(() -> {
+                var format = AppKitParameterProbe.choice(sheet, 2);
+                var folderUse = AppKitParameterProbe.choice(sheet, 3);
+                var codec = AppKitParameterProbe.choice(sheet, 4);
+                var bitrate = AppKitParameterProbe.textField(sheet, 4);
+                assertTrue(AppKitParameterProbe.enabled(folderUse));
+                assertFalse(AppKitParameterProbe.enabled(codec));
+                assertFalse(AppKitParameterProbe.enabled(bitrate));
+                AppKitParameterProbe.select(format, 1);
+                AppKitParameterProbe.action(sheet, "choiceChanged");
+                assertFalse(AppKitParameterProbe.enabled(folderUse));
+                assertTrue(AppKitParameterProbe.enabled(codec));
+                assertTrue(AppKitParameterProbe.enabled(bitrate));
+                AppKitParameterProbe.select(codec, 1);
+                AppKitParameterProbe.text(sheet, "videoBitrate", "241");
+                AppKitParameterProbe.action(sheet, "apply");
+                assertTrue(sheet.isOpen());
+                assertTrue(AppKitParameterProbe.editing(bitrate));
+                assertEquals("Enter an average bitrate from 1 to 240 Mbps.",
+                        AppKitParameterProbe.text(sheet, "error"));
+                AppKitParameterProbe.text(sheet, "videoBitrate", "12");
+                AppKitParameterProbe.action(sheet, "apply");
+                return null;
+            });
+            var draft = result.get(10, TimeUnit.SECONDS);
+            assertTrue(draft.mp4());
+            assertEquals(1, draft.codec());
+            assertEquals(12_000_000, draft.averageBitrate());
+        } finally {
+            fx(() -> { sheet.close(); return null; });
+        }
     }
 
     @Test void coordinatesApplySynchronouslyOnceAndKeepFailedDrafts() throws Exception {
@@ -323,18 +363,16 @@ class MacModalWindowsFxTest {
         fx(() -> { assertFalse(sheet.isOpen()); return null; });
     }
 
-    @Test void videoSheetValidatesTextAndDisablesUnavailableEncoders() throws Exception {
+    @Test void videoSheetValidatesTextAndDisablesFastGpuDraft() throws Exception {
         var result = new CompletableFuture<JuliaVideoExportSettings.Draft>();
         var job = JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform());
         var sheet = fx(() -> MacJuliaVideoSheet.show(owner, job, JuliaVideoExportSettings.Draft.DEFAULT,
                 JuliaVideoExportSettings.HINT, result::complete));
         fx(() -> {
-            var format = AppKitParameterProbe.choice(sheet, 2);
-            for (long index = 1; index <= 2; index++) {
-                var codec = (MemorySegment) AppKitMenuProbe.message(format, "itemAtIndex:",
-                        ADDRESS, new MemoryLayout[]{JAVA_LONG}, index);
-                assertFalse(AppKitParameterProbe.enabled(codec));
-            }
+            var quality = AppKitParameterProbe.choice(sheet, 1);
+            var fastGpuDraft = (MemorySegment) AppKitMenuProbe.message(quality, "itemAtIndex:",
+                    ADDRESS, new MemoryLayout[]{JAVA_LONG}, 2L);
+            assertFalse(AppKitParameterProbe.enabled(fastGpuDraft));
             var duration = AppKitParameterProbe.textField(sheet, 2);
             AppKitParameterProbe.setText(duration, "0");
             for (String appearance : List.of("NSAppearanceNameAqua", "NSAppearanceNameDarkAqua")) {

@@ -1,5 +1,6 @@
 package com.shangin.fractal.ui;
 
+import com.shangin.fractal.export.JuliaVideoMp4Export;
 import com.shangin.fractal.export.JuliaVideoPngExport;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.JuliaVideo;
@@ -27,6 +28,7 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
+import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Window;
 import javafx.util.Duration;
@@ -36,6 +38,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -53,9 +56,9 @@ final class JuliaVideoExportWindow {
 
         String summary(Draft draft) {
             try {
-                return JuliaVideoExportSettings.summary(validate(draft));
+                return JuliaVideoExportSettings.summary(validate(draft), draft);
             } catch (InvalidInput incomplete) {
-                return "Enter valid frame dimensions and timing to estimate the output.";
+                return "Enter valid export settings to estimate the output.";
             }
         }
     }
@@ -89,26 +92,23 @@ final class JuliaVideoExportWindow {
     private void showSettings(JobSnapshot job, String failure) {
         String hint = failure.isEmpty() ? HINT : failure + "\n\n" + HINT;
         if (!FractalDialogs.nativeDialog(() -> MacJuliaVideoSheet.show(owner, job, draft, hint,
-                accepted -> chooseFolder(job, accepted)))) {
+                accepted -> chooseDestination(job, accepted)))) {
             Dialog<Draft> dialog = settingsDialog(owner, job, draft, hint);
             dialog.setOnHidden(event -> {
                 if (dialog.getResult() != null && owner.isShowing()) {
-                    Platform.runLater(() -> chooseFolder(job, dialog.getResult()));
+                    Platform.runLater(() -> chooseDestination(job, dialog.getResult()));
                 }
             });
             dialog.show();
         }
     }
 
-    private void chooseFolder(JobSnapshot job, Draft accepted) {
+    private void chooseDestination(JobSnapshot job, Draft accepted) {
         if (!owner.isShowing() || active != null) return;
         draft = accepted;
-        var chooser = new DirectoryChooser();
-        chooser.setTitle(draft.resume() ? "Choose a PNG Sequence to Resume" : "Choose an Empty Folder");
-        if (folder != null && folder.isDirectory()) chooser.setInitialDirectory(folder);
         File selected;
         try {
-            selected = chooser.showDialog(owner);
+            selected = draft.mp4() ? chooseMp4File() : choosePngFolder();
         } catch (IllegalArgumentException unavailable) {
             folder = null;
             if (owner.isShowing()) showSettings(job, "The previously selected folder could not be opened.");
@@ -119,15 +119,35 @@ final class JuliaVideoExportWindow {
             showSettings(job, "");
             return;
         }
+        if (draft.mp4() && !selected.getName().toLowerCase(Locale.ROOT).endsWith(".mp4")) {
+            showSettings(job, "Choose a filename ending in .mp4.");
+            return;
+        }
         start(job, draft, selected.toPath());
+    }
+
+    private File choosePngFolder() {
+        var chooser = new DirectoryChooser();
+        chooser.setTitle(draft.resume() ? "Choose a PNG Sequence to Resume" : "Choose an Empty Folder");
+        if (folder != null && folder.isDirectory()) chooser.setInitialDirectory(folder);
+        return chooser.showDialog(owner);
+    }
+
+    private File chooseMp4File() {
+        var chooser = new FileChooser();
+        chooser.setTitle("Save Julia Video");
+        chooser.setInitialFileName("Julia.mp4");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("MP4 video", "*.mp4"));
+        if (folder != null && folder.isDirectory()) chooser.setInitialDirectory(folder);
+        return chooser.showSaveDialog(owner);
     }
 
     void start(JobSnapshot job, Draft accepted, Path destination) {
         if (active != null || !owner.isShowing()) return;
         draft = accepted;
-        folder = destination.toFile();
+        folder = accepted.mp4() ? destination.toAbsolutePath().getParent().toFile() : destination.toFile();
         JuliaVideo video = job.validate(accepted);
-        active = new ExportRun(job, video, destination, accepted.resume());
+        active = new ExportRun(job, video, destination, accepted);
         active.start();
     }
 
@@ -139,6 +159,10 @@ final class JuliaVideoExportWindow {
         var texts = new ArrayList<TextField>();
         int row = 0;
         for (var field : initial.fields()) {
+            if (field.id().equals("video-codec")) {
+                var group = new Label(field.section());
+                grid.add(group, 0, row++, 2, 1);
+            }
             switch (field) {
                 case SettingsWindow.ChoiceField option -> {
                     var choice = new SettingChoice(option);
@@ -177,6 +201,11 @@ final class JuliaVideoExportWindow {
             Draft draft = readDraft(choices, texts);
             texts.get(0).setDisable(!draft.customSize());
             texts.get(1).setDisable(!draft.customSize());
+            choices.get(3).setDisable(draft.mp4());
+            if (choices.size() > 4) {
+                choices.get(4).setDisable(!draft.mp4());
+                texts.get(4).setDisable(!draft.mp4());
+            }
             summary.setText(job.summary(draft));
             if (error.isVisible()) {
                 try {
@@ -260,7 +289,7 @@ final class JuliaVideoExportWindow {
         private final JobSnapshot job;
         private final JuliaVideo video;
         private final Path destination;
-        private final boolean resume;
+        private final Draft accepted;
         private final Dialog<ButtonType> dialog = new Dialog<>();
         private final Label status;
         private final ProgressBar progress = new ProgressBar();
@@ -269,11 +298,11 @@ final class JuliaVideoExportWindow {
         private final Timeline refresh = new Timeline(new KeyFrame(Duration.millis(150), event -> updateProgress()));
         private boolean finished;
 
-        ExportRun(JobSnapshot job, JuliaVideo video, Path destination, boolean resume) {
+        ExportRun(JobSnapshot job, JuliaVideo video, Path destination, Draft accepted) {
             this.job = job;
             this.video = video;
             this.destination = destination;
-            this.resume = resume;
+            this.accepted = accepted;
             status = wrapped("Preparing " + video.frameCount() + " frames…", "dialog-hint");
             status.setId("video-export-progress-status");
             progress.setId("video-export-progress-bar");
@@ -312,7 +341,13 @@ final class JuliaVideoExportWindow {
                 boolean stopped = false;
                 boolean succeeded = false;
                 try {
-                    new JuliaVideoPngExport().export(video, destination, resume, cancelled::get, latest::set);
+                    if (accepted.mp4()) {
+                        JuliaVideoMp4Export.export(video, destination, accepted.averageBitrate(),
+                                cancelled::get, latest::set);
+                    } else {
+                        new JuliaVideoPngExport().export(video, destination, accepted.resume(), cancelled::get,
+                                latest::set);
+                    }
                     succeeded = true;
                 } catch (CancellationException cancelledExport) {
                     stopped = true;
@@ -350,7 +385,12 @@ final class JuliaVideoExportWindow {
                         : time.toMinutesPart() + " m " + time.toSecondsPart() + " s";
                 return " · About " + estimate + " remaining";
             }).orElse("");
-            status.setText(update.completedFrames() + " of " + update.totalFrames() + " frames complete" + remaining);
+            if (accepted.mp4() && update.completedFrames() == update.totalFrames()) {
+                status.setText("Finalizing MP4…");
+            } else {
+                status.setText(update.completedFrames() + " of " + update.totalFrames() + " frames complete"
+                        + remaining);
+            }
         }
 
         private void finish(String error, boolean stopped) {
@@ -359,7 +399,8 @@ final class JuliaVideoExportWindow {
             active = null;
             if (owner.isShowing() && error == null && !stopped) {
                 progress.setProgress(1);
-                status.setText(video.frameCount() + " PNG frames are ready in the selected folder.");
+                status.setText(accepted.mp4() ? "MP4 video saved as " + destination.getFileName() + "."
+                        : video.frameCount() + " PNG frames are ready in the selected folder.");
                 var close = (Button) dialog.getDialogPane().lookupButton(ButtonType.CANCEL);
                 close.setText("Close");
                 close.setDisable(false);

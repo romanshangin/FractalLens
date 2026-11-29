@@ -5,7 +5,7 @@ requirements and acceptance. This document records the implemented model: the
 immutable video description, deterministic timeline, versioned job manifest,
 and offline CPU export to a PNG sequence. The
 [parameter map and export dialog](../platform/MACOS_UI.md#export-a-julia-parameter-video)
-use this pipeline. MP4 and Fast GPU are subsequent tasks.
+use this pipeline for PNG and macOS MP4. Fast GPU is a subsequent task.
 
 ## Video description
 
@@ -32,7 +32,7 @@ least 2. Frame `i` has timestamp `i / fps`; the actual duration is
 PNG sequence storage is estimated conservatively as uncompressed RGBA pixels plus
 per-row filter bytes and 4 KiB overhead per frame; `requireStorage` rejects a job
 that may not fit. MP4 storage depends on encoder settings and is estimated by the
-MP4 encoder task.
+MP4 writer.
 
 ## Path
 
@@ -143,8 +143,10 @@ version 1:
 - algorithm identifiers must be non-blank text that UTF-8 can encode (no lone
   surrogates), checked when a manifest is created or read;
 - `antialiasAlgorithm` is `AdaptivePngExportService.ALGORITHM_VERSION` for
-  `ANTIALIASED` and `null` otherwise. MP4 encoder settings are added by the MP4
-  encoder task in a new schema version.
+  `ANTIALIASED` and `null` otherwise;
+- MP4 uses schema version 2. The `format` identifies the codec and the output
+  object also records `averageBitrate` in bits per second. PNG keeps schema
+  version 1 so existing sequences still resume.
 
 Readers reject other schema versions and kinds, missing fields, invalid values,
 and manifests over 1 MiB of UTF-8. Unknown fields are ignored. A manifest is refused
@@ -196,3 +198,34 @@ frames are staged in the destination and published by atomic moves. A file
 system without locking or atomic moves reports an error. Cancellation and
 failure remove the current staging file and keep completed frames. Resume also
 removes recognized staging files left by an interrupted process.
+
+## macOS MP4 encoding
+
+`export/JuliaVideoMp4Export` uses the same bounded CPU producer as PNG.
+The separate native bridge uses the system AVFoundation encoder.
+It checks the selected settings and starts the writer before building the
+timeline. A missing or unloadable bridge disables MP4 in the dialog. An
+encoder that refuses an individual job reports a job error. The pre-render
+admission check includes the estimated storage and the BGRA staging buffer.
+
+The writer appends frames in order at rational presentation times `i / fps`
+and ends the session at `frameCount / fps`. It waits for AVFoundation to
+signal input readiness and finalization. Bounded waits let the export worker
+check cancellation even if no signal arrives. Once finalization has started,
+cancellation waits for it to finish before discarding the staged file.
+The version 2 JSON manifest is
+embedded as the MP4 user comment, so the job description and video publish in
+one atomic replacement. A unique staging directory sits beside the chosen
+destination; failures and cancellation drain the writer, discard staging and
+preserve any existing destination. The atomic move is the publication point.
+
+Run the opt-in codec test on macOS with the command-line developer tools and
+working H.264 and HEVC encoders:
+
+```shell
+caffeinate -di ./mvnw -Dfractal.mp4.tests=true -Dtest=JuliaVideoMp4ExportTest test
+```
+
+The test decodes both formats with AVFoundation and checks codec, dimensions,
+frame order, timestamps, duration, manifest and decoded color error against
+the CPU frames. It also exercises cancellation and staging cleanup.
