@@ -20,10 +20,14 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 final class VulkanJuliaPreviewKernel implements AutoCloseable {
     private static final int LOCAL_SIZE = 8;
-    /** Axes, palette, colors and the bright-point output (allocated only while filtering). */
-    private static final int DESCRIPTORS = 4;
+    /**
+     * Axes, palette, colors, the bright-point output (allocated only while filtering) and
+     * the escape bitset (allocated only while the bright-point output does not fit).
+     */
+    private static final int DESCRIPTORS = 5;
     private static final int FILTERED = 3;
-    private static final int PUSH_CONSTANT_BYTES = 48;
+    private static final int ESCAPE_BITS = 4;
+    private static final int PUSH_CONSTANT_BYTES = 52;
     private static final int PALETTE_WORDS = 65_536;
     private final VkDevice device;
     private final VkPhysicalDevice physical;
@@ -164,10 +168,24 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
         try {
             int colorBytes = bytes(request.pixelCount());
             ensureBuffers(bytes((long) request.width() + request.height()), PALETTE_WORDS * Integer.BYTES,
-                    colorBytes, request.filterBrightPoints() ? colorBytes : 0);
+                    colorBytes, request.filterBrightPoints() ? colorBytes : 0,
+                    request.filterBrightPoints() ? bytes(GpuJuliaPreviewResult.escapeWords(request.pixelCount())) : 0);
             // The filtered output is optional: a frame that fits the budget only without it
-            // is returned unfiltered, and the caller filters it on the CPU.
+            // is returned unfiltered with its escape bits, and the caller filters it on the CPU.
             boolean filtered = request.filterBrightPoints() && buffers[FILTERED] != null;
+            boolean escapeBits = request.filterBrightPoints() && !filtered && buffers[ESCAPE_BITS] != null;
+            if (request.filterBrightPoints() && !filtered && !escapeBits) {
+                // Decided before any upload or dispatch, so the caller's CPU frame is the only render.
+                long refused = System.nanoTime();
+                return GpuJuliaPreviewResult.notRendered(request.colors(), refused - started,
+                        VulkanHostBuffer.totalAllocationBytes(buffers));
+            }
+            if (escapeBits) {
+                IntBuffer bits = buffers[ESCAPE_BITS].ints();
+                bits.clear();
+                while (bits.hasRemaining()) bits.put(0);
+                buffers[ESCAPE_BITS].flush();
+            }
             long allocated = System.nanoTime();
             request.writeAxes(buffers[0].floats());
             buffers[0].flush();
@@ -177,17 +195,23 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
                 residentPalette = request.palette();
             }
             long uploaded = System.nanoTime();
-            dispatch(request, filtered);
+            dispatch(request, filtered ? 1 : escapeBits ? 2 : 0);
             long dispatched = System.nanoTime();
             // Cancellation after submission still drains the fence first; the output is then discarded.
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Julia preview cancelled");
             VulkanHostBuffer output = buffers[filtered ? FILTERED : 2];
             output.invalidate();
             output.ints().get(request.colors());
+            int[] bits = null;
+            if (escapeBits) {
+                buffers[ESCAPE_BITS].invalidate();
+                bits = new int[GpuJuliaPreviewResult.escapeWords(request.pixelCount())];
+                buffers[ESCAPE_BITS].ints().get(bits);
+            }
             long done = System.nanoTime();
             long nativeBytes = VulkanHostBuffer.totalAllocationBytes(buffers);
             return new GpuJuliaPreviewResult(request.colors(), allocated - started, uploaded - allocated,
-                    dispatched - uploaded, done - dispatched, done - started, nativeBytes, filtered);
+                    dispatched - uploaded, done - dispatched, done - started, nativeBytes, filtered, bits);
         } catch (GpuException failure) {
             deviceLost |= failure.deviceLost();
             throw failure;
@@ -207,7 +231,10 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
      * budget only ever counts buffers the new frame keeps; otherwise a resize could count
      * the old, larger color buffer beside the new axes and refuse a frame that fits.
      * A size of zero means the frame does not use that buffer. The filtered output is
-     * allocated last and only within the budget; otherwise it stays absent.
+     * allocated only within the budget; otherwise it stays absent, and the escape bitset,
+     * allocated last and also only within the budget, replaces it. Without room for either
+     * nothing is dispatched and the caller renders that frame on the CPU; the runtime stays
+     * available.
      */
     private void ensureBuffers(int... sizes) {
         for (int index = 0; index < DESCRIPTORS; index++) {
@@ -218,6 +245,13 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
             }
         }
         if (sizes[FILTERED] != refusedFilteredBytes) refusedFilteredBytes = 0;
+        // A retried filtered output must not be refused for the bitset it would replace.
+        boolean retryFiltered = buffers[FILTERED] == null && sizes[FILTERED] > 0
+                && sizes[FILTERED] != refusedFilteredBytes;
+        if ((retryFiltered || sizes[ESCAPE_BITS] == 0) && buffers[ESCAPE_BITS] != null) {
+            buffers[ESCAPE_BITS].close();
+            buffers[ESCAPE_BITS] = null;
+        }
         for (int index = 0; index < DESCRIPTORS; index++) {
             if (buffers[index] == null && sizes[index] > 0) {
                 if (index == 1) residentPalette = null;
@@ -225,8 +259,13 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
                     refusedFilteredBytes = sizes[index];
                     continue;
                 }
+                if (index == ESCAPE_BITS && (buffers[FILTERED] != null || !fitsBudget(sizes[index]))) continue;
                 buffers[index] = newBuffer(sizes[index]);
             }
+        }
+        if (buffers[FILTERED] != null && buffers[ESCAPE_BITS] != null) {
+            buffers[ESCAPE_BITS].close();
+            buffers[ESCAPE_BITS] = null;
         }
     }
 
@@ -237,7 +276,9 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
         return VulkanHostBuffer.fits(budget, VulkanHostBuffer.totalAllocationBytes(buffers), allocationBytes);
     }
 
-    private void dispatch(GpuJuliaPreviewRequest request, boolean filtered) {
+    /** @param escapeMode 0 without the bright-point pass, 1 with it, 2 returning escape bits instead */
+    private void dispatch(GpuJuliaPreviewRequest request, int escapeMode) {
+        boolean filtered = escapeMode == 1;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkWriteDescriptorSet.Buffer writes = VkWriteDescriptorSet.calloc(DESCRIPTORS, stack);
             for (int i = 0; i < DESCRIPTORS; i++) {
@@ -262,7 +303,7 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
             constants.asIntBuffer().put(new int[]{request.width(), request.height(), request.maxIterations(),
                     Float.floatToRawIntBits(request.colorScale()), Float.floatToRawIntBits(request.cReal()),
                     Float.floatToRawIntBits(request.cImaginary()), o.whole(), o.ascendingBias(), o.ascendingLast(),
-                    o.descendingBias(), o.descendingLast()});
+                    o.descendingBias(), o.descendingLast(), request.interiorColor(), escapeMode});
             vkCmdPushConstants(command, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, constants);
             int groupsX = (request.width() + LOCAL_SIZE - 1) / LOCAL_SIZE;
             int groupsY = (request.height() + LOCAL_SIZE - 1) / LOCAL_SIZE;

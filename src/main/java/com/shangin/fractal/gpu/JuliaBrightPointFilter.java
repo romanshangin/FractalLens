@@ -1,10 +1,13 @@
 package com.shangin.fractal.gpu;
 
+import java.util.function.IntPredicate;
+
 /**
  * CPU reference for the bright-point pass of the Julia preview kernel
- * ({@code julia-bright-filter.comp}): dims isolated near-white pixels. The GPU
- * pass must match it bit for bit. Callers apply it themselves when a result
- * reports that the GPU pass did not run.
+ * ({@code julia-bright-filter.comp}): dims isolated near-white escaped pixels. Interior
+ * pixels keep their color however light the interior color is. The GPU pass must match
+ * it bit for bit. Callers apply it themselves when a result reports that the GPU pass
+ * did not run.
  */
 public final class JuliaBrightPointFilter {
     private static final int WHITE_CHANNEL_THRESHOLD = 224;
@@ -13,13 +16,15 @@ public final class JuliaBrightPointFilter {
 
     private JuliaBrightPointFilter() {}
 
-    public static void apply(int[] source, int[] destination, int width, int height) {
+    /** @param escaped whether the pixel at an index escaped; only escaped pixels are dimmed */
+    public static void apply(int[] source, int[] destination, int width, int height, IntPredicate escaped) {
         // Read the original neighborhood even when another pixel has already been dimmed.
         System.arraycopy(source, 0, destination, 0, source.length);
         for (int y = 1; y < height - 1; y++) {
             int end = y * width + width - 1;
             for (int index = y * width + 1; index < end; index++) {
                 int color = source[index];
+                if (!escaped.test(index)) continue;
                 int red = (color >>> 16) & 255;
                 int green = (color >>> 8) & 255;
                 int blue = color & 255;

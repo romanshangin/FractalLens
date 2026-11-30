@@ -96,8 +96,8 @@ public final class PersistentFrameStore implements AutoCloseable {
     private static final byte[] MAGIC = "FLFRAME\0".getBytes(StandardCharsets.US_ASCII);
     static final String SUFFIX = ".frame";
 
-    /** Layout of the antialiasing file stored beside a base frame. */
-    static final int REFINEMENT_FORMAT_VERSION = 2;
+    /** Layout of the antialiasing file stored beside a base frame; 3 adds the interior color. */
+    static final int REFINEMENT_FORMAT_VERSION = 3;
     /**
      * Version of the antialiasing semantics: subpixel sampling grids, candidate edge
      * thresholds, phase encoding and color averaging. Increment it whenever a change alters
@@ -696,7 +696,7 @@ public final class PersistentFrameStore implements AutoCloseable {
                                                long phaseCount) {
         long colors = stopCount == 0 ? 0L
                 : Math.addExact(Math.multiplyExact((long) stopCount, Double.BYTES + Integer.BYTES)
-                        + 2L * Double.BYTES + 1L,
+                        + 2L * Double.BYTES + 1L + Integer.BYTES,
                 Math.multiplyExact((long) size, Integer.BYTES + 1L));
         long samples = !samplesStored ? 0L
                 : Math.addExact(2L * Double.BYTES + 1L
@@ -774,6 +774,7 @@ public final class PersistentFrameStore implements AutoCloseable {
         out.putDouble(coloring.colorScale());
         out.putDouble(coloring.offset());
         out.putByte(coloring.histogramColoring() ? 1 : 0);
+        out.putInt(coloring.interiorColor());
     }
 
     /** Throws {@link IllegalArgumentException} for values the coloring rejects. */
@@ -786,8 +787,9 @@ public final class PersistentFrameStore implements AutoCloseable {
         double colorScale = in.getDouble();
         double offset = in.getDouble();
         boolean histogram = in.getFlag();
+        int interiorColor = in.getInt();
         return new ColoringSettings(PalettePreset.valueOf(header.palette()), stops, colorScale, offset,
-                histogram, OrbitTrap.valueOf(header.orbitTrap()));
+                histogram, OrbitTrap.valueOf(header.orbitTrap()), interiorColor);
     }
 
     private static RefinedPixelSnapshot readRefinedPixels(PayloadReader in, int width, int height)

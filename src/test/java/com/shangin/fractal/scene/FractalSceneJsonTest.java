@@ -54,7 +54,8 @@ class FractalSceneJsonTest {
                         19.25,
                         -0.125,
                         true,
-                        OrbitTrap.UNIT_CIRCLE),
+                        OrbitTrap.UNIT_CIRCLE,
+                        0xFF203040),
                 new AntialiasSettings(InteractiveRenderMode.FAST),
                 new JuliaParameters(0.285, 0.01));
 
@@ -66,8 +67,25 @@ class FractalSceneJsonTest {
         assertTrue(json.contains("\"centerImaginary\": \"" + imaginary + "\""));
         assertTrue(json.contains("\"scale\": \"" + scale + "\""));
         assertTrue(json.contains("\"juliaParameters\": {\"real\": 0.285, \"imaginary\": 0.01}"));
+        assertTrue(json.contains("\"interiorColor\": \"#FF203040\""));
         assertTrue(json.contains("\"samplingPattern\": \"REGULAR\""),
                 "Earlier version 2 readers require the sampling pattern field");
+    }
+
+    @Test
+    void scenesWithoutInteriorColorKeepTheBlackInteriorAndInvalidColorsAreRejected() {
+        FractalScene scene = FractalScene.create(FractalPreset.MANDELBROT, PalettePreset.ICE);
+        String json = FractalSceneJson.write(scene.withColoring(scene.coloring().withInteriorColor(0xFF00FF00)));
+        String withoutInterior = json.replaceAll(",\\s*\"interiorColor\": \"#[0-9A-F]{8}\"", "");
+        assertFalse(withoutInterior.contains("interiorColor"));
+
+        assertEquals(scene, FractalSceneJson.read(withoutInterior));
+        assertEquals(0xFF000000, FractalSceneJson.read(withoutInterior).coloring().interiorColor());
+        assertEquals(0xFF00FF00, FractalSceneJson.read(json).coloring().interiorColor());
+        assertThrows(IllegalArgumentException.class,
+                () -> FractalSceneJson.read(json.replace("#FF00FF00", "#8000FF00")));
+        assertThrows(IllegalArgumentException.class,
+                () -> FractalSceneJson.read(json.replace("\"#FF00FF00\"", "\"green\"")));
     }
 
     @org.junit.jupiter.params.ParameterizedTest

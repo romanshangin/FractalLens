@@ -15,10 +15,9 @@ import java.util.Objects;
 public final class HistogramPaletteColoring implements ColoringStrategy {
 
     static final int DEFAULT_BIN_COUNT = 2048;
-    private static final int INSIDE_COLOR = 0xFF000000;
-
     private final Palette palette;
     private final double offset;
+    private final int interiorColor;
     private final double minimum;
     private final double scale;
     private final double[] cumulative;
@@ -31,12 +30,22 @@ public final class HistogramPaletteColoring implements ColoringStrategy {
     private final double singleValueSlope;
 
     public HistogramPaletteColoring(Palette palette, double offset, SamplePlane data) {
-        this(palette, offset, data, DEFAULT_BIN_COUNT);
+        this(palette, offset, InteriorColor.DEFAULT, data);
+    }
+
+    /** @param interiorColor opaque ARGB color of points that never escape */
+    public HistogramPaletteColoring(Palette palette, double offset, int interiorColor, SamplePlane data) {
+        this(palette, offset, data, DEFAULT_BIN_COUNT, interiorColor);
     }
 
     HistogramPaletteColoring(Palette palette, double offset, SamplePlane data, int binCount) {
+        this(palette, offset, data, binCount, InteriorColor.DEFAULT);
+    }
+
+    HistogramPaletteColoring(Palette palette, double offset, SamplePlane data, int binCount, int interiorColor) {
         this.palette = Objects.requireNonNull(palette);
         this.offset = offset;
+        this.interiorColor = InteriorColor.requireOpaque(interiorColor);
         Objects.requireNonNull(data);
         if (binCount < 2) {
             throw new IllegalArgumentException("Histogram needs at least two bins");
@@ -75,10 +84,11 @@ public final class HistogramPaletteColoring implements ColoringStrategy {
         }
     }
 
-    private HistogramPaletteColoring(Palette palette, double offset, HistogramPaletteColoring distribution,
-                                     double singleValueSlope) {
+    private HistogramPaletteColoring(Palette palette, double offset, int interiorColor,
+                                     HistogramPaletteColoring distribution, double singleValueSlope) {
         this.palette = Objects.requireNonNull(palette);
         this.offset = offset;
+        this.interiorColor = interiorColor;
         minimum = distribution.minimum;
         scale = distribution.scale;
         cumulative = distribution.cumulative;
@@ -99,22 +109,26 @@ public final class HistogramPaletteColoring implements ColoringStrategy {
      * pixels all share one value has no range width: that value keeps its completed
      * position, and other values continue from it at {@code colorScale} positions per
      * smooth iteration, the slope of the frame-independent smooth palette.
+     * Interior points take {@code interiorColor}.
      *
+     * @param interiorColor opaque ARGB color of points that never escape
      * @param colorScale palette positions per smooth iteration of the smooth palette
      * @return the progressive coloring, or {@code null} when this frame has no escaped
      *         pixel whose colors interaction could keep
      */
-    public HistogramPaletteColoring forProgressivePixels(Palette palette, double offset, double colorScale) {
+    public HistogramPaletteColoring forProgressivePixels(Palette palette, double offset, int interiorColor,
+                                                         double colorScale) {
         if (cumulative[cumulative.length - 1] == 0.0) {
             return null;
         }
-        return new HistogramPaletteColoring(palette, offset, this, scale == 0.0 ? colorScale : 0.0);
+        return new HistogramPaletteColoring(palette, offset, InteriorColor.requireOpaque(interiorColor),
+                this, scale == 0.0 ? colorScale : 0.0);
     }
 
     @Override
     public int color(int iterations, double smoothIterations, boolean escaped, int maxIterations) {
         if (!escaped) {
-            return INSIDE_COLOR;
+            return interiorColor;
         }
         double position = cumulativePosition(smoothIterations);
         double phase = position + offset;

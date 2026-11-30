@@ -193,7 +193,7 @@ final class PaletteStopEditor extends VBox {
         }
     }
 
-    private static Color toColor(int argb) {
+    static Color toColor(int argb) {
         return Color.rgb(
                 (argb >>> 16) & 0xFF,
                 (argb >>> 8) & 0xFF,
@@ -202,7 +202,7 @@ final class PaletteStopEditor extends VBox {
         );
     }
 
-    private static int toArgb(Color color) {
+    static int toArgb(Color color) {
         int alpha = (int) Math.round(color.getOpacity() * 255.0);
         int red = (int) Math.round(color.getRed() * 255.0);
         int green = (int) Math.round(color.getGreen() * 255.0);

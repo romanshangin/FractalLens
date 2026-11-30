@@ -49,8 +49,9 @@ platform location with both apps closed. Schema is unchanged.
   when absent from older version 2 sessions); they are binary64, and
   both Open Julia Set Here actions round the selected decimal Mandelbrot point
   to them once (the same-zoom action centers its view on the rounded constant);
-- palette identity, editable ARGB stops, color scale, offset, histogram mode
-  and orbit trap;
+- palette identity, editable ARGB stops, color scale, offset, histogram mode,
+  orbit trap and the opaque interior color (`coloring.interiorColor`) of points
+  that never escape;
 - interactive antialiasing render modes for standard zoom (`renderMode`) and
   deep zoom (`deepZoomRenderMode`): `BASE_ONLY`, `FAST` or `REFINED`.
 
@@ -84,6 +85,19 @@ readable by those releases.
 Version 2 also added optional `antialiasing.deepZoomRenderMode` without schema
 change. Missing → `BASE_ONLY` (prior deep-AA-off default); unknown → reject.
 Earlier readers ignore the field and keep deep AA off.
+
+Version 2 also added optional `coloring.interiorColor` (an opaque `#FFRRGGBB`
+string) without schema change. Missing → `#FF000000`, the black interior used
+before; a translucent or malformed value → reject. Orbit trap coloring ignores
+it. Earlier readers ignore the field and show a black interior, but only for
+palettes they know.
+
+The `PORCELAIN` palette was added at the same time, also without schema change.
+Earlier readers reject its identifier (`Unknown palette: PORCELAIN`) instead of
+showing the scene: an earlier release opening a last session that uses Porcelain
+falls back to the backup session, or to defaults without one. A shared preset
+with Porcelain fails to open there, and a Porcelain bookmark without a readable
+earlier generation makes that release's whole bookmark list fail to load.
 
 Decimal viewport values are strings so parsing never passes through binary
 floating point. Enum values use stable Java enum identifiers rather than
@@ -207,7 +221,8 @@ that session file; Surefire also points `XDG_CACHE_HOME` and `LOCALAPPDATA` into
 - **Antialiasing.** Finished AA is stored beside its base frame as
   `<sha-256 of key>.aa`, in the form kept in memory beside a cached frame: the AA
   display colors with their validity and the coloring that produced them
-  (palette identity and stops, color scale, offset, histogram mode and orbit trap),
+  (palette identity and stops, color scale, offset, histogram mode, orbit trap
+  and interior color),
   and the palette-independent AA samples (16-bit phases, escape masks, edge
   strengths, deep-zoom flags, color scale, tested threshold and budget-rejection
   mark). The colors are shown only for an equal coloring; the samples serve any
@@ -306,6 +321,9 @@ that session file; Surefire also points `XDG_CACHE_HOME` and `LOCALAPPDATA` into
   `REFINEMENT_FORMAT_VERSION` became 2 on 2026-11-16, when the AA header gained
   its samples flag; version 1 AA files are discarded and their AA recalculated
   on the next visit, while their frames stay valid.
+  `REFINEMENT_FORMAT_VERSION` became 3 on 2026-11-29, when the stored AA
+  coloring gained the interior color; version 2 AA files are discarded and
+  their AA recalculated on the next visit, while their frames stay valid.
 - **Loading.** Only an empty frame (no reused pixels) is restored, on the render
   thread inside the normal render call, so generations, cancellation and atomic
   publication are unchanged: the frame is published as one completed region.

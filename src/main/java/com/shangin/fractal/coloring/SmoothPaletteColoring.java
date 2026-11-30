@@ -2,12 +2,12 @@ package com.shangin.fractal.coloring;
 
 public class SmoothPaletteColoring implements ColoringStrategy {
 
-    private static final int INSIDE_COLOR = 0xFF000000;
     public static final double DEFAULT_COLOR_SCALE = 0.0075;
 
     private final Palette palette;
     private final double colorScale;
     private final double offset;
+    private final int interiorColor;
 
     public SmoothPaletteColoring(Palette palette) {
         this(palette, DEFAULT_COLOR_SCALE, 0.0);
@@ -18,9 +18,20 @@ public class SmoothPaletteColoring implements ColoringStrategy {
             double colorScale,
             double offset
     ) {
+        this(palette, colorScale, offset, InteriorColor.DEFAULT);
+    }
+
+    /** @param interiorColor opaque ARGB color of points that never escape */
+    public SmoothPaletteColoring(
+            Palette palette,
+            double colorScale,
+            double offset,
+            int interiorColor
+    ) {
         this.palette = palette;
         this.colorScale = colorScale;
         this.offset = offset;
+        this.interiorColor = InteriorColor.requireOpaque(interiorColor);
     }
 
     @Override
@@ -31,7 +42,7 @@ public class SmoothPaletteColoring implements ColoringStrategy {
             int maxIterations
     ) {
         if (!escaped) {
-            return INSIDE_COLOR;
+            return interiorColor;
         }
 
         return colorFromBasePhase(basePhase(smoothIterations));
@@ -59,6 +70,9 @@ public class SmoothPaletteColoring implements ColoringStrategy {
     public Palette palette() { return palette; }
 
     public double offset() { return offset; }
+
+    /** Opaque ARGB color of points that never escape. */
+    public int interiorColor() { return interiorColor; }
 
     public double colorScale() {
         return colorScale;

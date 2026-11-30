@@ -26,6 +26,7 @@ public final class FakeJuliaPreviewRuntime implements GpuRuntime {
     private volatile RuntimeException failure;
     private volatile boolean gated;
     private volatile boolean isolatedBrightPixel;
+    private volatile boolean whiteInteriorPixel;
     private final BlockingQueue<Object> releases = new LinkedBlockingQueue<>();
     private final AtomicInteger calls = new AtomicInteger();
     private final AtomicInteger started = new AtomicInteger();
@@ -33,6 +34,9 @@ public final class FakeJuliaPreviewRuntime implements GpuRuntime {
     private volatile int lastMaxIterations;
     private volatile boolean lastFilterBrightPoints;
     private volatile boolean gpuFilterRefused;
+    private volatile boolean escapeBitsRefused;
+    private final AtomicInteger rendered = new AtomicInteger();
+    private volatile long lastCallNanos;
     private final AtomicInteger warmUps = new AtomicInteger();
     private volatile GpuJuliaPreviewRequest lastWarmUp;
 
@@ -52,6 +56,11 @@ public final class FakeJuliaPreviewRuntime implements GpuRuntime {
     /** Each call waits for one {@link #release()} after it starts. */
     public void setGated(boolean gated) { this.gated = gated; }
     public void showIsolatedBrightPixel() { isolatedBrightPixel = true; }
+    /**
+     * Adds an isolated white interior pixel at (5, 5) to {@link #showIsolatedBrightPixel()}: the
+     * same color as the escaped white pixel at (1, 1), so only escape flags tell them apart.
+     */
+    public void showWhiteInteriorPixel() { isolatedBrightPixel = true; whiteInteriorPixel = true; }
     public void release() { releases.add(Boolean.TRUE); }
     public int calls() { return calls.get(); }
     public int started() { return started.get(); }
@@ -62,6 +71,15 @@ public final class FakeJuliaPreviewRuntime implements GpuRuntime {
     public boolean lastFilterBrightPoints() { return lastFilterBrightPoints; }
     /** Returns filter requests unfiltered, like a kernel whose filtered buffer exceeds its budget. */
     public void refuseGpuFilter(boolean refused) { gpuFilterRefused = refused; }
+    /**
+     * With a refused filter, also refuses the escape bits, like a kernel without room for
+     * them: filter requests then return {@code rendered} false without coloring the frame.
+     */
+    public void refuseEscapeBits(boolean refused) { escapeBitsRefused = refused; }
+    /** Frames the fake actually colored, unlike {@link #calls()} it excludes refused ones. */
+    public int rendered() { return rendered.get(); }
+    /** {@link System#nanoTime()} when the last call entered the fake. */
+    public long lastCallNanos() { return lastCallNanos; }
     /** Kernel warm-ups, which are not frames and never count as {@link #calls()}. */
     public int warmUps() { return warmUps.get(); }
     public int lastWarmUpWidth() { return lastWarmUp.width(); }
@@ -106,6 +124,7 @@ public final class FakeJuliaPreviewRuntime implements GpuRuntime {
     @Override
     public synchronized Optional<GpuJuliaPreviewResult> renderJuliaPreview(GpuJuliaPreviewRequest request)
             throws InterruptedException {
+        lastCallNanos = System.nanoTime();
         lastStartedWidth = request.width();
         started.incrementAndGet();
         if ((gated || request.width() > maxUngatedWidth) && releases.poll(15, TimeUnit.SECONDS) == null) {
@@ -119,21 +138,36 @@ public final class FakeJuliaPreviewRuntime implements GpuRuntime {
             available = false;
             return Optional.empty();
         }
+        if (request.filterBrightPoints() && gpuFilterRefused && escapeBitsRefused) {
+            return Optional.of(GpuJuliaPreviewResult.notRendered(request.colors(), 0, 0));
+        }
+        rendered.incrementAndGet();
         int palette = request.palette().color(0.25);
         int color = 0xff000000 | ((palette ^ Float.hashCode(request.cReal()) * 0x9e3779b9) & 0xffffff);
         if (isolatedBrightPixel) {
             java.util.Arrays.fill(request.colors(), 0xff202020);
             request.colors()[request.width() + 1] = 0xffffffff;
+            if (whiteInteriorPixel) request.colors()[5 * request.width() + 5] = 0xffffffff;
         } else {
             java.util.Arrays.fill(request.colors(), color);
         }
+        int interior = whiteInteriorPixel ? 5 * request.width() + 5 : -1;
         boolean filtered = request.filterBrightPoints() && !gpuFilterRefused;
         if (filtered) {
             // The real kernel's GPU pass matches this CPU reference bit for bit.
             int[] raw = request.colors().clone();
-            JuliaBrightPointFilter.apply(raw, request.colors(), request.width(), request.height());
+            JuliaBrightPointFilter.apply(raw, request.colors(), request.width(), request.height(),
+                    index -> index != interior);
         }
-        return Optional.of(new GpuJuliaPreviewResult(request.colors(), 0, 0, 1, 0, 1, 0, filtered));
+        int[] escapeBits = null;
+        if (request.filterBrightPoints() && !filtered) {
+            // Like the kernel, a refused GPU pass returns one bit per escaped pixel instead.
+            escapeBits = new int[(request.pixelCount() + 31) / 32];
+            for (int index = 0; index < request.pixelCount(); index++) {
+                if (index != interior) escapeBits[index >>> 5] |= 1 << (index & 31);
+            }
+        }
+        return Optional.of(new GpuJuliaPreviewResult(request.colors(), 0, 0, 1, 0, 1, 0, filtered, escapeBits));
     }
 
     @Override

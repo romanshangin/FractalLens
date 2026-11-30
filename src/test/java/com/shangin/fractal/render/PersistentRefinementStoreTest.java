@@ -36,7 +36,7 @@ class PersistentRefinementStoreTest {
             FormulaDefinition.forPreset(FractalPreset.MANDELBROT, OrbitTrap.NONE);
     private static final ColoringSettings CUSTOM = new ColoringSettings(PalettePreset.ICE,
             List.of(new ColorStop(0.0, 0xFF102030), new ColorStop(0.4, 0xFFFFAA00), new ColorStop(1.0, 0xFF000000)),
-            1.7, 0.3, false, OrbitTrap.NONE);
+            1.7, 0.3, false, OrbitTrap.NONE, 0xFF336699);
 
     private static RenderJob job(double centerReal) {
         return new RenderJob(MANDELBROT, new Viewport(centerReal, 0.1, 2.4), 40, 28, 200);

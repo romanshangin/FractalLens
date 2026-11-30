@@ -84,7 +84,9 @@ class GpuResidentMandelbrotNativeTest {
         RenderJob job = new RenderJob(FormulaDefinition.forPreset(FractalPreset.MANDELBROT, OrbitTrap.NONE),
                 new Viewport(-0.75, 0, 2.4), width, height, 300, RenderPriority.center(), Optional.empty());
         RenderGrid grid = RenderGrid.from(job.viewport(), width, height);
-        var coloring = new SmoothPaletteColoring(PalettePreset.ICE.palette());
+        // A non-black interior: the set covers a large part of this view, so a wrong one fails the comparison.
+        var coloring = new SmoothPaletteColoring(PalettePreset.ICE.palette(), SmoothPaletteColoring.DEFAULT_COLOR_SCALE,
+                0.0, 0xFF108080);
         String previous = System.getProperty("fractal.gpu.resident.maxBytes");
         // The axis buffer (about 8 KB) fits 64 KiB; the sample buffer (several hundred KB) does not.
         System.setProperty("fractal.gpu.resident.maxBytes", Long.toString(64L * 1024));

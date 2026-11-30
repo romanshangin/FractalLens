@@ -25,6 +25,7 @@ import static org.lwjgl.vulkan.VK10.*;
 final class VulkanPaletteKernel implements AutoCloseable {
     private static final int TABLE_WORDS = 65536 + 256 + 65536;
     private static final int LOCAL_SIZE = 64;
+    private static final int PUSH_CONSTANT_BYTES = 36;
     private final VkDevice device;
     private final VkPhysicalDevice physical;
     private final VkQueue queue;
@@ -68,7 +69,7 @@ final class VulkanPaletteKernel implements AutoCloseable {
             if (limits.maxComputeWorkGroupInvocations() < LOCAL_SIZE
                     || limits.maxComputeWorkGroupSize(0) < LOCAL_SIZE
                     || limits.maxPerStageDescriptorStorageBuffers() < 4
-                    || limits.maxDescriptorSetStorageBuffers() < 4 || limits.maxPushConstantsSize() < 32) {
+                    || limits.maxDescriptorSetStorageBuffers() < 4 || limits.maxPushConstantsSize() < PUSH_CONSTANT_BYTES) {
                 throw new GpuException("Palette kernel exceeds compute limits", false);
             }
             LongBuffer handle = stack.callocLong(1);
@@ -81,7 +82,7 @@ final class VulkanPaletteKernel implements AutoCloseable {
                     .sType$Default().pBindings(bindings), null, handle), "descriptor layout");
             descriptorLayout = handle.get(0);
             VkPushConstantRange.Buffer ranges = VkPushConstantRange.calloc(1, stack);
-            ranges.get(0).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT).offset(0).size(32);
+            ranges.get(0).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT).offset(0).size(PUSH_CONSTANT_BYTES);
             check(vkCreatePipelineLayout(device, VkPipelineLayoutCreateInfo.calloc(stack).sType$Default()
                     .pSetLayouts(stack.longs(descriptorLayout)).pPushConstantRanges(ranges), null, handle),
                     "pipeline layout");
@@ -241,9 +242,10 @@ final class VulkanPaletteKernel implements AutoCloseable {
             vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0,
                     stack.longs(descriptorSet), null);
             PaletteOffset o = request.offset();
-            ByteBuffer constants = stack.malloc(32);
+            ByteBuffer constants = stack.malloc(PUSH_CONSTANT_BYTES);
             constants.asIntBuffer().put(new int[]{request.colors().length, request.aa().size(), 0,
-                    o.whole(), o.ascendingBias(), o.ascendingLast(), o.descendingBias(), o.descendingLast()});
+                    o.whole(), o.ascendingBias(), o.ascendingLast(), o.descendingBias(), o.descendingLast(),
+                    request.interiorColor()});
             vkCmdPushConstants(command, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, constants);
             dispatchCount(request.colors().length);
             if (request.aa().size() > 0) {

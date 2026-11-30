@@ -5,7 +5,8 @@
 // every decision reads the unfiltered neighborhood.
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(std430, binding = 2) readonly buffer Source { uint source[]; };
-layout(std430, binding = 3) writeonly buffer Filtered { uint filtered[]; };
+// Holds this pixel's escape flag from the preview pass until this pass overwrites it.
+layout(std430, binding = 3) buffer Filtered { uint filtered[]; };
 layout(push_constant) uniform Settings {
     uint width;
     uint height;
@@ -25,7 +26,9 @@ void main() {
     if (x >= p.width || y >= p.height) return;
     uint index = y * p.width + x;
     uint color = source[index];
+    bool escaped = filtered[index] != 0u;
     filtered[index] = color;
+    if (!escaped) return;
     if (x == 0u || y == 0u || x == p.width - 1u || y == p.height - 1u) return;
     uint red = (color >> 16) & 255u;
     uint green = (color >> 8) & 255u;

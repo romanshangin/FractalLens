@@ -276,6 +276,43 @@ class AntialiasSampleCacheTest {
         cache.clear();
     }
 
+    @Test
+    void averagesInteriorSamplesWithTheInteriorColorInLinearLight() {
+        AntialiasSampleCache cache = new AntialiasSampleCache(4096);
+        var black = new SmoothPaletteColoring(PalettePreset.ICE.palette(), 0.02, 0.0);
+        var white = new SmoothPaletteColoring(PalettePreset.ICE.palette(), 0.02, 0.0, 0xFFFFFFFF);
+        FractalSample[] interior = new FractalSample[4];
+        java.util.Arrays.fill(interior, new FractalSample(100, false, 0.0, 0.0));
+        FractalSample[] mixed = interior.clone();
+        mixed[0] = new FractalSample(10, true, 20.0, 0.0);
+        cache.put(1, interior, black);
+        cache.put(2, mixed, black);
+
+        assertEquals(0xFF000000, (int) cache.color(1, black, 100));
+        assertEquals(0xFFFFFFFF, (int) cache.color(1, white, 100));
+        int escaped = black.color(10, mixed[0].smoothIterations(), true, 100);
+        int expected = 0xFF000000;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            double linear = (srgbToLinear(escaped >>> shift & 0xFF) + 3.0) / 4.0;
+            int channel = (int) Math.round(linearToSrgb(linear) * 255.0);
+            expected |= channel << shift;
+        }
+        int actual = cache.color(2, white, 100);
+        for (int shift = 0; shift <= 16; shift += 8) {
+            assertEquals(expected >>> shift & 0xFF, actual >>> shift & 0xFF, 1.0, "channel " + shift);
+        }
+        assertEquals(0xFF, actual >>> 24);
+    }
+
+    private static double srgbToLinear(int channel) {
+        double srgb = channel / 255.0;
+        return srgb <= 0.04045 ? srgb / 12.92 : Math.pow((srgb + 0.055) / 1.055, 2.4);
+    }
+
+    private static double linearToSrgb(double linear) {
+        return linear <= 0.0031308 ? linear * 12.92 : 1.055 * Math.pow(linear, 1 / 2.4) - 0.055;
+    }
+
     private static FractalSample[] samples(double smooth, int count) {
         FractalSample[] samples = new FractalSample[count];
         for (int index = 0; index < count; index++) {

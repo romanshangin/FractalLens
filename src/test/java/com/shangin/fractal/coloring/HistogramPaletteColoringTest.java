@@ -80,7 +80,7 @@ class HistogramPaletteColoringTest {
         RecordingPalette completedPalette = new RecordingPalette();
         HistogramPaletteColoring completed = new HistogramPaletteColoring(completedPalette, 0.25, data, 8);
         RecordingPalette progressivePalette = new RecordingPalette();
-        HistogramPaletteColoring progressive = completed.forProgressivePixels(progressivePalette, 0.25, 0.01);
+        HistogramPaletteColoring progressive = completed.forProgressivePixels(progressivePalette, 0.25, InteriorColor.DEFAULT, 0.01);
 
         for (int index = 0; index < data.size(); index++) {
             completed.color(data.iterations(index), data.smoothIterations(index), true, 100);
@@ -97,7 +97,7 @@ class HistogramPaletteColoringTest {
         RecordingPalette palette = new RecordingPalette();
         HistogramPaletteColoring progressive =
                 new HistogramPaletteColoring(new RecordingPalette(), 0.0, data, 8)
-                        .forProgressivePixels(palette, 0.0, 0.01);
+                        .forProgressivePixels(palette, 0.0, InteriorColor.DEFAULT, 0.01);
 
         // The range is [10, 20]: one palette sweep per width of 10 beyond either end.
         progressive.color(1, 22.0, true, 100);
@@ -117,7 +117,7 @@ class HistogramPaletteColoringTest {
         FractalData data = spreadData();
         HistogramPaletteColoring completed = new HistogramPaletteColoring(new RecordingPalette(), 0.0, data, 8);
         RecordingPalette palette = new RecordingPalette();
-        HistogramPaletteColoring shifted = completed.forProgressivePixels(palette, 0.5, 0.01);
+        HistogramPaletteColoring shifted = completed.forProgressivePixels(palette, 0.5, InteriorColor.DEFAULT, 0.01);
 
         assertEquals(0xFFFFFFFF, shifted.color(1, 10.0, true, 100));
         assertEquals(0.5, palette.position, 1.0e-12);
@@ -130,7 +130,7 @@ class HistogramPaletteColoringTest {
         RecordingPalette completedPalette = new RecordingPalette();
         HistogramPaletteColoring completed = new HistogramPaletteColoring(completedPalette, 0.0, single, 8);
         RecordingPalette palette = new RecordingPalette();
-        HistogramPaletteColoring progressive = completed.forProgressivePixels(palette, 0.0, 0.0075);
+        HistogramPaletteColoring progressive = completed.forProgressivePixels(palette, 0.0, InteriorColor.DEFAULT, 0.0075);
 
         completed.color(3, 4.0, true, 50);
         progressive.color(3, 4.0, true, 50);
@@ -148,7 +148,7 @@ class HistogramPaletteColoringTest {
         inside.setValues(0, 50, 0.0, false, Double.NaN);
 
         assertNull(new HistogramPaletteColoring(new RecordingPalette(), 0.0, inside, 8)
-                .forProgressivePixels(new RecordingPalette(), 0.0, 0.01));
+                .forProgressivePixels(new RecordingPalette(), 0.0, InteriorColor.DEFAULT, 0.01));
     }
 
     /** Escaped smooth values 10, 12.5, 15, 17.5 and 20. */

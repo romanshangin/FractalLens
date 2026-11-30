@@ -63,6 +63,15 @@ class PaletteRecolorNativeTest {
                             "Stable phases, AA and palette must remain resident across offset frames");
                 }
             }
+            // The interior color reaches base and AA interior samples without uploading anything.
+            for (int interior : new int[]{0xFFFFFFFF, 0xFF20A060}) {
+                var colored = new SmoothPaletteColoring(PalettePreset.FIRE.palette(), 1, 0.37, interior);
+                cpu.recolor(base, cache.snapshotFor(colored), colored, expected);
+                var timing = gpu.recolor(base, cache.snapshotFor(colored), colored, actual);
+                assertTrue(timing.gpuUsed(), () -> runtime.capabilityReport().detail());
+                compare(expected, actual, aaPixels);
+                assertEquals(interior, actual[0], "Pixel 0 never escapes");
+            }
             cache.put(1, new FractalSample[]{new FractalSample(30, true, 4, 0)}, source);
             aaPixels.set(1);
             assertTrue(gpu.recolor(base, cache.snapshotFor(source), source, actual).uploadedBytes() > 0);
@@ -79,6 +88,9 @@ class PaletteRecolorNativeTest {
             int[] smallColors = new int[small.size()];
             assertTrue(gpu.recolor(smallBase, AntialiasSampleCache.Snapshot.EMPTY, source, smallColors).gpuUsed());
             for (int color : smallColors) assertEquals(0xff000000, color);
+            var tealSmall = new SmoothPaletteColoring(PalettePreset.ICE.palette(), 1, 0, 0xFF108080);
+            assertTrue(gpu.recolor(smallBase, AntialiasSampleCache.Snapshot.EMPTY, tealSmall, smallColors).gpuUsed());
+            for (int color : smallColors) assertEquals(0xFF108080, color);
             // Loss after an actual dispatch must release kernel resources and preserve CPU output.
             runtime.handleDeviceLoss(new GpuException("injected after palette dispatch", true));
             assertFalse(gpu.recolor(base, cache.snapshotFor(source), source, actual).gpuUsed());

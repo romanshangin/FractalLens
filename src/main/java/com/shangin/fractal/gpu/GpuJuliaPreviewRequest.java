@@ -16,8 +16,8 @@ import java.util.Objects;
  * and returns ARGB colors only, so the result is approximate near the set
  * boundary. Callers must treat it as a transient preview: never cache, export
  * or record it as a CPU-reference or certified frame. With
- * {@code filterBrightPoints} the kernel also dims isolated near-white pixels
- * on the GPU, exactly as {@link JuliaBrightPointFilter} does on the CPU.
+ * {@code filterBrightPoints} the kernel also dims isolated near-white escaped
+ * pixels on the GPU, exactly as {@link JuliaBrightPointFilter} does on the CPU.
  */
 public final class GpuJuliaPreviewRequest {
     static final int MAX_ITERATIONS = 10_000;
@@ -96,6 +96,8 @@ public final class GpuJuliaPreviewRequest {
     float cImaginary() { return cImaginary; }
     GradientPalette palette() { return palette; }
     PaletteOffset offset() { return offset; }
+
+    int interiorColor() { return coloring.interiorColor(); }
     int[] colors() { return colors; }
     boolean filterBrightPoints() { return filterBrightPoints; }
 

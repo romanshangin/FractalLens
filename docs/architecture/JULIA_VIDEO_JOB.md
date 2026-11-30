@@ -11,8 +11,9 @@ use this pipeline for PNG and macOS MP4. Fast GPU is a subsequent task.
 
 `scene/JuliaVideo` is immutable and validated before any rendering:
 
-- the base scene must be a Julia scene; its view, formula, palette and iteration
-  settings stay fixed and only the binary64 constant `c` moves. The stored base
+- the base scene must be a Julia scene; its view, formula, palette, interior
+  color and iteration settings stay fixed and only the binary64 constant `c`
+  moves. The stored base
   scene carries the path's first point as its constant;
 - histogram coloring is rejected, because each frame would normalize its colors
   separately (an orbit trap overrides the histogram flag, so it is accepted);
@@ -147,6 +148,11 @@ version 1:
 - MP4 uses schema version 2. The `format` identifies the codec and the output
   object also records `averageBitrate` in bits per second. PNG keeps schema
   version 1 so existing sequences still resume.
+- A scene whose interior color is not black uses schema version 3 for either
+  format (MP4 still records `averageBitrate`). Readers of versions 1 and 2 would
+  render that interior black and mix colors in a resumed sequence, so they must
+  reject the job. Black-interior jobs keep versions 1 and 2, and a reader rejects
+  a manifest whose version does not match its format and interior color.
 
 Readers reject other schema versions and kinds, missing fields, invalid values,
 and manifests over 1 MiB of UTF-8. Unknown fields are ignored. A manifest is refused

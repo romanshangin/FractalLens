@@ -1,6 +1,7 @@
 package com.shangin.fractal.scene;
 
 import com.shangin.fractal.coloring.ColorStop;
+import com.shangin.fractal.coloring.InteriorColor;
 import com.shangin.fractal.coloring.OrbitTrap;
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.formula.FractalPreset;
@@ -66,7 +67,9 @@ public final class FractalSceneJson {
                 .append("    \"colorScale\": ").append(number(scene.coloring().colorScale())).append(",\n")
                 .append("    \"offset\": ").append(number(scene.coloring().offset())).append(",\n")
                 .append("    \"histogramColoring\": ").append(scene.coloring().histogramColoring()).append(",\n")
-                .append("    \"orbitTrap\": ").append(quoted(scene.coloring().orbitTrap().name())).append("\n")
+                .append("    \"orbitTrap\": ").append(quoted(scene.coloring().orbitTrap().name())).append(",\n")
+                .append("    \"interiorColor\": ")
+                .append(quoted(String.format("#%08X", scene.coloring().interiorColor()))).append("\n")
                 .append("  },\n")
                 .append("  \"antialiasing\": {\n")
                 .append("    \"samplingPattern\": ")
@@ -162,7 +165,10 @@ public final class FractalSceneJson {
                 decimalNumber(required(coloringObject, "offset"), "offset"),
                 bool(required(coloringObject, "histogramColoring"), "histogramColoring"),
                 enumValue(OrbitTrap.class,
-                        string(required(coloringObject, "orbitTrap"), "orbitTrap"), "orbitTrap"));
+                        string(required(coloringObject, "orbitTrap"), "orbitTrap"), "orbitTrap"),
+                // Scenes written before the interior color choice keep the black interior.
+                coloringObject.containsKey("interiorColor")
+                        ? color(coloringObject.get("interiorColor")) : InteriorColor.DEFAULT);
 
         Map<String, Object> antialiasingObject = object(required(root, "antialiasing"), "antialiasing");
         if (antialiasingObject.containsKey("samplingPattern")) {

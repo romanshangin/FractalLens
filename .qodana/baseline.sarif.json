@@ -24,15 +24,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanPaletteKernel.java"
                 },
                 "region": {
-                  "startLine": 280,
+                  "startLine": 282,
                   "startColumn": 24
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "92d0f21970ea3b9d",
-            "equalIndicator/v1": "26e570e769421d19dcc2f48cc862482077586b780ceaddb3e2febe68604ca66a"
+            "equalIndicator/v2": "2e0e680417a38c3c",
+            "equalIndicator/v1": "5ec7a55db38d525e95fbec562bb643c0229e52f12edf58c6ff0e04b5d3bcd137"
           }
         },
         {
@@ -74,15 +74,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanResidentMandelbrotKernel.java"
                 },
                 "region": {
-                  "startLine": 305,
+                  "startLine": 306,
                   "startColumn": 25
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "956acc3c771fb1e5",
-            "equalIndicator/v1": "d870f9f832a2ee5f452cfa17046f4a83aa4d98a3b5f622cbb15f43a3fc919912"
+            "equalIndicator/v2": "d358088dcf67e6f4",
+            "equalIndicator/v1": "0605e7651e2766f83f088e24764df129667397adcd55d062ccc5661dcc292370"
           }
         },
         {
@@ -149,15 +149,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanResidentMandelbrotKernel.java"
                 },
                 "region": {
-                  "startLine": 90,
+                  "startLine": 91,
                   "startColumn": 30
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "199ef780a0cf2244",
-            "equalIndicator/v1": "58437f7b691dd1f9e5b56d309d6b617d4f4413731c5a91c50cf5a56d76dcb4cf"
+            "equalIndicator/v2": "0e533895667dc142",
+            "equalIndicator/v1": "7a3249abf9bb959701a9df41f832ca6ce87523c44a225960b5bd3459715c91b5"
           }
         },
         {
@@ -199,15 +199,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanResidentMandelbrotKernel.java"
                 },
                 "region": {
-                  "startLine": 332,
+                  "startLine": 334,
                   "startColumn": 24
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "b9ae90f61c7a052e",
-            "equalIndicator/v1": "76d53efd197937e05d6bece520a99c428e86916dea8c5eb739a0b63a93dc6292"
+            "equalIndicator/v2": "b0df24e2ec7dfc85",
+            "equalIndicator/v1": "174b4aa07f1885d315091a6f45e6fd07befe3babce6ac11a6817c45af2520bd9"
           }
         },
         {
@@ -224,15 +224,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanPaletteKernel.java"
                 },
                 "region": {
-                  "startLine": 92,
+                  "startLine": 93,
                   "startColumn": 30
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "c9e3e1b26285c14d",
-            "equalIndicator/v1": "d30aeb6389560df01dbc6e9163b6b4e3dc8eda57e5ba375d60dcb04cc82f1296"
+            "equalIndicator/v2": "532a544751717272",
+            "equalIndicator/v1": "d34c8a2a0acff588e8c3331733fb79ac89e5eb4971318c180655f179985e9171"
           }
         },
         {
@@ -299,15 +299,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanPaletteKernel.java"
                 },
                 "region": {
-                  "startLine": 139,
+                  "startLine": 140,
                   "startColumn": 25
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "a417d27a58794acc",
-            "equalIndicator/v1": "9993e38ed73c0c2286682ac302ff81ebd06b87b15663906e42037456155e59be"
+            "equalIndicator/v2": "9c383912090bd3c5",
+            "equalIndicator/v1": "22f42c3bc31b1b86a5fbb05cc59e7bd7fc2ec3edef76358cbf51b236a9649cb6"
           }
         },
         {
@@ -349,15 +349,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanPaletteKernel.java"
                 },
                 "region": {
-                  "startLine": 140,
+                  "startLine": 141,
                   "startColumn": 25
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "8e4f8e58f00ca5ea",
-            "equalIndicator/v1": "4fea79406dcfb1c3365b719fd3648c864e83380fa0978deb7a2db7f6548ed509"
+            "equalIndicator/v2": "4cadf7b99b91ab13",
+            "equalIndicator/v1": "785214719261ec55416faf87e6640240cf5762ededf479fef3109812664f309f"
           }
         },
         {
@@ -399,15 +399,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanResidentMandelbrotKernel.java"
                 },
                 "region": {
-                  "startLine": 141,
+                  "startLine": 142,
                   "startColumn": 25
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "4c1d4520a289ded6",
-            "equalIndicator/v1": "c6183f3238021be6911cf60255c171dc85c2d15c9e48801e8dec17bca21f44c8"
+            "equalIndicator/v2": "857110f2324c3d7e",
+            "equalIndicator/v1": "ebbf255fb2930e30770262a244b2baa1304fce1934a351e0b1d247490e7b0d7b"
           }
         },
         {
@@ -424,15 +424,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanPaletteKernel.java"
                 },
                 "region": {
-                  "startLine": 77,
+                  "startLine": 78,
                   "startColumn": 33
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "f25e23d463715fe2",
-            "equalIndicator/v1": "6e9e4381862b2d74d180ca61a60cca06822a3d91c5510e19fc3011f64147fc09"
+            "equalIndicator/v2": "e8f4dd41164e5e91",
+            "equalIndicator/v1": "9bc7b31bba1be7d1ca2e590f0cecc63cce5ed8c8f3cd988f5fdcb3b4122363f7"
           }
         },
         {
@@ -474,15 +474,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanResidentMandelbrotKernel.java"
                 },
                 "region": {
-                  "startLine": 306,
+                  "startLine": 307,
                   "startColumn": 27
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "56c9f8a131d5f9fd",
-            "equalIndicator/v1": "4f5ed93fd15ce9a6da78487d6cdc17917a8b197cdbd4a67decc24f464f11a192"
+            "equalIndicator/v2": "96c4e28015fc07d0",
+            "equalIndicator/v1": "88d96d0521007e2663a10c745c285b7d91a756c1ba4532f8f33ee2ea1160596b"
           }
         },
         {
@@ -524,15 +524,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanResidentMandelbrotKernel.java"
                 },
                 "region": {
-                  "startLine": 82,
+                  "startLine": 83,
                   "startColumn": 27
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "f3c0908e7129beed",
-            "equalIndicator/v1": "5cee4e92a03fe796668ccccdc51707d06ba8213c493f420e934dffb0bedfef17"
+            "equalIndicator/v2": "787fc6673bbd19b3",
+            "equalIndicator/v1": "fcd649104f72d19c9ddc4ad71a4285f8129aabc73758be971edbf7e5557b12df"
           }
         },
         {
@@ -574,15 +574,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanPaletteKernel.java"
                 },
                 "region": {
-                  "startLine": 224,
+                  "startLine": 225,
                   "startColumn": 26
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "16cba992f9e32943",
-            "equalIndicator/v1": "d609f528771c7daa80640c19b1c61cd8530d33743489a67f2501a05573ddf95f"
+            "equalIndicator/v2": "d4accab9681ba0ba",
+            "equalIndicator/v1": "e55f95e241d2b0064a99f9b8d75441a533d40768bb467b449136955b07f2abed"
           }
         },
         {
@@ -624,15 +624,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanResidentMandelbrotKernel.java"
                 },
                 "region": {
-                  "startLine": 74,
+                  "startLine": 75,
                   "startColumn": 33
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "6a80ec788721994a",
-            "equalIndicator/v1": "f52471e52c889731df1b3c01992ce02d1282291cef94e00b09e7dd1be1c8e653"
+            "equalIndicator/v2": "caa679e41af35126",
+            "equalIndicator/v1": "bb60c4f75564e2aeb8274daaf5a97bd8f51a9ee918a631727a140e9735664992"
           }
         },
         {
@@ -649,15 +649,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanResidentMandelbrotKernel.java"
                 },
                 "region": {
-                  "startLine": 255,
+                  "startLine": 256,
                   "startColumn": 26
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "e18557ed720c474f",
-            "equalIndicator/v1": "a443fed504b563ed7364dcbbf3c2e4a481b11a181a683d99dd07779931ac55dd"
+            "equalIndicator/v2": "ba08e203f41e406c",
+            "equalIndicator/v1": "d1a8d80e0044b10866fbd784a49e31527a1f2d39711e5f2f672dc9cd9d4d5796"
           }
         },
         {
@@ -674,15 +674,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanPaletteKernel.java"
                 },
                 "region": {
-                  "startLine": 84,
+                  "startLine": 85,
                   "startColumn": 27
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "b22e169d60d99ca1",
-            "equalIndicator/v1": "7b3e39af13c18eeee4f27e25babf2b87b6e4ca835a63a18646050d7afd53272d"
+            "equalIndicator/v2": "b68e2cc4475b39a4",
+            "equalIndicator/v1": "532dfb7419b8627e94ad2cb30a20ed21ab2754448cf3cbe917c310600955b2c1"
           }
         },
         {
@@ -699,15 +699,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanResidentMandelbrotKernel.java"
                 },
                 "region": {
-                  "startLine": 140,
+                  "startLine": 141,
                   "startColumn": 25
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "0f425613fc5968d4",
-            "equalIndicator/v1": "8d858aa4b0178289286b857e6a0cd89d55042497afb87d1ae56e3db82ef9d528"
+            "equalIndicator/v2": "ac16dd7970787253",
+            "equalIndicator/v1": "ea3ab227eb45ec9685e2f7ce8afbff5f74f19a5957879538be880e0386765cbc"
           }
         },
         {
@@ -774,15 +774,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanPaletteKernel.java"
                 },
                 "region": {
-                  "startLine": 232,
+                  "startLine": 233,
                   "startColumn": 29
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "215f739af7603dfb",
-            "equalIndicator/v1": "7a0eebe712ba11e83afdfae38b5d9285c9af612bbee3c116548c31df10bf7d5d"
+            "equalIndicator/v2": "928813d424c7c7e9",
+            "equalIndicator/v1": "0c5176768a62be3d1cc202548636c4d68af91af40d548ce04cec152809422255"
           }
         },
         {
@@ -824,15 +824,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanPaletteKernel.java"
                 },
                 "region": {
-                  "startLine": 233,
+                  "startLine": 234,
                   "startColumn": 31
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "7aa167ba1799d8e7",
-            "equalIndicator/v1": "fa9e0661118fcb71882a085f65a3cab717caf09f7072ac5af03e1f196b6bf053"
+            "equalIndicator/v2": "c88664e5917602ae",
+            "equalIndicator/v1": "383aacccf208f0d334fad6236d31041467b54fe7a591a98693df3b02b4290f89"
           }
         },
         {
@@ -1299,15 +1299,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanJuliaPreviewKernel.java"
                 },
                 "region": {
-                  "startLine": 81,
+                  "startLine": 85,
                   "startColumn": 33
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "26be9cb8863c9c61",
-            "equalIndicator/v1": "4866ffcf8236a31712a7cf2cf7fdb9d32c705e69b7fc449a0a221ca1d4f6e2f5"
+            "equalIndicator/v2": "4bf74d9f8085d384",
+            "equalIndicator/v1": "05cbd4175848e827bf325285da37394e28a84b575ffc46a82b240cf03e46a860"
           }
         },
         {
@@ -1324,15 +1324,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanJuliaPreviewKernel.java"
                 },
                 "region": {
-                  "startLine": 88,
+                  "startLine": 92,
                   "startColumn": 27
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "4ea60d1650edde4d",
-            "equalIndicator/v1": "a159ef11f446d83f351857c6b6900c45f478c7c1cc249aafab652c522a178102"
+            "equalIndicator/v2": "85f90814c173296d",
+            "equalIndicator/v1": "9ca34e5ff13036803d17b76a00b3a57e0e5856dff0ccdbe03b3a70713dc16a9d"
           }
         },
         {
@@ -1349,15 +1349,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanJuliaPreviewKernel.java"
                 },
                 "region": {
-                  "startLine": 97,
+                  "startLine": 101,
                   "startColumn": 30
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "8d0e788bc63267f9",
-            "equalIndicator/v1": "28bfbacf96c7010b24584d1fc771a251ee559d3cdb73f0334d09f267dd66a44f"
+            "equalIndicator/v2": "5322facf13d00067",
+            "equalIndicator/v1": "ffe92ff72e927fa25d95960b47885fef61b9ce56618867334bb146f76b58f2e4"
           }
         },
         {
@@ -1374,15 +1374,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanJuliaPreviewKernel.java"
                 },
                 "region": {
-                  "startLine": 143,
+                  "startLine": 147,
                   "startColumn": 25
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "dcfd94d53a997db3",
-            "equalIndicator/v1": "8776201039d6a0d1280def94dd930c3d3334917ebfd24bc03ff429f741505ed5"
+            "equalIndicator/v2": "93b0100245b02dc0",
+            "equalIndicator/v1": "c36ddf5f4f89ade1ed72c8c46c213c99107dc10716181ff5b1c591f58075ae20"
           }
         },
         {
@@ -1399,15 +1399,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanJuliaPreviewKernel.java"
                 },
                 "region": {
-                  "startLine": 144,
+                  "startLine": 148,
                   "startColumn": 25
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "ccca7226c7c972ff",
-            "equalIndicator/v1": "2c2bcd7ec1bc205b303fa0b01437c55a45f23a02da57f663f6147e1880d37873"
+            "equalIndicator/v2": "1a6d167122529c63",
+            "equalIndicator/v1": "8ba97ada77fc3761ee28c9edb268c7612213aea1b21b890e233b8f0e67e2f8ac"
           }
         },
         {
@@ -1424,15 +1424,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanJuliaPreviewKernel.java"
                 },
                 "region": {
-                  "startLine": 228,
+                  "startLine": 263,
                   "startColumn": 34
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "9a4b2b3064c4ddb1",
-            "equalIndicator/v1": "6f1452f305dc112b0a1c1e07b34259d9ba416463f76e36a5b997d9a8e751a2c7"
+            "equalIndicator/v2": "4d5ac1422b164d13",
+            "equalIndicator/v1": "f54cb961cf1d90e8bb62fba9f61b151d00874de27646f303d905f263401509a3"
           }
         },
         {
@@ -1449,15 +1449,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanJuliaPreviewKernel.java"
                 },
                 "region": {
-                  "startLine": 247,
+                  "startLine": 288,
                   "startColumn": 29
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "c7e65c0b80458683",
-            "equalIndicator/v1": "10089b0b0b2a0db5754ec4db28591de280b942defe1a5df00b5338cb06e13be5"
+            "equalIndicator/v2": "a45ae762c3781616",
+            "equalIndicator/v1": "7393bab7b213858ff71af735ddf740ff30cbfa8d5c73b0a734b2a9c017e4c0be"
           }
         },
         {
@@ -1474,15 +1474,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanJuliaPreviewKernel.java"
                 },
                 "region": {
-                  "startLine": 248,
+                  "startLine": 289,
                   "startColumn": 31
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "a1e61a8afb5dbc62",
-            "equalIndicator/v1": "051dd10480af18a25e3c190057fd8ccaaf076ecd935aed9102098392b0cf1bc2"
+            "equalIndicator/v2": "3b9f79251bd8a85c",
+            "equalIndicator/v1": "44e0e1243bd1cac6ae2e8eaaf813825b9c64a63d1530a5ac39519c2f33acd96f"
           }
         },
         {
@@ -1499,15 +1499,15 @@
                   "uri": "src/main/java/com/shangin/fractal/gpu/VulkanJuliaPreviewKernel.java"
                 },
                 "region": {
-                  "startLine": 299,
+                  "startLine": 340,
                   "startColumn": 24
                 }
               }
             }
           ],
           "partialFingerprints": {
-            "equalIndicator/v2": "d0ccc065db63dd78",
-            "equalIndicator/v1": "113a1edeb9e2473eae25aa8d5e9452c02c2297cfc582664f383883bc90ca1db5"
+            "equalIndicator/v2": "53e6c380c6aa1934",
+            "equalIndicator/v1": "8c0df699b5776937d0f6d81c6710821188714d34664df8b19c22f5296314b875"
           }
         },
         {

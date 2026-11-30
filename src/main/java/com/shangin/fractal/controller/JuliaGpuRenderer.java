@@ -224,9 +224,13 @@ final class JuliaGpuRenderer implements AutoCloseable {
     }
 
     private void run(Pending pending) {
+        run(pending, System.nanoTime());
+    }
+
+    /** @param startNanos when the worker took the request, kept when a frame changes path */
+    private void run(Pending pending, long startNanos) {
         Request request = pending.request();
         Listener listener = pending.listener();
-        long startNanos = System.nanoTime();
         int[] colors = null;
         try {
             colors = acquire(request.job().width() * request.job().height());
@@ -243,12 +247,29 @@ final class JuliaGpuRenderer implements AutoCloseable {
                 resultExecutor.execute(() -> listener.unavailable(request));
                 return;
             }
+            if (!result.get().rendered()) {
+                // Neither the GPU pass nor its escape flags fit the memory budget, so the kernel
+                // dispatched nothing: this frame alone is rendered and filtered on the CPU from
+                // the same worker start, and the GPU stays in use.
+                release(colors);
+                colors = null;
+                if (cpuPreview.supports(request.job())) {
+                    runCpu(pending, startNanos);
+                } else {
+                    // Not expected (GPU grids fit double precision): show the frame unfiltered.
+                    run(new Pending(new Request(request.sequence(), request.job(), request.coloring(), false),
+                            listener, pending.cancellation()), startNanos);
+                }
+                return;
+            }
             long cpuFilterNanos = 0;
             if (request.filterBrightPoints() && !result.get().brightPointsFiltered()) {
-                // The GPU pass did not fit the memory budget; apply the same filter here.
+                // The GPU pass did not fit the memory budget; apply the same filter here with
+                // the escape flags the kernel returned instead.
                 long filterStart = System.nanoTime();
                 int[] filtered = acquire(colors.length);
-                JuliaBrightPointFilter.apply(colors, filtered, request.job().width(), request.job().height());
+                JuliaBrightPointFilter.apply(colors, filtered, request.job().width(), request.job().height(),
+                        result.get().escapedPixels());
                 release(colors);
                 colors = filtered;
                 cpuFilterNanos = System.nanoTime() - filterStart;
@@ -267,9 +288,13 @@ final class JuliaGpuRenderer implements AutoCloseable {
     }
 
     private void runCpu(Pending pending) {
+        runCpu(pending, System.nanoTime());
+    }
+
+    /** @param startNanos when the worker took the request, kept when a frame changes path */
+    private void runCpu(Pending pending, long startNanos) {
         Request request = pending.request();
         Listener listener = pending.listener();
-        long startNanos = System.nanoTime();
         int[] colors = null;
         try {
             ColoringStrategy coloring = strategy(request.coloring()).orElseThrow(

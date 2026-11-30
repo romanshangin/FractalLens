@@ -106,7 +106,7 @@ public final class JuliaCpuPreview implements AutoCloseable {
         if (cancelled.getAsBoolean() || !frame.isComplete()) return null;
         if (filterBrightPoints) {
             int[] result = buffer(samples, true);
-            JuliaBrightPointFilter.apply(colors, result, sampled.width(), sampled.height());
+            JuliaBrightPointFilter.apply(colors, result, sampled.width(), sampled.height(), plane::escaped);
             if (enlarged) colors = result;
             else System.arraycopy(result, 0, destination, 0, samples);
         }

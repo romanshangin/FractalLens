@@ -177,7 +177,7 @@ class FractalDialogsFxTest {
 
     @Test void paletteCommitsDraftAndRejectsInvalidTextWithoutLosingIt() throws Exception {
         var dialog = fx(() -> FractalDialogs.paletteDialog(owner, List.of(
-                new ColorStop(0, 0xff000000), new ColorStop(1, 0xffffffff))));
+                new ColorStop(0, 0xff000000), new ColorStop(1, 0xffffffff)), 0xFF000000));
         try {
             fx(() -> { dialog.show(); return null; });
             fx(() -> {
@@ -204,15 +204,48 @@ class FractalDialogsFxTest {
                 position.setText("0.375");
                 primary(dialog).fire(); // Apply without pressing Enter or leaving the editor first.
                 assertFalse(dialog.isShowing());
-                assertEquals(.375, dialog.getResult().getFirst().position(), 1e-12);
+                assertEquals(.375, dialog.getResult().stops().getFirst().position(), 1e-12);
                 return null;
             });
         } finally { fx(() -> { dialog.close(); return null; }); }
     }
 
+    @Test void paletteEditsTheOpaqueInteriorColorWithItsStopsAndCancelDiscardsIt() throws Exception {
+        var stops = List.of(new ColorStop(0, 0xff102030), new ColorStop(1, 0xffffffff));
+        var dialog = fx(() -> FractalDialogs.paletteDialog(owner, stops, 0xFF336699));
+        try {
+            fx(() -> { dialog.show(); return null; });
+            fx(() -> {
+                var pane = dialog.getDialogPane();
+                var interior = (ColorPicker) pane.lookup("#palette-interior");
+                assertEquals(Color.rgb(0x33, 0x66, 0x99), interior.getValue());
+                pane.getScene().getPreferences().setColorScheme(ColorScheme.LIGHT);
+                snapshot(dialog, "palette-interior-light");
+                pane.getScene().getPreferences().setColorScheme(ColorScheme.DARK);
+                snapshot(dialog, "palette-interior-dark");
+                interior.setValue(Color.rgb(0x20, 0xC0, 0x40, 0.25));
+                primary(dialog).fire();
+                assertEquals(new PaletteEdit(stops, 0xFF20C040), dialog.getResult(),
+                        "Apply returns the stops with the interior color, always opaque");
+                return null;
+            });
+        } finally { fx(() -> { dialog.close(); return null; }); }
+
+        var cancelled = fx(() -> FractalDialogs.paletteDialog(owner, stops, 0xFF336699));
+        try {
+            fx(() -> { cancelled.show(); return null; });
+            fx(() -> {
+                ((ColorPicker) cancelled.getDialogPane().lookup("#palette-interior")).setValue(Color.WHITE);
+                escape(cancelled);
+                return null;
+            });
+            fx(() -> { assertFalse(cancelled.isShowing()); assertNull(cancelled.getResult()); return null; });
+        } finally { fx(() -> { cancelled.close(); return null; }); }
+    }
+
     @Test void palettePreviewRetainsLastValidGradientUntilAllDraftsAreCorrected() throws Exception {
         var dialog = fx(() -> FractalDialogs.paletteDialog(owner, List.of(
-                new ColorStop(0, 0xff000000), new ColorStop(1, 0xffffffff))));
+                new ColorStop(0, 0xff000000), new ColorStop(1, 0xffffffff)), 0xFF000000));
         try {
             fx(() -> { dialog.show(); return null; });
             fx(() -> {
@@ -260,7 +293,7 @@ class FractalDialogsFxTest {
                 primary(dialog).fire();
                 assertFalse(dialog.isShowing());
                 assertEquals(List.of(new ColorStop(.25, 0xff0000ff), new ColorStop(1, 0xffffffff)),
-                        dialog.getResult());
+                        dialog.getResult().stops());
                 return null;
             });
         } finally { fx(() -> { dialog.close(); return null; }); }

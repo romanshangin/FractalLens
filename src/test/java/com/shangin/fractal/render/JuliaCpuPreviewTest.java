@@ -27,7 +27,7 @@ class JuliaCpuPreviewTest {
         ColoringStrategy coloring = DENDRITE.coloring().createStrategy();
         int[] reference = reference(job, coloring);
         int[] filtered = new int[reference.length];
-        JuliaBrightPointFilter.apply(reference, filtered, job.width(), job.height());
+        JuliaBrightPointFilter.apply(reference, filtered, job.width(), job.height(), escaped(job));
         try (var preview = new JuliaCpuPreview()) {
             int[] colors = new int[reference.length];
             var frame = preview.render(job, 1, coloring, false, colors, () -> false);
@@ -74,7 +74,7 @@ class JuliaCpuPreviewTest {
                 RenderJob coarse = JuliaCpuPreview.coarseJob(job, scale);
                 int[] samples = reference(coarse, coloring);
                 int[] filtered = new int[samples.length];
-                JuliaBrightPointFilter.apply(samples, filtered, coarse.width(), coarse.height());
+                JuliaBrightPointFilter.apply(samples, filtered, coarse.width(), coarse.height(), escaped(coarse));
                 int[] colors = new int[job.width() * job.height()];
                 var frame = preview.render(job, scale, coloring, true, colors, () -> false);
                 assertEquals(scale, frame.scale());
@@ -162,6 +162,49 @@ class JuliaCpuPreviewTest {
 
     private static RenderJob job(FractalScene scene, int width, int height, int iterations) {
         return new RenderJob(FormulaDefinition.forScene(scene), scene.viewport(), width, height, iterations);
+    }
+
+    private static java.util.function.IntPredicate escaped(RenderJob job) throws InterruptedException {
+        try (var backend = new DirectDoubleRenderBackend()) {
+            return backend.render(RenderFrame.create(job), () -> false, region -> {}, null).samplePlane()::escaped;
+        }
+    }
+
+    @Test
+    void theFilterKeepsALightInteriorPixel() throws Exception {
+        // c = 0 fills the unit disk; small and coarse frames leave a single light interior
+        // sample among darker escaped ones, which the filter must not mistake for an artifact.
+        FractalScene disk = FractalScene.create(FractalPreset.JULIA, PalettePreset.PORCELAIN)
+                .withJuliaParameters(new JuliaParameters(0, 0));
+        disk = disk.withColoring(new com.shangin.fractal.scene.ColoringSettings(PalettePreset.PORCELAIN,
+                disk.coloring().colorScale(), 0.95));
+        ColoringStrategy coloring = disk.coloring().createStrategy();
+        int isolated = 0;
+        try (var preview = new JuliaCpuPreview(); var backend = new DirectDoubleRenderBackend()) {
+            for (int size = 3; size <= 41; size++) {
+                RenderJob job = job(disk, size, size, 300);
+                var plane = backend.render(RenderFrame.create(job), () -> false, region -> {}, null).samplePlane();
+                int[] colors = new int[size * size];
+                preview.render(job, 1, coloring, true, colors, () -> false);
+                for (int index = 0; index < colors.length; index++) {
+                    if (plane.escaped(index)) continue;
+                    assertEquals(0xFFFFFFFF, colors[index], "Interior pixel " + index + " at size " + size);
+                    if (isolatedInterior(plane, size, index)) isolated++;
+                }
+            }
+        }
+        assertTrue(isolated > 0, "The fixture must contain an interior pixel without interior neighbors");
+    }
+
+    private static boolean isolatedInterior(SamplePlane plane, int width, int index) {
+        int x = index % width, y = index / width;
+        if (x == 0 || y == 0 || x == width - 1 || y == plane.size() / width - 1) return false;
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if ((dx != 0 || dy != 0) && !plane.escaped(index + dy * width + dx)) return false;
+            }
+        }
+        return true;
     }
 
     private static int[] reference(RenderJob job, ColoringStrategy coloring) throws InterruptedException {

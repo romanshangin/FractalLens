@@ -4,6 +4,7 @@ import com.shangin.fractal.app.BookmarkStore;
 import com.shangin.fractal.render.RenderTarget;
 
 import com.shangin.fractal.coloring.ColorStop;
+import com.shangin.fractal.coloring.InteriorColor;
 import javafx.scene.control.Control;
 import com.shangin.fractal.scene.JuliaParameters;
 import javafx.event.ActionEvent;
@@ -79,14 +80,17 @@ final class FractalDialogs {
                 + (deepZoom ? " High-precision deep zoom is active." : "");
     }
 
-    static void palette(Window owner, List<ColorStop> stops, Consumer<List<ColorStop>> apply) {
+    static final String PALETTE_HINT = "Choose colors and their positions along the gradient, from 0 to 1, "
+            + "and the color of points that belong to the set. Orbit Trap coloring keeps its own colors.";
+
+    static void palette(Window owner, List<ColorStop> stops, int interiorColor, Consumer<PaletteEdit> apply) {
         if (MacParameterSheet.hasOpenSheet(owner) || PALETTES.containsKey(owner)) return;
         if (!nativeDialog(() -> {
-            var sheet = MacPaletteSheet.show(owner, stops, apply);
+            var sheet = MacPaletteSheet.show(owner, stops, interiorColor, apply);
             PALETTES.put(owner, sheet::close);
             sheet.onClosed(() -> PALETTES.remove(owner));
         })) {
-            var dialog = paletteDialog(owner, stops);
+            var dialog = paletteDialog(owner, stops, interiorColor);
             PALETTES.put(owner, dialog::close);
             dialog.setOnHidden(event -> {
                 PALETTES.remove(owner);
@@ -402,12 +406,12 @@ final class FractalDialogs {
         return dialog;
     }
 
-    static Optional<List<ColorStop>> palette(Window owner, List<ColorStop> stops) {
-        return paletteDialog(owner, stops).showAndWait();
+    static Optional<PaletteEdit> palette(Window owner, List<ColorStop> stops, int interiorColor) {
+        return paletteDialog(owner, stops, interiorColor).showAndWait();
     }
 
-    static Dialog<List<ColorStop>> paletteDialog(Window owner, List<ColorStop> stops) {
-        Dialog<List<ColorStop>> dialog = new Dialog<>();
+    static Dialog<PaletteEdit> paletteDialog(Window owner, List<ColorStop> stops, int interiorColor) {
+        Dialog<PaletteEdit> dialog = new Dialog<>();
         dialog.setTitle("Edit Palette");
         var preview = new javafx.scene.image.ImageView();
         preview.setId("palette-preview");
@@ -425,11 +429,17 @@ final class FractalDialogs {
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setPrefViewportHeight(Math.min(280, Math.max(150, stops.size() * 46 + 42)));
-        Label hint = new Label("Choose colors and their positions along the gradient, from 0 to 1.");
+        Label hint = new Label(PALETTE_HINT);
         hint.setWrapText(true);
         hint.getStyleClass().add("dialog-hint");
+        javafx.scene.control.ColorPicker interior =
+                new javafx.scene.control.ColorPicker(PaletteStopEditor.toColor(interiorColor));
+        interior.setId("palette-interior");
+        Label interiorLabel = label("Interior color", interior);
+        javafx.scene.layout.HBox interiorRow = new javafx.scene.layout.HBox(12, interiorLabel, interior);
+        interiorRow.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         Label error = errorLabel();
-        VBox content = new VBox(14, hint, preview, scroll, error);
+        VBox content = new VBox(14, hint, preview, scroll, interiorRow, error);
         VBox.setVgrow(scroll, Priority.ALWAYS);
         content.getStyleClass().add("dialog-body");
         dialog.getDialogPane().setContent(content);
@@ -453,7 +463,9 @@ final class FractalDialogs {
                 if (error.isVisible()) clearError(dialog, error);
             }
         });
-        dialog.setResultConverter(button -> button == apply ? editor.getStops() : null);
+        // The interior color is opaque; the picker's custom colors may carry alpha.
+        dialog.setResultConverter(button -> button == apply ? new PaletteEdit(editor.getStops(),
+                0xFF000000 | PaletteStopEditor.toArgb(interior.getValue())) : null);
         dialog.initModality(Modality.NONE);
         return dialog;
     }
@@ -468,7 +480,8 @@ final class FractalDialogs {
                 + "open one to switch to it, and Undo to return.\n"
                 + "Each fractal returns to the view it was last left at, also after a restart; "
                 + "choosing the active fractal again resets its view.\n"
-                + "Choose a palette in Color.\n"
+                + "Choose a palette in Color. Edit Palette also sets the color of points that belong to the set; "
+                + "Orbit Trap coloring keeps its own colors.\n"
                 + "For Julia, edit both constant components in Render; Reset to Defaults restores -0.8 and 0.156 before Apply.\n"
                 + "Render → Julia GPU renders Julia on the GPU in one fast pass. The image is approximate "
                 + "near the set boundary and cannot be exported; turn it off for the exact image.\n"

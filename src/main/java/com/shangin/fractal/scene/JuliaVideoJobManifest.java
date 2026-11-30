@@ -1,5 +1,7 @@
 package com.shangin.fractal.scene;
 
+import com.shangin.fractal.coloring.InteriorColor;
+
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +23,15 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
                                     int averageBitrate) {
     public static final int DEFAULT_MP4_BITRATE = 20_000_000;
     public static final int MAX_MP4_BITRATE = 240_000_000;
-    public static final int CURRENT_SCHEMA_VERSION = 2;
+    /** PNG sequences with the black interior, the colors earlier readers render. */
+    static final int PNG_SCHEMA_VERSION = 1;
+    /** MP4 with the black interior. */
+    static final int MP4_SCHEMA_VERSION = 2;
+    /**
+     * Any format with another interior color. Readers of versions 1 and 2 would render the
+     * interior black, so they must reject the job instead of resuming it.
+     */
+    public static final int CURRENT_SCHEMA_VERSION = 3;
     public static final String KIND = "juliaParameterVideoJob";
     /** Largest manifest in UTF-8 bytes, the encoding it is stored in. */
     public static final int MAX_JSON_BYTES = 1_048_576;
@@ -87,11 +97,16 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         return write(video, timelineAlgorithm, antialiasAlgorithm, averageBitrate);
     }
 
+    private static int schemaVersion(JuliaVideo video) {
+        if (video.baseScene().coloring().interiorColor() != InteriorColor.DEFAULT) return CURRENT_SCHEMA_VERSION;
+        return video.format().requiresEvenDimensions() ? MP4_SCHEMA_VERSION : PNG_SCHEMA_VERSION;
+    }
+
     private static String write(JuliaVideo video, String timelineAlgorithm, String antialiasAlgorithm,
                                 int averageBitrate) {
         StringBuilder json = new StringBuilder(2_048);
         json.append("{\n")
-                .append("  \"schemaVersion\": ").append(averageBitrate == 0 ? 1 : CURRENT_SCHEMA_VERSION).append(",\n")
+                .append("  \"schemaVersion\": ").append(schemaVersion(video)).append(",\n")
                 .append("  \"kind\": ").append(FractalSceneJson.quoted(KIND)).append(",\n")
                 .append("  \"timelineAlgorithm\": ").append(FractalSceneJson.quoted(timelineAlgorithm)).append(",\n")
                 .append("  \"scene\": ").append(indented(FractalSceneJson.write(video.baseScene()))).append(",\n")
@@ -157,7 +172,7 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         try {
             Map<String, Object> root = FractalSceneJson.object(FractalSceneJson.parse(json), "root");
             int version = FractalSceneJson.integer(FractalSceneJson.required(root, "schemaVersion"), "schemaVersion");
-            if (version != 1 && version != CURRENT_SCHEMA_VERSION) {
+            if (version < PNG_SCHEMA_VERSION || version > CURRENT_SCHEMA_VERSION) {
                 throw new IllegalArgumentException("Unsupported job manifest schema version: " + version);
             }
             String kind = FractalSceneJson.string(FractalSceneJson.required(root, "kind"), "kind");
@@ -226,8 +241,9 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
                     + " disagrees with the timeline's " + video.frameCount());
         }
         boolean mp4 = video.format().requiresEvenDimensions();
-        if (mp4 != (version == CURRENT_SCHEMA_VERSION)) {
-            throw new IllegalArgumentException("Manifest schema version does not match the output format");
+        if (version != schemaVersion(video)) {
+            throw new IllegalArgumentException(
+                    "Manifest schema version does not match the output format and interior color");
         }
         int bitrate = mp4 ? FractalSceneJson.integer(
                 FractalSceneJson.required(output, "averageBitrate"), "averageBitrate") : 0;

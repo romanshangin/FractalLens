@@ -334,10 +334,17 @@ confirmation, with No, Return as the default/Escape action; Yes, Close cancels t
 export and continues shutdown. macOS system Quit uses the same close-request path.
 
 Color → Palette order: default Ice, Ocean, Fire, Plasma, Forest, Grayscale,
-Aurora, Sunset, Twilight, Coral, Desert, Emerald, Amethyst, Copper, Blue & Gold.
-The eight Aurora–Copper presets deepen shadows and brighten/saturate highlights.
-Blue & Gold cycles navy, blue, cyan, cream, gold, orange and brown. Built-ins have
-at least five distinct stops; custom palettes may have two.
+Aurora, Sunset, Twilight, Coral, Desert, Emerald, Amethyst, Copper, Blue & Gold,
+Porcelain. The eight Aurora–Copper presets deepen shadows and brighten/saturate
+highlights. Blue & Gold cycles navy, blue, cyan, cream, gold, orange and brown.
+Porcelain shades from paper white to deep ink blue around a white set. Built-ins
+have at least five distinct stops; custom palettes may have two.
+
+Each palette also has an interior color for points that belong to the set:
+black for all presets except Porcelain (white). Choosing a preset applies its
+gradient and its interior color. Edit Palette edits both: the color stops and,
+below them, the interior color, which is always opaque (alpha chosen in the
+color panel is dropped). Orbit Trap coloring ignores the interior color.
 
 Color → Reset Colors to Defaults restores the startup Ice palette and its
 original stops, the default color scale, and zero offset. It turns off histogram
@@ -1108,7 +1115,7 @@ messages through AppKit when the bridge is available:
 | Export PNG dimensions | Native two-field sheet with the shared memory-budget validation and live size estimate | JavaFX owner-modal form with the same validation, invalid-field selection and estimate |
 | Render/export/bookmark/preset errors | Asynchronous `NSAlert` sheet | JavaFX owner-modal alert |
 | Close while exporting (including system Quit) | Asynchronous `NSAlert` decision; Return/Escape defaults to returning | JavaFX owner-modal decision |
-| Edit Palette | Nonmodal native panel with position fields, color wells, add/remove and live gradient preview | Nonmodal JavaFX editor with the same preview |
+| Edit Palette | Nonmodal native panel with position fields, color wells, add/remove, live gradient preview and an interior color well | Nonmodal JavaFX editor with the same preview and an interior color picker |
 | Help | Nonmodal native scrollable text panel | Nonmodal JavaFX Help window |
 | Interesting Places | Nonmodal resizable child `NSPanel` with an `NSCollectionView` of places by fractal; previews rendered in Java at the panel's backing scale | Nonmodal JavaFX window with the same content |
 | PNG destination / overwrite decision | JavaFX `FileChooser` system save panel | Platform system save panel |
