@@ -6,6 +6,12 @@ layout(local_size_x = 8, local_size_y = 8) in;
 layout(std430, binding = 0) readonly buffer Axes { float axes[]; };
 layout(std430, binding = 1) readonly buffer Palette { uint palette[]; };
 layout(std430, binding = 2) writeonly buffer Colors { uint colors[]; };
+// Escape mode 1 (bright-point pass on the GPU): the filter pass's output first receives each
+// pixel's escape flag, which that pass reads for its own pixel only before overwriting it.
+layout(std430, binding = 3) writeonly buffer EscapeFlags { uint escapeFlags[]; };
+// Escape mode 2 (no room for that output): one bit per escaped pixel, zeroed by the host and
+// read back so the caller can run the bright-point filter on the CPU.
+layout(std430, binding = 4) buffer EscapeBits { uint escapeBits[]; };
 layout(push_constant) uniform Settings {
     uint width;
     uint height;
@@ -18,9 +24,9 @@ layout(push_constant) uniform Settings {
     uint ascendingLast;
     int descendingBias;
     uint descendingLast;
+    uint interiorColor;
+    uint escapeMode;
 } p;
-
-const uint INSIDE_COLOR = 0xff000000u;
 
 uint phaseCode(float value) {
     float scaled = value * p.colorScale;
@@ -64,8 +70,10 @@ void main() {
         }
     }
     uint pixel = y * p.width + x;
+    if (p.escapeMode == 1u) escapeFlags[pixel] = escaped ? 1u : 0u;
+    else if (p.escapeMode == 2u && escaped) atomicOr(escapeBits[pixel >> 5u], 1u << (pixel & 31u));
     if (!escaped) {
-        colors[pixel] = INSIDE_COLOR;
+        colors[pixel] = p.interiorColor;
         return;
     }
     float smoothIteration = float(iteration) + 1.0 - log2(0.5 * log(zr * zr + zi * zi));

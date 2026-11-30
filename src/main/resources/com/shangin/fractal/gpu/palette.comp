@@ -13,6 +13,7 @@ layout(push_constant) uniform Parameters {
     uint ascendingLast;
     int descendingBias;
     uint descendingLast;
+    uint interiorColor;
 } p;
 
 uint colorFor(uint phase) {
@@ -43,7 +44,7 @@ void main() {
         if (i >= p.pixelCount) return;
         uint escaped = base[(p.pixelCount + 1u) / 2u + i / 32u];
         uint phase = (base[i / 2u] >> ((i & 1u) * 16u)) & 65535u;
-        colors[i] = (escaped & (1u << (i & 31u))) == 0u ? 0xff000000u : colorFor(phase);
+        colors[i] = (escaped & (1u << (i & 31u))) == 0u ? p.interiorColor : colorFor(phase);
     } else {
         if (i >= p.aaCount) return;
         uint pixel = aa[4u * i];
@@ -54,7 +55,9 @@ void main() {
         uint alpha = 0u;
         for (uint s = 0u; s < count; s++) {
             if ((escaped & (1u << s)) == 0u) {
-                alpha += 255u;
+                alpha += p.interiorColor >> 24u;
+                sum += vec3(linearChannel((p.interiorColor >> 16u) & 255u),
+                            linearChannel((p.interiorColor >> 8u) & 255u), linearChannel(p.interiorColor & 255u));
             } else {
                 uint phase = (aa[offset + s / 2u] >> ((s & 1u) * 16u)) & 65535u;
                 uint color = colorFor(phase);

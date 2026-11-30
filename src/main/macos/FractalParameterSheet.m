@@ -12,6 +12,7 @@
 @property BOOL modeless;
 @property NSMutableArray<NSTextField *> *positions;
 @property NSMutableArray<NSColorWell *> *colors;
+@property NSColorWell *interior;
 @property NSStackView *paletteRows;
 @property NSMutableArray<NSButton *> *removeButtons;
 @property NSMutableArray<NSPopUpButton *> *choices;
@@ -139,6 +140,21 @@ static NSString *firstDraft(FractalParameterSession *session) {
     return [drafts componentsJoinedByString:@"\n"];
 }
 
+static NSString *argbString(NSColorWell *well) {
+    NSColor *color = [well.color colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    uint32_t value = ((uint32_t)lround(color.alphaComponent * 255) << 24)
+            | ((uint32_t)lround(color.redComponent * 255) << 16)
+            | ((uint32_t)lround(color.greenComponent * 255) << 8)
+            | (uint32_t)lround(color.blueComponent * 255);
+    return [NSString stringWithFormat:@"%d", (int32_t)value];
+}
+
+static NSColor *argbColor(int32_t argb) {
+    return [NSColor colorWithSRGBRed:((argb >> 16) & 255) / 255.0
+            green:((argb >> 8) & 255) / 255.0 blue:(argb & 255) / 255.0
+            alpha:((uint32_t)argb >> 24) / 255.0];
+}
+
 static NSString *secondDraft(FractalParameterSession *session) {
     // Settings text fields are joined with the same unit separator that Java splits at.
     if (session.textFields) {
@@ -151,15 +167,11 @@ static NSString *secondDraft(FractalParameterSession *session) {
             session.second.stringValue, session.third.stringValue];
     if (!session.colors) return session.second ? session.second.stringValue : @"";
     NSMutableArray *drafts = [NSMutableArray new];
-    for (NSColorWell *well in session.colors) {
-        NSColor *color = [well.color colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
-        uint32_t value = ((uint32_t)lround(color.alphaComponent * 255) << 24)
-                | ((uint32_t)lround(color.redComponent * 255) << 16)
-                | ((uint32_t)lround(color.greenComponent * 255) << 8)
-                | (uint32_t)lround(color.blueComponent * 255);
-        [drafts addObject:[NSString stringWithFormat:@"%d", (int32_t)value]];
-    }
-    return [drafts componentsJoinedByString:@"\n"];
+    for (NSColorWell *well in session.colors) [drafts addObject:argbString(well)];
+    NSString *colors = [drafts componentsJoinedByString:@"\n"];
+    // The palette editor appends its interior color; Java splits it off at the unit separator.
+    return session.interior ? [NSString stringWithFormat:@"%@\x1f%@", colors, argbString(session.interior)]
+            : colors;
 }
 
 static void complete(FractalParameterSession *session, BOOL accepted) {
@@ -173,6 +185,8 @@ static void complete(FractalParameterSession *session, BOOL accepted) {
         if (well.isActive) [[NSColorPanel sharedColorPanel] orderOut:nil];
         [well deactivate];
     }
+    if (session.interior.isActive) [[NSColorPanel sharedColorPanel] orderOut:nil];
+    [session.interior deactivate];
     if (session.cancelled) return;
     BOOL attached;
     JNIEnv *env = sheetEnvironment(session.vm, &attached);
@@ -300,7 +314,9 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
     [self updatePreview];
 }
 - (void)colorChanged:(id)sender {
-    (void)sender;
+    // The interior color is opaque; drop any alpha chosen in the shared color panel.
+    if (sender == self.interior && self.interior.color.alphaComponent < 1)
+        self.interior.color = [self.interior.color colorWithAlphaComponent:1];
     [self updatePreview];
 }
 - (void)apply:(id)sender {
@@ -366,9 +382,7 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
     field.target = self;
     field.action = @selector(apply:);
     NSColorWell *well = [NSColorWell new];
-    well.color = [NSColor colorWithSRGBRed:((argb >> 16) & 255) / 255.0
-            green:((argb >> 8) & 255) / 255.0 blue:(argb & 255) / 255.0
-            alpha:((uint32_t)argb >> 24) / 255.0];
+    well.color = argbColor(argb);
     well.accessibilityLabel = @"Color stop color";
     [NSColorPanel sharedColorPanel].showsAlpha = YES;
     well.target = self;
@@ -590,7 +604,22 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_open
         session.preview.imageScaling = NSImageScaleAxesIndependently;
         session.preview.accessibilityLabel = @"Live palette gradient preview";
         [session.preview.heightAnchor constraintEqualToConstant:28].active = YES;
-        NSStackView *palette = [NSStackView stackViewWithViews:@[session.preview, scroll, add]];
+        NSMutableArray *paletteViews = [NSMutableArray arrayWithObjects:session.preview, scroll, add, nil];
+        if (thirdTitle.length > 0) {
+            session.interior = [NSColorWell new];
+            session.interior.color = argbColor([nativeString(env, third) intValue]);
+            session.interior.identifier = nativeString(env, thirdId);
+            session.interior.accessibilityLabel = thirdTitle;
+            session.interior.target = session;
+            session.interior.action = @selector(colorChanged:);
+            [session.interior.widthAnchor constraintEqualToConstant:100].active = YES;
+            [session.interior.heightAnchor constraintEqualToConstant:28].active = YES;
+            NSStackView *interiorRow = [NSStackView stackViewWithViews:@[label(thirdTitle), session.interior]];
+            interiorRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+            interiorRow.spacing = 12;
+            [paletteViews addObject:interiorRow];
+        }
+        NSStackView *palette = [NSStackView stackViewWithViews:paletteViews];
         palette.orientation = NSUserInterfaceLayoutOrientationVertical;
         palette.alignment = NSLayoutAttributeLeading;
         palette.spacing = 8;
@@ -654,6 +683,8 @@ JNIEXPORT void JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_dispose
         if (well.isActive) [[NSColorPanel sharedColorPanel] orderOut:nil];
         [well deactivate];
     }
+    if (session.interior.isActive) [[NSColorPanel sharedColorPanel] orderOut:nil];
+    [session.interior deactivate];
     if (session.modeless) [session.owner removeChildWindow:session.panel];
     if (!session.finished) {
         if (session.modeless) [session.panel orderOut:nil];

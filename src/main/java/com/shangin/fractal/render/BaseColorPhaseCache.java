@@ -60,6 +60,7 @@ public final class BaseColorPhaseCache {
     }
 
     public void recolorInto(int[] colors, SmoothColorLookup lookup) {
+        int interior = lookup.interiorColor();
         IntStream.range(0, escaped.length).parallel().forEach(wordIndex -> {
             int from = wordIndex * Long.SIZE;
             int to = Math.min(phases.length, from + Long.SIZE);
@@ -67,7 +68,7 @@ public final class BaseColorPhaseCache {
             for (int index = from; index < to; index++) {
                 colors[index] = (ready & 1L << (index - from)) != 0
                         ? lookup.color(phases[index])
-                        : 0xFF000000;
+                        : interior;
             }
         });
     }

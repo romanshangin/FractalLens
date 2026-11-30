@@ -157,6 +157,19 @@ final class AppKitParameterProbe {
         return MemorySegment.ofAddress(handle);
     }
 
+    /** Sets a color well of the sheet as the color panel would and sends the well's action. */
+    static void chooseColor(MacParameterSheet<?> sheet, String wellName, double red, double green, double blue,
+                            double alpha) throws Exception {
+        var well = field(sheet, wellName);
+        var color = (MemorySegment) AppKitMenuProbe.message(AppKitMenuProbe.objcClass("NSColor"),
+                "colorWithSRGBRed:green:blue:alpha:", ADDRESS,
+                new java.lang.foreign.MemoryLayout[]{JAVA_DOUBLE, JAVA_DOUBLE, JAVA_DOUBLE, JAVA_DOUBLE},
+                red, green, blue, alpha);
+        AppKitMenuProbe.message(well, "setColor:", null, new java.lang.foreign.MemoryLayout[]{ADDRESS}, color);
+        AppKitMenuProbe.message(session(sheet), "colorChanged:", null,
+                new java.lang.foreign.MemoryLayout[]{ADDRESS}, well);
+    }
+
     static MemorySegment field(MacParameterSheet<?> sheet, String name) throws Exception {
         return (MemorySegment) AppKitMenuProbe.message(session(sheet), name, ADDRESS);
     }

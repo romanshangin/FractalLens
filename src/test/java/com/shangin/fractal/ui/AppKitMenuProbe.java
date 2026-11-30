@@ -112,6 +112,11 @@ final class AppKitMenuProbe {
         return (MemorySegment) getClass.invokeExact(arena.allocateFrom(name));
     }
 
+    static MemorySegment objcClass(String name) {
+        try { return objcClass(name, Arena.global()); }
+        catch (Throwable error) { throw new AssertionError("AppKit probe: class " + name, error); }
+    }
+
     static MemorySegment session(FractalContextMenu owner) throws Exception {
         var field = FractalContextMenu.class.getDeclaredField("nativeMenu");
         field.setAccessible(true);

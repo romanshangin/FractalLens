@@ -126,7 +126,14 @@ worker takes the request), `cpu_preview_x<scale>` (the whole CPU preview, whose
 name carries the frame's scale `s`: one sample per `s` by `s` canvas pixels),
 `cpu_preview_samples` (calculation, coloring and bright-point filter before
 enlargement), and `cpu_preview_ready` → `cpu_preview_callback` (the FX queue).
-`approximate_copy` and `approximate_publish` are as above. A CPU map's trial
+`approximate_copy` and `approximate_publish` are as above.
+A GPU map frame that asks for the bright-point filter when neither the filter's
+output nor its escape bits fit the GPU memory budget is recorded with these CPU
+stages too: the kernel decides before any upload or dispatch, and the worker
+renders that frame once on the CPU. `cpu_preview_worker_start` then keeps the time
+the worker took the request, so the short refused GPU call counts as worker time
+(within `cpu_preview_ready − cpu_preview_worker_start`), not as waiting for the
+worker. A CPU map's trial
 ends when the committed target's exact frame is complete and the view is idle;
 the main render's `complete` mark after `map_committed` gives
 `commit_to_exact_complete_ms` and `release_to_exact_complete_ms`. Opening a CPU

@@ -98,11 +98,11 @@ class DialogRoutingFallbackFxTest {
     }
 
     @Test void paletteAndHelpAreModelessAndPreviewUpdatesWithoutApplying() throws Exception {
-        var result = new CompletableFuture<List<ColorStop>>();
+        var result = new CompletableFuture<PaletteEdit>();
         fx(() -> {
             var stops = List.of(new ColorStop(0, 0xff000000), new ColorStop(1, 0xffffffff));
-            FractalDialogs.palette(owner, stops, result::complete);
-            FractalDialogs.palette(owner, stops, ignored -> fail("Duplicate palette"));
+            FractalDialogs.palette(owner, stops, 0xFF000000, result::complete);
+            FractalDialogs.palette(owner, stops, 0xFF000000, ignored -> fail("Duplicate palette"));
             FractalDialogs.help(owner);
             var palette = pane("Edit Palette");
             assertEquals(Modality.NONE, ((Stage) palette.getScene().getWindow()).getModality());
@@ -116,7 +116,7 @@ class DialogRoutingFallbackFxTest {
             primary(palette);
             return null;
         });
-        assertEquals(0.4, result.get(10, TimeUnit.SECONDS).getFirst().position());
+        assertEquals(0.4, result.get(10, TimeUnit.SECONDS).stops().getFirst().position());
     }
 
     @Test void closeConfirmationReturnsCancellationAndErrorsRemainDismissible() throws Exception {

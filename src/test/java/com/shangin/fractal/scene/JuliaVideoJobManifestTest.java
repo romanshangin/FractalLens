@@ -193,6 +193,38 @@ class JuliaVideoJobManifestTest {
         assertRejected(collapsed);
     }
 
+    @Test
+    void anInteriorColorOtherThanBlackNeedsAVersionEarlierReadersReject() {
+        for (VideoFormat format : VideoFormat.values()) {
+            JuliaVideo black = antialiasedSlowdown(format);
+            JuliaVideo teal = withInteriorColor(black, 0xFF108080);
+            String blackJson = JuliaVideoJobManifest.create(black, AA).write();
+            String tealJson = JuliaVideoJobManifest.create(teal, AA).write();
+            int blackVersion = format == VideoFormat.PNG_SEQUENCE ? 1 : 2;
+
+            assertTrue(blackJson.contains("\"schemaVersion\": " + blackVersion + ","), format.name());
+            assertTrue(tealJson.contains("\"schemaVersion\": 3,"), format.name());
+            assertEquals(tealJson, JuliaVideoJobManifest.read(tealJson).write());
+            assertEquals(0xFF108080, JuliaVideoJobManifest.read(tealJson).video().baseScene().coloring().interiorColor());
+            assertRejected(tealJson.replace("\"schemaVersion\": 3,", "\"schemaVersion\": " + blackVersion + ","));
+            assertRejected(blackJson.replace("\"schemaVersion\": " + blackVersion + ",", "\"schemaVersion\": 3,"));
+        }
+        JuliaVideoJobManifest blackPng = JuliaVideoJobManifest.create(antialiasedSlowdown(VideoFormat.PNG_SEQUENCE), AA);
+        JuliaVideoJobManifest tealPng = JuliaVideoJobManifest.create(
+                withInteriorColor(antialiasedSlowdown(VideoFormat.PNG_SEQUENCE), 0xFF108080), AA);
+        assertTrue(blackPng.canResume(JuliaVideoJobManifest.read(blackPng.write())),
+                "Earlier black-interior PNG jobs still resume");
+        assertTrue(tealPng.canResume(JuliaVideoJobManifest.read(tealPng.write())));
+        assertFalse(tealPng.canResume(blackPng), "A new interior color is a new job");
+        assertRejected(blackPng.write().replace("\"schemaVersion\": 1,", "\"schemaVersion\": 4,"));
+    }
+
+    private static JuliaVideo withInteriorColor(JuliaVideo video, int interiorColor) {
+        FractalScene scene = video.baseScene().withColoring(video.baseScene().coloring().withInteriorColor(interiorColor));
+        return new JuliaVideo(scene, video.path(), video.timing(), video.durationSeconds(), video.framesPerSecond(),
+                video.width(), video.height(), video.quality(), video.format());
+    }
+
     private static void assertRejected(String json) {
         assertThrows(IllegalArgumentException.class, () -> JuliaVideoJobManifest.read(json));
     }

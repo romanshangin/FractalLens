@@ -574,12 +574,16 @@ public final class AntialiasSampleCache {
         double red = 0, green = 0, blue = 0;
         for (int index = from; index < to; index++) {
             boolean escaped = (escapedMask & 1 << (index - from)) != 0;
-            int color = escaped ? lookup.color(phases[index]) : 0xFF000000;
+            int color = escaped ? lookup.color(phases[index]) : lookup.interiorColor();
             alpha += color >>> 24;
             if (escaped) {
                 red += lookup.linearRed(phases[index]);
                 green += lookup.linearGreen(phases[index]);
                 blue += lookup.linearBlue(phases[index]);
+            } else {
+                red += lookup.linearInteriorRed();
+                green += lookup.linearInteriorGreen();
+                blue += lookup.linearInteriorBlue();
             }
         }
         int count = to - from;

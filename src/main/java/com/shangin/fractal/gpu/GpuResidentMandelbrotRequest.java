@@ -60,6 +60,8 @@ public final class GpuResidentMandelbrotRequest {
     float colorScale() { return (float) coloring.colorScale(); }
     GradientPalette palette() { return palette; }
     PaletteOffset offset() { return offset; }
+
+    int interiorColor() { return coloring.interiorColor(); }
     int[] colors() { return colors; }
 
     void writeAxes(FloatBuffer target) {

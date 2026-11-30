@@ -8,18 +8,25 @@ import com.shangin.fractal.coloring.ColorStop;
 import com.shangin.fractal.coloring.GradientPalette;
 import com.shangin.fractal.coloring.OrbitTrap;
 import com.shangin.fractal.coloring.OrbitTrapColoring;
+import com.shangin.fractal.coloring.InteriorColor;
 import com.shangin.fractal.render.SamplePlane;
 
 import java.util.Objects;
 
-/** Immutable parameters used to construct a coloring strategy. */
+/**
+ * Immutable parameters used to construct a coloring strategy.
+ *
+ * @param interiorColor opaque ARGB color of points that never escape; orbit-trap coloring
+ *                      keeps its own color for points without trap data and ignores it
+ */
 public record ColoringSettings(
         PalettePreset palette,
         java.util.List<ColorStop> paletteStops,
         double colorScale,
         double offset,
         boolean histogramColoring,
-        OrbitTrap orbitTrap
+        OrbitTrap orbitTrap,
+        int interiorColor
 ) {
     public static final double DEFAULT_COLOR_SCALE = SmoothPaletteColoring.DEFAULT_COLOR_SCALE;
 
@@ -37,20 +44,35 @@ public record ColoringSettings(
         if (!Double.isFinite(offset)) {
             throw new IllegalArgumentException("Color offset must be finite");
         }
+        InteriorColor.requireOpaque(interiorColor);
     }
 
+    public ColoringSettings(
+            PalettePreset palette, java.util.List<ColorStop> paletteStops, double colorScale, double offset,
+            boolean histogramColoring, OrbitTrap orbitTrap
+    ) {
+        this(palette, paletteStops, colorScale, offset, histogramColoring, orbitTrap, InteriorColor.DEFAULT);
+    }
+
+    /** The preset's gradient and interior color with default scale and offset. */
     public ColoringSettings(PalettePreset palette) {
-        this(palette, palette.stops(), DEFAULT_COLOR_SCALE, 0.0, false, OrbitTrap.NONE);
+        this(palette, palette.stops(), DEFAULT_COLOR_SCALE, 0.0, false, OrbitTrap.NONE, palette.interiorColor());
     }
 
     public ColoringSettings(PalettePreset palette, double colorScale, double offset) {
-        this(palette, palette.stops(), colorScale, offset, false, OrbitTrap.NONE);
+        this(palette, palette.stops(), colorScale, offset, false, OrbitTrap.NONE, palette.interiorColor());
     }
 
     public ColoringSettings(
             PalettePreset palette, double colorScale, double offset, boolean histogramColoring
     ) {
-        this(palette, palette.stops(), colorScale, offset, histogramColoring, OrbitTrap.NONE);
+        this(palette, palette.stops(), colorScale, offset, histogramColoring, OrbitTrap.NONE,
+                palette.interiorColor());
+    }
+
+    /** These settings with another interior color. */
+    public ColoringSettings withInteriorColor(int color) {
+        return new ColoringSettings(palette, paletteStops, colorScale, offset, histogramColoring, orbitTrap, color);
     }
 
     private GradientPalette createPalette() {
@@ -64,7 +86,8 @@ public record ColoringSettings(
         return new SmoothPaletteColoring(
                 createPalette(),
                 colorScale,
-                offset
+                offset,
+                interiorColor
         );
     }
 
@@ -86,7 +109,8 @@ public record ColoringSettings(
      */
     public ColoringStrategy createProgressiveStrategy(HistogramPaletteColoring completedReference) {
         if (dependsOnCompletedFrame() && completedReference != null) {
-            ColoringStrategy carried = completedReference.forProgressivePixels(createPalette(), offset, colorScale);
+            ColoringStrategy carried = completedReference.forProgressivePixels(
+                    createPalette(), offset, interiorColor, colorScale);
             if (carried != null) return carried;
         }
         return createStrategy();
@@ -95,7 +119,7 @@ public record ColoringSettings(
     /** Builds the optional second-pass mapping once the whole frame is available. */
     public ColoringStrategy createStrategy(SamplePlane data) {
         return dependsOnCompletedFrame()
-                ? new HistogramPaletteColoring(createPalette(), offset, data)
+                ? new HistogramPaletteColoring(createPalette(), offset, interiorColor, data)
                 : createStrategy();
     }
 }

@@ -55,7 +55,7 @@ final class MacFormSheet<T> extends MacParameterSheet<T> {
                         + "PNG uses up to roughly width × height × 4 bytes before compression.",
                 "Width (pixels)", "Height (pixels)", "export-width", "export-height",
                 Integer.toString(target.width()), Integer.toString(target.height()),
-                ExportTargetInput.ERROR, "Export…", false);
+                ExportTargetInput.ERROR, "Export…");
         return sheet;
     }
 

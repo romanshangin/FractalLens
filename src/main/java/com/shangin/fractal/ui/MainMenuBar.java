@@ -372,12 +372,15 @@ final class MainMenuBar extends MenuBar {
     }
 
     private void showPalette() {
-        FractalDialogs.palette(stage, paletteStops, stops -> {
-            if (!stops.equals(paletteStops)) {
-                paletteStops = stops;
+        int interiorColor = fractalView.sceneSnapshot().coloring().interiorColor();
+        FractalDialogs.palette(stage, paletteStops, interiorColor, edit -> {
+            if (!edit.stops().equals(paletteStops)) {
+                paletteStops = edit.stops();
                 palettes.selectToggle(null);
-                fractalView.setPaletteStops(stops);
+            } else if (edit.interiorColor() == fractalView.sceneSnapshot().coloring().interiorColor()) {
+                return;
             }
+            fractalView.setPaletteStops(edit.stops(), edit.interiorColor());
         });
     }
 

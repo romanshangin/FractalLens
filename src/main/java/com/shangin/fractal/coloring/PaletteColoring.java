@@ -2,12 +2,17 @@ package com.shangin.fractal.coloring;
 
 public class PaletteColoring implements ColoringStrategy {
 
-    private static final int INSIDE_COLOR = 0xFF000000;
-
     private final Palette palette;
+    private final int interiorColor;
 
     public PaletteColoring(Palette palette) {
+        this(palette, InteriorColor.DEFAULT);
+    }
+
+    /** @param interiorColor opaque ARGB color of points that never escape */
+    public PaletteColoring(Palette palette, int interiorColor) {
         this.palette = palette;
+        this.interiorColor = InteriorColor.requireOpaque(interiorColor);
     }
 
     @Override
@@ -18,7 +23,7 @@ public class PaletteColoring implements ColoringStrategy {
             int maxIterations
     ) {
         if (!escaped) {
-            return INSIDE_COLOR;
+            return interiorColor;
         }
 
         double position = (double) iterations / maxIterations;

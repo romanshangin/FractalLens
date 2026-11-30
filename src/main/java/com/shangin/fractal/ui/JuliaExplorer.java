@@ -309,13 +309,13 @@ final class JuliaExplorer extends Stage {
     private static final double THUMBNAIL_SCALE_FACTOR = 8;
 
     /**
-     * The main scene's palette, color scale and offset, adapted to the thumbnail's iteration
+     * The main scene's palette, color scale, offset and interior color, adapted to the thumbnail's iteration
      * limit, without frame-dependent (histogram) or orbit-trap coloring.
      */
     private static ColoringSettings thumbnailColoring(ColoringSettings scene) {
         return new ColoringSettings(scene.palette(), scene.paletteStops(),
                 Math.min(scene.colorScale() * THUMBNAIL_SCALE_FACTOR, Double.MAX_VALUE),
-                scene.offset(), false, OrbitTrap.NONE);
+                scene.offset(), false, OrbitTrap.NONE, scene.interiorColor());
     }
 
     ColoringSettings thumbnailColoring() {

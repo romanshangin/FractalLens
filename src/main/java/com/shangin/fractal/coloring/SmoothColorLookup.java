@@ -10,6 +10,10 @@ public final class SmoothColorLookup {
     private final float[] linearRed = new float[PHASE_LEVELS];
     private final float[] linearGreen = new float[PHASE_LEVELS];
     private final float[] linearBlue = new float[PHASE_LEVELS];
+    private int interiorColor = InteriorColor.DEFAULT;
+    private float linearInteriorRed;
+    private float linearInteriorGreen;
+    private float linearInteriorBlue;
 
     public SmoothColorLookup() {}
 
@@ -25,6 +29,27 @@ public final class SmoothColorLookup {
             linearGreen[code] = (float) SRGB_TO_LINEAR[color >>> 8 & 0xff];
             linearBlue[code] = (float) SRGB_TO_LINEAR[color & 0xff];
         }
+        interiorColor = coloring.interiorColor();
+        linearInteriorRed = (float) SRGB_TO_LINEAR[interiorColor >>> 16 & 0xff];
+        linearInteriorGreen = (float) SRGB_TO_LINEAR[interiorColor >>> 8 & 0xff];
+        linearInteriorBlue = (float) SRGB_TO_LINEAR[interiorColor & 0xff];
+    }
+
+    /** Color of samples that never escape. */
+    public int interiorColor() {
+        return interiorColor;
+    }
+
+    public float linearInteriorRed() {
+        return linearInteriorRed;
+    }
+
+    public float linearInteriorGreen() {
+        return linearInteriorGreen;
+    }
+
+    public float linearInteriorBlue() {
+        return linearInteriorBlue;
     }
 
     public int color(short phase) {

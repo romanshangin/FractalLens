@@ -51,11 +51,24 @@ abstract class MacParameterSheet<T> implements AutoCloseable {
 
     final void showFormNative(String title, String hint, String firstLabel, String secondLabel,
                               String firstId, String secondId, String first, String second,
-                              String error, String confirm, boolean palette) {
+                              String error, String confirm) {
         requireFxThread();
         handle = open(MacContextMenu.windowHandle(owner), title, hint, firstLabel, secondLabel, "",
-                firstId, secondId, "", first, second, "", "", "", error, palette ? 3 : 2, confirm);
-        if (palette) finishModelessOpening(); else finishOpening();
+                firstId, secondId, "", first, second, "", "", "", error, 2, confirm);
+        finishOpening();
+    }
+
+    /**
+     * The modeless palette editor: newline-separated stop positions and ARGB colors, plus the
+     * interior color in its own color well.
+     */
+    final void showPaletteNative(String hint, String positions, String colors, String interiorColor,
+                                 String error) {
+        requireFxThread();
+        handle = open(MacContextMenu.windowHandle(owner), "Edit Palette", hint, "Position", "Color",
+                "Interior color", "palette-position", "palette-color", "palette-interior",
+                positions, colors, interiorColor, "", "", error, 3, "Apply");
+        finishModelessOpening();
     }
 
     /**

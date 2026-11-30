@@ -224,7 +224,7 @@ class MainMenuBarFxTest {
             Menu palette = (Menu) colorItem("Palette");
             assertEquals("Ice", palette.getItems().getFirst().getText());
             assertTrue(((RadioMenuItem) palette.getItems().getFirst()).isSelected());
-            assertEquals(15, palette.getItems().size());
+            assertEquals(16, palette.getItems().size());
             return null;
         });
         for (PalettePreset preset : PalettePreset.values()) {
@@ -268,7 +268,7 @@ class MainMenuBarFxTest {
         FractalScene customized = fx(() -> view.sceneSnapshot().withColoring(new ColoringSettings(
                 PalettePreset.FIRE,
                 List.of(new ColorStop(0, 0xFF123456), new ColorStop(1, 0xFFABCDEF)),
-                7.5, 0.6, true, OrbitTrap.CROSS)));
+                7.5, 0.6, true, OrbitTrap.CROSS, 0xFF2040A0)));
         fx(() -> {
             view.close();
             view = new FractalView(customized, true);
@@ -285,7 +285,9 @@ class MainMenuBarFxTest {
         fx(() -> { colorItem("Reset Colors to Defaults").fire(); return null; });
         await(() -> !colorItem("Reset Colors to Defaults").isDisable());
         fx(() -> {
+            assertEquals(0xFF2040A0, before.coloring().interiorColor());
             assertEquals(before.withColoring(new ColoringSettings(PalettePreset.ICE)), view.sceneSnapshot());
+            assertEquals(0xFF000000, view.sceneSnapshot().coloring().interiorColor(), "Reset restores black");
             assertTrue(selectedChoice("Palette", "Ice"));
             assertTrue(selectedChoice("Orbit Trap", "Off"));
             assertFalse(((CheckMenuItem) colorItem("Histogram Coloring")).isSelected());

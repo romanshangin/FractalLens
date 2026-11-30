@@ -184,19 +184,48 @@ public enum PalettePreset {
                             new ColorStop(0.90, 0xFF6A250C),
                             new ColorStop(1.00, 0xFF000764)
             )
+    ),
+
+    /** Blue ink on paper around a white set: the one preset whose interior is not black. */
+    PORCELAIN(
+            "Porcelain",
+            List.of(
+                            new ColorStop(0.00, 0xFFF7F4EC),
+                            new ColorStop(0.20, 0xFFD9E2EC),
+                            new ColorStop(0.40, 0xFF8FA9C9),
+                            new ColorStop(0.60, 0xFF3D5F94),
+                            new ColorStop(0.80, 0xFF1A2F5C),
+                            new ColorStop(1.00, 0xFF0B1530)
+            ),
+            0xFFFFFFFF
     );
 
     private final String displayName;
     private final List<ColorStop> stops;
     private final Palette palette;
+    private final int interiorColor;
 
     PalettePreset(
             String displayName,
             List<ColorStop> stops
     ) {
+        this(displayName, stops, InteriorColor.DEFAULT);
+    }
+
+    PalettePreset(
+            String displayName,
+            List<ColorStop> stops,
+            int interiorColor
+    ) {
         this.displayName = displayName;
         this.stops = List.copyOf(stops);
         this.palette = new GradientPalette(this.stops);
+        this.interiorColor = InteriorColor.requireOpaque(interiorColor);
+    }
+
+    /** Interior color applied together with this preset's gradient when the preset is chosen. */
+    public int interiorColor() {
+        return interiorColor;
     }
 
     public Palette palette() {

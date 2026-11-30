@@ -576,7 +576,8 @@ public class FractalView extends StackPane {
         dismissContextMenu();
         ColoringSettings settings = new ColoringSettings(
                 preset, preset.stops(), scene.coloring().colorScale(), scene.coloring().offset(),
-                scene.coloring().histogramColoring(), scene.coloring().orbitTrap());
+                scene.coloring().histogramColoring(), scene.coloring().orbitTrap(),
+                preset.interiorColor());
         boolean mapOpen = juliaExplorer != null;
         changeScene(scene.withColoring(settings));
         colorCycleOffset = settings.offset();
@@ -728,11 +729,19 @@ public class FractalView extends StackPane {
     }
 
     public void setPaletteStops(List<ColorStop> stops) {
+        setPaletteStops(stops, scene.coloring().interiorColor());
+    }
+
+    /**
+     * Applies an edited palette: its stops and interior color. The frame is recolored without
+     * being calculated again when the coloring allows it.
+     */
+    public void setPaletteStops(List<ColorStop> stops, int interiorColor) {
         dismissContextMenu();
         ColoringSettings current = scene.coloring();
         ColoringSettings settings = new ColoringSettings(
                 current.palette(), stops, current.colorScale(), current.offset(),
-                current.histogramColoring(), current.orbitTrap());
+                current.histogramColoring(), current.orbitTrap(), interiorColor);
         boolean mapOpen = juliaExplorer != null;
         changeScene(scene.withColoring(settings));
         configurePalette(stops);
@@ -767,7 +776,7 @@ public class FractalView extends StackPane {
         ColoringSettings current = scene.coloring();
         changeScene(scene.withColoring(new ColoringSettings(
                 current.palette(), current.paletteStops(), current.colorScale(), current.offset(),
-                current.histogramColoring(), orbitTrap)));
+                current.histogramColoring(), orbitTrap, current.interiorColor())));
         renderController.cancelCurrent();
         fractalSurface.invalidateRefinement();
         recalculate();
@@ -802,7 +811,7 @@ public class FractalView extends StackPane {
         ColoringSettings current = scene.coloring();
         ColoringSettings settings = new ColoringSettings(
                 current.palette(), current.paletteStops(), current.colorScale(), current.offset(),
-                enabled, current.orbitTrap());
+                enabled, current.orbitTrap(), current.interiorColor());
         changeScene(scene.withColoring(settings));
         renderController.cancelCurrent();
         fractalSurface.invalidateRefinement();
@@ -855,7 +864,8 @@ public class FractalView extends StackPane {
         ColoringSettings settings = new ColoringSettings(
                 scene.coloring().palette(), scene.coloring().paletteStops(),
                 scene.coloring().colorScale(), offset,
-                scene.coloring().histogramColoring(), scene.coloring().orbitTrap());
+                scene.coloring().histogramColoring(), scene.coloring().orbitTrap(),
+                scene.coloring().interiorColor());
         if (now - lastRecolorTick >= RECOLOR_INTERVAL_NANOS) {
             lastRecolorTick = now;
             renderController.recolor(settings, () -> {
@@ -875,7 +885,8 @@ public class FractalView extends StackPane {
                 && current.paletteStops().equals(applied.paletteStops())
                 && Double.compare(current.colorScale(), applied.colorScale()) == 0
                 && current.histogramColoring() == applied.histogramColoring()
-                && current.orbitTrap() == applied.orbitTrap();
+                && current.orbitTrap() == applied.orbitTrap()
+                && current.interiorColor() == applied.interiorColor();
     }
 
     private void renderingChanged(boolean active) {

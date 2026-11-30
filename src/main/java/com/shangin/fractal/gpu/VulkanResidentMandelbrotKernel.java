@@ -15,6 +15,7 @@ import static org.lwjgl.vulkan.VK10.*;
 /** Whole-frame experimental kernel. It is intentionally outside production backend selection. */
 final class VulkanResidentMandelbrotKernel implements AutoCloseable {
     private static final int LOCAL_SIZE = 64;
+    private static final int PUSH_CONSTANT_BYTES = 52;
     private static final int DESCRIPTORS = 6;
     private static final int SAMPLE_WORDS = 4;
     private static final int REJECTION_HEADER_WORDS = 8;
@@ -64,7 +65,7 @@ final class VulkanResidentMandelbrotKernel implements AutoCloseable {
                     || limits.maxComputeWorkGroupSize(0) < LOCAL_SIZE
                     || limits.maxPerStageDescriptorStorageBuffers() < DESCRIPTORS
                     || limits.maxDescriptorSetStorageBuffers() < DESCRIPTORS
-                    || limits.maxPushConstantsSize() < 48) {
+                    || limits.maxPushConstantsSize() < PUSH_CONSTANT_BYTES) {
                 throw new GpuException("Resident spike exceeds compute limits", false);
             }
             LongBuffer handle = stack.callocLong(1);
@@ -79,7 +80,7 @@ final class VulkanResidentMandelbrotKernel implements AutoCloseable {
                     .sType$Default().pBindings(bindings), null, handle), "resident descriptor layout");
             descriptorLayout = handle.get(0);
             VkPushConstantRange.Buffer ranges = VkPushConstantRange.calloc(1, stack);
-            ranges.get(0).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT).offset(0).size(48);
+            ranges.get(0).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT).offset(0).size(PUSH_CONSTANT_BYTES);
             check(vkCreatePipelineLayout(device, VkPipelineLayoutCreateInfo.calloc(stack).sType$Default()
                     .pSetLayouts(stack.longs(descriptorLayout)).pPushConstantRanges(ranges), null, handle),
                     "resident pipeline layout");
@@ -311,10 +312,11 @@ final class VulkanResidentMandelbrotKernel implements AutoCloseable {
 
     private void push(GpuResidentMandelbrotRequest request, int pass, int corrections, MemoryStack stack) {
         PaletteOffset o = request.offset();
-        ByteBuffer constants = stack.malloc(48);
+        ByteBuffer constants = stack.malloc(PUSH_CONSTANT_BYTES);
         constants.asIntBuffer().put(new int[]{request.pixelCount(), request.width(), request.height(),
                 request.maxIterations(), pass, corrections, Float.floatToRawIntBits(request.colorScale()),
-                o.whole(), o.ascendingBias(), o.ascendingLast(), o.descendingBias(), o.descendingLast()});
+                o.whole(), o.ascendingBias(), o.ascendingLast(), o.descendingBias(), o.descendingLast(),
+                request.interiorColor()});
         vkCmdPushConstants(command, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, constants);
     }
 

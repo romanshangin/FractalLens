@@ -48,7 +48,7 @@ public final class PaletteRecolorBackend {
         if (gpuEnabled && coloring.palette() instanceof GradientPalette palette
                 && Double.isFinite(coloring.offset()) && Math.abs(coloring.offset()) < 1_000_000) {
             result = runtime.recolorPalette(() -> new PaletteRecolorRequest(
-                    base, aa, palette, PaletteOffset.from(coloring), colors), cpu);
+                    base, aa, palette, PaletteOffset.from(coloring), coloring.interiorColor(), colors), cpu);
         } else {
             result = cpu.run();
         }

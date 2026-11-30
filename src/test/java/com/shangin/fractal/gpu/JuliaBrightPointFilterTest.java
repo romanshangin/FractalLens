@@ -16,7 +16,7 @@ class JuliaBrightPointFilterTest {
         source[12] = 0xffffffff;
         int[] filtered = new int[source.length];
 
-        JuliaBrightPointFilter.apply(source, filtered, 5, 5);
+        JuliaBrightPointFilter.apply(source, filtered, 5, 5, index -> true);
 
         assertEquals(0xffffffff, source[12]);
         int[] expected = source.clone();
@@ -32,8 +32,23 @@ class JuliaBrightPointFilterTest {
         source[17] = 0xfff0f0f0;
         int[] filtered = new int[source.length];
 
-        JuliaBrightPointFilter.apply(source, filtered, 5, 5);
+        JuliaBrightPointFilter.apply(source, filtered, 5, 5, index -> true);
 
         assertArrayEquals(source, filtered);
+    }
+
+    @Test
+    void keepsALightInteriorPixelAndStillDimsAnEscapedArtifact() {
+        int[] source = new int[49];
+        Arrays.fill(source, 0xff202020);
+        source[8] = 0xffffffff;  // interior pixel in a white interior color
+        source[40] = 0xffffffff; // escaped artifact
+        int[] filtered = new int[source.length];
+
+        JuliaBrightPointFilter.apply(source, filtered, 7, 7, index -> index != 8);
+
+        int[] expected = source.clone();
+        expected[40] = 0xff303030;
+        assertArrayEquals(expected, filtered);
     }
 }

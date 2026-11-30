@@ -34,4 +34,26 @@ class BaseColorPhaseCacheTest {
         }
         assertTrue(cache.matches(animated));
     }
+
+    @Test
+    void recoloringFillsInteriorPixelsWithTheLookupsInteriorColor() {
+        FractalData data = new FractalData(3, 1, 400);
+        data.set(0, new FractalSample(30, true, 30.5, 0.0));
+        data.set(1, new FractalSample(400, false, 0.0, 0.0));
+        data.set(2, new FractalSample(90, true, 90.5, 0.0));
+        var black = new SmoothPaletteColoring(PalettePreset.ICE.palette(), 0.0075, 0.2);
+        var white = new SmoothPaletteColoring(PalettePreset.ICE.palette(), 0.0075, 0.2, 0xFFFFFFFF);
+        BaseColorPhaseCache cache = BaseColorPhaseCache.create(data, black);
+        int[] blackColors = new int[3];
+        int[] whiteColors = new int[3];
+
+        cache.recolorInto(blackColors, new SmoothColorLookup(black));
+        cache.recolorInto(whiteColors, new SmoothColorLookup(white));
+
+        assertEquals(0xFF000000, blackColors[1]);
+        assertEquals(0xFFFFFFFF, whiteColors[1]);
+        assertEquals(blackColors[0], whiteColors[0]);
+        assertEquals(blackColors[2], whiteColors[2]);
+        assertTrue(cache.matches(white), "The interior color does not invalidate cached phases");
+    }
 }

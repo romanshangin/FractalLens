@@ -21,9 +21,9 @@ selected. The CPU backends remain usable if native initialization fails.
 
 | Mode | GPU requirement | Current status / matching CPU path |
 | --- | --- | --- |
-| Palette recoloring (8.2) | FP32 for AA; 64-wide workgroup, four storage buffers, 32-byte push constants | Implemented and tested on M3 Pro; opt-in, parallel CPU fallback |
+| Palette recoloring (8.2) | FP32 for AA; 64-wide workgroup, four storage buffers, 36-byte push constants | Implemented and tested on M3 Pro; opt-in, parallel CPU fallback |
 | Limited base-pass spike (8.3) | FP32 certificate + CPU recovery; two storage buffers, 16-byte push constants, 64-wide groups | Integrated and opt-in; Mandelbrot smooth coloring, 1–1000 iterations; precision-selecting CPU fallback |
-| Julia GPU (approximate) | Uncertified FP32; three storage buffers, 48-byte push constants, 8x8 groups | Opt-in Render > Julia GPU mode; ARGB only, no samples; CPU stays the default and fallback |
+| Julia GPU (approximate) | Uncertified FP32; three storage buffers, 52-byte push constants, 8x8 groups | Opt-in Render > Julia GPU mode; ARGB only, no samples; CPU stays the default and fallback |
 | Direct-double equivalent arithmetic | Explicit `shaderFloat64` support, enabled at device creation | Direct-double CPU; feature support alone is not a conformance guarantee |
 | Deep zoom | A separate precision-preserving implementation | CPU Mandelbrot perturbation; no GPU deep-zoom mode |
 
@@ -190,13 +190,21 @@ replace it with the CPU frame once the pointer stops, while the Julia GPU mode
 below keeps it on screen by the user's explicit choice. With
 `filterBrightPoints` (Explore Julia Parameters) a second dispatch in the same
 submission runs `julia-bright-filter.comp`, which dims isolated near-white
-pixels exactly as the CPU reference `JuliaBrightPointFilter` (bit-exact native
-check), and only the filtered frame is read back. The filtered output doubles
+escaped pixels exactly as the CPU reference `JuliaBrightPointFilter` (bit-exact
+native check), and only the filtered frame is read back. Interior pixels keep
+their color, however light the interior color: the preview pass first writes each
+pixel's escape flag into the filtered output, and the filter pass reads its own
+pixel's flag before overwriting it. The filtered output doubles
 the ARGB memory and is optional: when it would exceed the budget below, the
 kernel returns the unfiltered frame with `brightPointsFiltered` false and
-`JuliaGpuRenderer` applies the CPU reference instead, so a frame that fits
-without the filter never disables the runtime. Buffers (axes, resident
-65,536-color palette, ARGB and, while filtering, the filtered ARGB) are reused while the
+`JuliaGpuRenderer` applies the CPU reference instead, with escape flags the
+kernel then returns as a bitset (one bit per pixel, 1/32 of the ARGB memory). The
+bitset is optional too: without room for it the kernel dispatches nothing and
+reports the frame as not rendered, and `JuliaGpuRenderer` renders and filters that
+frame alone with the CPU preview from the same worker start, so a frame that fits without the filter never disables the runtime and
+the next frame that fits is offered to the GPU again. Buffers (axes, resident
+65,536-color palette, ARGB and, while filtering, the filtered ARGB or the escape
+bitset) are reused while the
 size and palette stay the same and are bounded by
 `fractal.gpu.juliaPreview.maxBytes` (128 MiB default); on a resize every buffer
 whose size changes is freed before any replacement is allocated, so the budget
@@ -309,7 +317,8 @@ Smooth `GradientPalette`, edited stops included: immutable base generation/AA
 snapshot/offset-independent palette stay resident. Pack phase pairs into uints,
 escape flags into bitsets. AA changes upload snapshot only, palette changes table
 only; scale/frame invalidates base. Stable offsets upload zero bytes, changing
-32-byte push constants only. No 16-bit storage, FP64 or per-frame LUT rebuild.
+36-byte push constants only (they also carry the interior color, so changing it
+uploads nothing either). No 16-bit storage, FP64 or per-frame LUT rebuild.
 
 `PaletteOffset` uses integer triangular-wave phases and CPU-derived rounding
 thresholds. Base/alpha exact; FP32 linear-light AA within one RGB level (0–255).

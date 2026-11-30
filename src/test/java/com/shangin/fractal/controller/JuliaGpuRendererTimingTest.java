@@ -60,6 +60,51 @@ class JuliaGpuRendererTimingTest {
         }
     }
 
+    @Test
+    void theCpuFallbackKeepsAWhiteInteriorPixelAndDimsAnEscapedOneOfTheSameColor() throws Exception {
+        var runtime = new FakeJuliaPreviewRuntime();
+        runtime.showWhiteInteriorPixel();
+        try (var service = new FractalRenderService(new DirectDoubleRenderBackend(), runtime);
+             var renderer = new JuliaGpuRenderer(service, Runnable::run)) {
+            var gpu = render(renderer, 1, true);
+            runtime.refuseGpuFilter(true);
+            var cpu = render(renderer, 2, true);
+
+            assertTrue(gpu.timing().gpu().brightPointsFiltered());
+            assertFalse(cpu.timing().gpu().brightPointsFiltered());
+            for (Frame frame : new Frame[] {gpu, cpu}) {
+                assertEquals(0xff303030, frame.colors()[64 + 1], "The escaped white pixel is dimmed");
+                assertEquals(0xffffffff, frame.colors()[5 * 64 + 5], "The white interior pixel is kept");
+            }
+            assertArrayEquals(gpu.colors(), cpu.colors());
+        }
+    }
+
+    @Test
+    void aFrameWithoutRoomForEscapeFlagsIsRenderedOnTheCpuAndTheNextFrameUsesTheGpu() throws Exception {
+        var runtime = new FakeJuliaPreviewRuntime();
+        try (var service = new FractalRenderService(new DirectDoubleRenderBackend(), runtime);
+             var renderer = new JuliaGpuRenderer(service, Runnable::run)) {
+            runtime.refuseGpuFilter(true);
+            runtime.refuseEscapeBits(true);
+            var cpu = render(renderer, 1, true);
+            assertNull(cpu.timing().gpu(), "The frame comes from the CPU preview");
+            assertTrue(cpu.timing().cpuScale() >= 1);
+            assertEquals(0, runtime.rendered(), "The GPU renders nothing before the CPU frame");
+            assertTrue(cpu.timing().startNanos() <= runtime.lastCallNanos(),
+                    "The CPU frame keeps the worker start from before the GPU call");
+            assertTrue(service.isJuliaPreviewAvailable(), "The GPU stays in use");
+
+            runtime.refuseGpuFilter(false);
+            runtime.refuseEscapeBits(false);
+            var gpu = render(renderer, 2, true);
+            assertNotNull(gpu.timing().gpu());
+            assertTrue(gpu.timing().gpu().brightPointsFiltered());
+            assertEquals(2, runtime.calls(), "Both frames were offered to the GPU");
+            assertEquals(1, runtime.rendered());
+        }
+    }
+
     private static Frame render(JuliaGpuRenderer renderer, long sequence, boolean filter) throws Exception {
         FractalScene scene = FractalScene.create(FractalPreset.JULIA, PalettePreset.ICE);
         RenderJob job = new RenderJob(FormulaDefinition.forScene(scene), scene.viewport(), 64, 48, 100);

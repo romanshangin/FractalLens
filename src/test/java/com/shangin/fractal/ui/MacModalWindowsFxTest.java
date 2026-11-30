@@ -271,9 +271,9 @@ class MacModalWindowsFxTest {
     }
 
     @Test void paletteAddsRemovesValidatesAndPreservesArgb() throws Exception {
-        var result = new CompletableFuture<List<ColorStop>>();
+        var result = new CompletableFuture<PaletteEdit>();
         var initial = List.of(new ColorStop(0, 0x20804020), new ColorStop(1, 0xff123456));
-        var sheet = fx(() -> MacPaletteSheet.show(owner, initial, result::complete));
+        var sheet = fx(() -> MacPaletteSheet.show(owner, initial, 0xFF336699, result::complete));
         fx(() -> {
             assertArrayEquals(new double[]{128 / 255.0, 64 / 255.0, 32 / 255.0, 32 / 255.0},
                     AppKitParameterProbe.previewRgba(sheet, 0), 1 / 255.0,
@@ -294,11 +294,13 @@ class MacModalWindowsFxTest {
             AppKitMenuProbe.message(AppKitParameterProbe.session(sheet), "removeStop:", null,
                     new java.lang.foreign.MemoryLayout[]{ADDRESS}, remove);
             assertEquals(2L, AppKitMenuProbe.message(positions, "count", JAVA_LONG));
+            // The interior well drops alpha chosen in the shared color panel.
+            AppKitParameterProbe.chooseColor(sheet, "interior", 32 / 255.0, 192 / 255.0, 64 / 255.0, 0.25);
             AppKitParameterProbe.action(sheet, "apply");
             return null;
         });
-        assertEquals(List.of(new ColorStop(0.25, initial.getFirst().color()), initial.getLast()),
-                result.get(10, TimeUnit.SECONDS));
+        assertEquals(new PaletteEdit(List.of(new ColorStop(0.25, initial.getFirst().color()), initial.getLast()),
+                0xFF20C040), result.get(10, TimeUnit.SECONDS), "Apply returns the opaque interior color");
     }
 
     @Test void queuedErrorsAndCloseConfirmationUseNativeAlerts() throws Exception {

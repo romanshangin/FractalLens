@@ -19,6 +19,7 @@ layout(push_constant) uniform Settings {
     uint ascendingLast;
     int descendingBias;
     uint descendingLast;
+    uint interiorColor;
 } p;
 
 float down(float x) {
@@ -214,6 +215,6 @@ void main() {
     } else {
         if (i >= p.pixelCount) return;
         uint src = i * 4u;
-        colors[i] = samples[src + 2u] == 0u ? 0xff000000u : colorFor(samples[src + 3u]);
+        colors[i] = samples[src + 2u] == 0u ? p.interiorColor : colorFor(samples[src + 3u]);
     }
 }
