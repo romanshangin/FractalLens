@@ -55,12 +55,8 @@ function deliver(tree: Tree, name: NodeJS.Signals): void {
   for (const pid of tree.pids) signal(pid, name);
 }
 
-export function killProcessTree(rootPid: number): void {
-  if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(rootPid), '/t', '/f'], { stdio: 'ignore', timeout: 10_000 });
-    return;
-  }
-  deliver(stopTree(rootPid), 'SIGKILL');
+function taskkill(rootPid: number): void {
+  spawnSync('taskkill', ['/pid', String(rootPid), '/t', '/f'], { stdio: 'ignore', timeout: 10_000 });
 }
 
 async function waitUntilGone(pids: Set<number>, timeoutMs: number): Promise<boolean> {
@@ -73,12 +69,25 @@ async function waitUntilGone(pids: Set<number>, timeoutMs: number): Promise<bool
   }
 }
 
+// Forces the whole tree (SIGKILL) without a cleanup grace and resolves once every collected
+// process has exited. Returns false unless termination of the complete tree was confirmed.
+export async function killProcessTree(rootPid: number): Promise<boolean> {
+  if (process.platform === 'win32') {
+    taskkill(rootPid);
+    return false; // taskkill reports no confirmation of the whole tree.
+  }
+  const tree = stopTree(rootPid);
+  deliver(tree, 'SIGKILL');
+  // A partial walk leaves descendants unknown, so their termination cannot be confirmed.
+  return tree.complete && waitUntilGone(tree.pids, 10_000);
+}
+
 // Lets the tree clean up (SIGTERM) before forcing it (SIGKILL), and resolves only once every
 // collected process has exited, so callers never record a result while descendants still run.
 // Returns false unless termination of the complete tree was confirmed.
 export async function terminateProcessTree(rootPid: number, graceMs: number): Promise<boolean> {
   if (process.platform === 'win32') {
-    killProcessTree(rootPid);
+    taskkill(rootPid);
     return false; // taskkill reports no confirmation of the whole tree.
   }
   const tree = stopTree(rootPid);

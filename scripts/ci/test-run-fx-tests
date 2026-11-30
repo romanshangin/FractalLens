@@ -103,6 +103,14 @@ done
 FAKE_MVNW_EXIT=7 run
 [[ $status -eq 7 ]] || fail "test failure exit code was $status, expected 7"
 
+# Exits 3-5 belong to the wrapper's own environment diagnoses; the same code from the test
+# command without a missing-screen diagnosis is an ordinary failure.
+for code in 3 4 5; do
+    FAKE_MVNW_EXIT=$code FAKE_MVNW_OUTPUT='Tests run: 1, Failures: 1, Errors: 0, Skipped: 0' run
+    [[ $status -eq 1 ]] || fail "test command exit $code was reported as $status, expected 1"
+    grep -q 'reserved for environment limits' "$fixture/console" || fail "reserved exit $code remap not explained"
+done
+
 FAKE_MVNW_EXIT=1 FAKE_MVNW_OUTPUT='java.lang.IndexOutOfBoundsException at com.sun.glass.ui.Screen.getMainScreen' run
 [[ $status -eq 4 ]] || fail "missing-screen failure exited with $status, expected 4"
 grep -q 'environment failure' "$fixture/console" || fail "missing-screen diagnosis not printed"

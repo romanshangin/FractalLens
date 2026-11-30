@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test, { type TestContext } from 'node:test';
 import { CLAUDE_MODELS, computeCandidateIdentity, createClaudeRunner, createCodexRunner, fxSuiteSupported, main, orchestratorFxChecks, parseStatus, prepareBase, ROLES, runWorkflow, stagePrompt, stageSummary } from './task-orchestrator.ts';
@@ -407,6 +407,12 @@ test('missing, malformed or duplicate stage summaries fall back without changing
   assert.deepEqual(stageSummary('REVIEW', withSummary('FINDINGS', { problems: [{ kind: 'Major', summary: 'x'.repeat(513) }] })), fallback('REVIEW', 'FINDINGS'));
   assert.deepEqual(stageSummary('DELIVER', 'DELIVERED\nPR https://github.com/owner/repo/pull/12 is open; CI pending'),
     ['DELIVER: DELIVERED (no valid stage-summary block; expected exactly one \`\`\`stage-summary fence; see report.md); PR: https://github.com/owner/repo/pull/12']);
+  // Regression: JSON null, arrays and scalars in the block never throw past a valid status.
+  for (const payload of ['null', '[]', '"text"', '7']) {
+    assert.deepEqual(stageSummary('IMPLEMENT', `READY_FOR_REVIEW\n\`\`\`stage-summary\n${payload}\n\`\`\``), fallback('IMPLEMENT', 'READY_FOR_REVIEW'));
+  }
+  assert.deepEqual(stageSummary('DELIVER', 'DELIVERED\nPR https://github.com/owner/repo/pull/13\n```stage-summary\nnull\n```'),
+    ['DELIVER: DELIVERED (no valid stage-summary block; expected exactly one \`\`\`stage-summary fence; see report.md); PR: https://github.com/owner/repo/pull/13']);
   assert.deepEqual(stageSummary('REVIEW', '**CLEAN**'), ['REVIEW: no valid first-line status']);
 });
 
@@ -422,7 +428,11 @@ test('Claude prompts bind the shared skill file and otherwise match Codex prompt
     const [binding, ...rest] = stagePrompt(request, '/project', 'claude').split('\n\n');
     assert.equal(binding, `Read ${join('/project', '.agents/skills', ROLES[stage].skill, 'SKILL.md')} in full and follow it as the ${ROLES[stage].skill} workflow skill. Resolve relative links in it against its directory.`);
     assert.ok(!rest.join('\n\n').includes(`$${ROLES[stage].skill}`));
-    assert.deepEqual(rest, stagePrompt(request, '/project').split('\n\n').slice(1));
+    // Only the JavaFX route differs: unattended Claude Code cannot confirm the gated wrapper.
+    const javafx = (paragraph: string) => paragraph.startsWith('Agent sandboxes have no display');
+    const codex = stagePrompt(request, '/project').split('\n\n').slice(1);
+    assert.deepEqual(rest.filter(paragraph => !javafx(paragraph)), codex.filter(paragraph => !javafx(paragraph)));
+    assert.equal(rest.filter(javafx).length, stage === 'IMPLEMENT' || stage === 'IMPLEMENT_FIXES' ? 1 : 0);
   }
 });
 
@@ -683,9 +693,19 @@ test('Claude error results, malformed output, nonzero exit, missing executable a
 for (const [name, createRunner] of [['Claude Code', createClaudeRunner], ['Codex', createCodexRunner]] as const) {
   test(`${name} timeout kills tool commands in their own process groups and keeps the partial stream`, async t => {
     if (process.platform === 'win32') { t.skip('Process groups and ps are POSIX-only; Windows uses taskkill /t'); return; }
+    // A confirmed stop needs a readable process list; the unreadable case has its own test below.
+    if (spawnSync('ps', ['-A', '-o', 'pid='], { encoding: 'utf8' }).status !== 0) { t.skip('ps is not readable here'); return; }
     const root = mkdtempSync(join(tmpdir(), 'fractallens-executor-timeout-test-'));
-    t.after(() => rmSync(root, { recursive: true, force: true }));
     const pids = join(root, 'tool-pids.json');
+    // Registered before any assertion: a failing check must not leave the tool processes running.
+    t.after(() => {
+      if (existsSync(pids)) {
+        for (const pid of JSON.parse(readFileSync(pids, 'utf8')) as number[]) {
+          for (const target of [-pid, pid]) { try { process.kill(target, 'SIGKILL'); } catch { /* Already exited. */ } }
+        }
+      }
+      rmSync(root, { recursive: true, force: true });
+    });
     // Mirrors an executor tool command: a separate process group with its own child,
     // both holding the inherited stage stdout.
     const tool = join(root, 'tool.cjs');
@@ -710,10 +730,32 @@ setInterval(() => {}, 1000);
     assert.ok(!readdirSync(stageDirectory).includes('report.md'));
     const live = (pid: number) => !/^(|Z.*)$/.test(spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim());
     const toolPids: number[] = JSON.parse(readFileSync(pids, 'utf8'));
-    t.after(() => toolPids.forEach(pid => { try { process.kill(pid, 'SIGKILL'); } catch { /* Already exited. */ } }));
     // SIGKILL delivery is asynchronous; wait for the concrete state instead of a fixed delay.
     for (const deadline = Date.now() + 5000; toolPids.some(live) && Date.now() < deadline;) await new Promise(resolve => setTimeout(resolve, 20));
     assert.deepEqual(toolPids.filter(live), []);
+  });
+
+  test(`${name} timeout with an unreadable process list reports an unconfirmed stop`, async t => {
+    if (process.platform === 'win32') { t.skip('Process groups and ps are POSIX-only; Windows uses taskkill /t'); return; }
+    const root = mkdtempSync(join(tmpdir(), 'fractallens-executor-unconfirmed-test-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const bin = join(root, 'failing-ps');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'ps'), '#!/bin/sh\necho "ps: Operation not permitted" >&2\nexit 1\n', { mode: 0o755 });
+    const original = process.env.PATH;
+    t.after(() => { process.env.PATH = original; });
+    process.env.PATH = `${bin}${delimiter}${original}`;
+    const fake = join(root, 'fake-executor.cjs');
+    writeFileSync(fake, `console.log(JSON.stringify({ type: 'system', subtype: 'init' }));\nsetInterval(() => {}, 1000);\n`);
+    const runDirectory = mkdtempSync(join(root, 'run-'));
+    const runner = createRunner({ repository: root, runDirectory, command: [process.execPath, fake], timeoutMs: 500 });
+    const result = await runWorkflow({ ...BASE, computeCandidate: () => CANDIDATE, task: 'Synthetic', runStage: runner });
+    assert.equal(result.status, 'INCOMPLETE');
+    assert.match(result.reason, new RegExp(`${name} stage timed out after 0\\.5 seconds .*process tree stop not confirmed`));
+    const stageDirectory = join(runDirectory, readdirSync(runDirectory).find(item => item.includes('-IMPLEMENT-'))!);
+    const error = readFileSync(join(stageDirectory, 'error.txt'), 'utf8');
+    assert.match(error, /process tree stop not confirmed: parts of it, including tool commands, may still run/);
+    assert.doesNotMatch(error, /was killed/);
   });
 }
 
@@ -1175,11 +1217,18 @@ test('an unconfirmed JavaFX check stop ends the workflow before further checks a
   assert.equal(existsSync(executed), false, 'neither fx-fallback-suite nor VERIFY may start after a failed registry write');
 });
 
-test('implementation prompts route JavaFX tests through the sandbox-excluded wrapper', () => {
-  const text = stagePrompt({ ...BASE, stage: 'IMPLEMENT', task: 'Synthetic', verificationRequired: true, repairRound: 0, maxRepairRounds: 3, handoffs: [] }, '/repository');
-  assert.match(text, /scripts\/ci\/run-fx-tests/);
-  assert.match(text, /sandbox\.excludedCommands/);
-  assert.doesNotMatch(text, /cannot run here/);
+test('implementation prompts route JavaFX tests by executor', () => {
+  const request = { ...BASE, stage: 'IMPLEMENT' as Stage, task: 'Synthetic', verificationRequired: true, repairRound: 0, maxRepairRounds: 3, handoffs: [] };
+  const codex = stagePrompt(request, '/repository', 'codex');
+  assert.match(codex, /scripts\/ci\/run-fx-tests/);
+  assert.match(codex, /requesting escalated execution/);
+  assert.doesNotMatch(codex, /cannot run here/);
+  // Unattended Claude Code denies the confirmation-gated wrapper, so it must not be told to run it.
+  const claude = stagePrompt(request, '/repository', 'claude');
+  assert.match(claude, /JavaFX tests cannot run: the project settings require interactive confirmation for scripts\/ci\/run-fx-tests/);
+  assert.match(claude, /Do not attempt JavaFX tests/);
+  assert.doesNotMatch(claude, /escalated execution/);
+  for (const text of [codex, claude]) assert.match(text, /Before VERIFY the orchestrator itself runs fx-suite/);
 });
 
 test('orchestrator selects JavaFX checks from candidate paths and platform', t => {

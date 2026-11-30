@@ -212,10 +212,12 @@ function parseStageSummary(report: string): StageSummary | undefined {
   if (blocks.length !== 1 || blocks[0][1].length > 6000) return undefined;
   let data;
   try { data = JSON.parse(blocks[0][1]); } catch { return undefined; }
+  // JSON null, arrays and scalars are malformed summaries, never a reason to fail the stage.
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) return undefined;
   const text = (value: unknown, limit: number): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= limit;
-  const implemented = data?.implemented ?? [];
-  const problems = data?.problems ?? [];
-  if (typeof data !== 'object' || !Array.isArray(implemented) || implemented.length > 16 || !implemented.every(item => text(item, 512))
+  const implemented = data.implemented ?? [];
+  const problems = data.problems ?? [];
+  if (!Array.isArray(implemented) || implemented.length > 16 || !implemented.every(item => text(item, 512))
       || !Array.isArray(problems) || problems.length > 16
       || !problems.every(item => text(item?.kind, 32) && text(item?.summary, 512))
       || (data.pr !== undefined && data.pr !== null && !text(data.pr, 512))) return undefined;
@@ -417,7 +419,14 @@ export async function runWorkflow(options: {
 // macOS agent sandboxes (Claude Code, Codex) deny WindowServer access, so JavaFX finds no
 // screens there. JavaFX checks therefore run as a direct, sandbox-excluded command or, before
 // VERIFY, from the orchestrator itself in the operator's graphical session.
-const FX_IMPLEMENT_GUIDANCE = 'Agent sandboxes have no display: JavaFX reports no screens (Screen.getMainScreen) inside them. Run JavaFX tests only as the direct command scripts/ci/run-fx-tests [--fallback] [<selector>] [-Dfractal.<name>=<value>] outside the sandbox (--fallback: macOS JavaFX fallback without the AppKit bridge, isolated build): in Claude Code it must match a sandbox.excludedCommands entry, in Codex request escalated execution. Never run them through plain ./mvnw inside the sandbox. If that is unavailable, report JavaFX checks as unverified; a missing-screen failure is an environment limit, not a product failure.';
+const FX_ORCHESTRATOR_NOTE = 'Before VERIFY the orchestrator itself runs fx-suite (and on macOS fx-fallback-suite) outside the agent sandbox for relevant candidates when it runs in a graphical session.';
+// Codex IMPLEMENT may request escalation for the wrapper. Unattended Claude Code cannot: the
+// project settings require confirmation (permissions.ask) for scripts/ci/run-fx-tests and the
+// stage runs with --permission-prompts none, so Claude Code denies the command.
+const FX_IMPLEMENT_GUIDANCE: Record<Executor, string> = {
+  codex: 'Agent sandboxes have no display: JavaFX reports no screens (Screen.getMainScreen) inside them. Run JavaFX tests only as the direct command scripts/ci/run-fx-tests [--fallback] [<selector>] [-Dfractal.<name>=<value>] outside the sandbox (--fallback: macOS JavaFX fallback without the AppKit bridge, isolated build) by requesting escalated execution. Never run them through plain ./mvnw inside the sandbox. If escalation is unavailable, report JavaFX checks as unverified; a missing-screen failure is an environment limit, not a product failure. ' + FX_ORCHESTRATOR_NOTE,
+  claude: 'Agent sandboxes have no display: JavaFX reports no screens (Screen.getMainScreen) inside them. In this unattended Claude Code stage JavaFX tests cannot run: the project settings require interactive confirmation for scripts/ci/run-fx-tests (its sandbox.excludedCommands entry) and permission prompts are disabled, so the command is denied. Do not attempt JavaFX tests, neither through the wrapper nor through plain ./mvnw; report them as unverified. ' + FX_ORCHESTRATOR_NOTE,
+};
 const FX_INDEPENDENT_GUIDANCE = 'This stage\'s sandbox has no display: JavaFX tests (*FxTest with fractal.fx.tests=true) and JavaFX-initializing benchmarks cannot run here, so do not attempt them. Before VERIFY the orchestrator runs JavaFX checks outside the agent sandbox: fx-suite (every *FxTest through scripts/ci/run-fx-tests) when the candidate changes src/, the AppKit bridge build or the Maven build, and on macOS fx-fallback-suite (scripts/ci/run-fx-tests --fallback: fallback routing classes in an isolated build without the AppKit bridge) when it changes the ui/app packages, the AppKit bridge or the build. Assess that evidence; required JavaFX coverage it does not provide (opt-in properties, benchmarks, manual visible checks) remains INCOMPLETE, never PASS.';
 
 // Paths whose changes can affect JavaFX integration test results. Fallback routing depends on the
@@ -520,7 +529,7 @@ export function stagePrompt(request: Request, repository: string, executor: Exec
     request.checkContext && request.stage !== 'DELIVER' ? `Full automated check registry: ${join(dirname(dirname(request.checkContext)), 'evidence', 'checks.json')}. The registry and referenced check output logs are shared between roles; other roles' private prompts/execution logs remain out of scope.` : '',
     request.evidence && request.stage === 'REVIEW' ? 'REVIEW must not write to the registry or invoke its writing runner. Read code/tests/evidence; run narrow diagnostics only to confirm or falsify a concrete finding.' : '',
     request.evidence && request.stage === 'VERIFY' ? 'Independently list required acceptance checks, map them to sufficient current evidence, then run only missing checks. Replace stale, insufficient or suspicious evidence; explain forced reruns. Command success does not prove every criterion; missing manual/platform acceptance remains INCOMPLETE.' : '',
-    request.stage === 'IMPLEMENT' || request.stage === 'IMPLEMENT_FIXES' ? FX_IMPLEMENT_GUIDANCE : FX_INDEPENDENT_GUIDANCE,
+    request.stage === 'IMPLEMENT' || request.stage === 'IMPLEMENT_FIXES' ? FX_IMPLEMENT_GUIDANCE[executor] : FX_INDEPENDENT_GUIDANCE,
     request.stage === 'REVIEW' ? 'Maven cannot write target/ in REVIEW. Do not run Maven builds or tests; rely on supplied evidence and static inspection.' : '',
     ROLES[request.stage].sandbox === 'read-only' ? 'Repository access is read-only and escalation is disabled. If required checks need unavailable writes, network or desktop access, report INCOMPLETE; do not broaden permissions or claim a skipped check passed.' : '',
     request.stage === 'VERIFY' ? 'You may create normal build, test, and diagnostic artifacts required by verification. Do not modify candidate source, tests, build configuration, dependencies, documentation, or other validation-relevant content. The orchestrator verifies candidate identity after this stage. Escalation is disabled; report INCOMPLETE if required access is unavailable. Keep artifacts in ignored build directories or outside the repository.' : '',
@@ -601,9 +610,9 @@ export function createCodexRunner(options: RunnerOptions): (request: Request) =>
     if (exit.timedOut || exit.error || exit.code !== 0) {
       const timeout = `${formatTimeout(timeoutMs)} (--stage-timeout-minutes)`;
       writeFileSync(join(stageDirectory, 'error.txt'), exit.timedOut
-        ? `Stage timed out after ${timeout}; the Codex process tree, including tool commands, was killed`
+        ? timeoutReport('Codex', timeout, exit.stopped)
         : exit.error?.message ?? `Executor exited with ${exit.code ?? exit.signal}`, { mode: 0o600 });
-      throw new Error(exit.timedOut ? `Codex stage timed out after ${timeout}` : 'Codex execution did not complete successfully');
+      throw exit.timedOut ? timeoutError('Codex', timeout, exit.stopped) : new Error('Codex execution did not complete successfully');
     }
     return readFileSync(output, 'utf8');
   });
@@ -655,7 +664,19 @@ function formatTimeout(timeoutMs: number): string {
   return Number.isInteger(minutes) ? `${minutes} minute${minutes === 1 ? '' : 's'}` : `${timeoutMs / 1000} seconds`;
 }
 
-type ExecutorExit = { code: number | null; signal: NodeJS.Signals | null; error?: Error; timedOut: boolean };
+// stopped is false when a timeout's process tree stop was not confirmed (see process-tree.ts).
+type ExecutorExit = { code: number | null; signal: NodeJS.Signals | null; error?: Error; timedOut: boolean; stopped: boolean };
+
+// Timeout report for error.txt; an unconfirmed stop must not claim the tree was killed.
+function timeoutReport(executor: string, timeout: string, stopped: boolean): string {
+  return stopped
+    ? `Stage timed out after ${timeout}; the ${executor} process tree, including tool commands, was killed`
+    : `Stage timed out after ${timeout}; ${executor} process tree stop not confirmed: parts of it, including tool commands, may still run. Stop leftover processes before resuming`;
+}
+
+function timeoutError(executor: string, timeout: string, stopped: boolean): Error {
+  return new Error(`${executor} stage timed out after ${timeout}${stopped ? '' : '; process tree stop not confirmed, stop leftover processes before resuming'}`);
+}
 
 function runExecutor(command: string[], args: string[], options: { cwd: string; prompt: string; stdout: number; stderr: number; timeoutMs: number }): Promise<ExecutorExit> {
   return new Promise(resolve => {
@@ -664,16 +685,22 @@ function runExecutor(command: string[], args: string[], options: { cwd: string; 
     const child = spawn(command[0], [...command.slice(1), ...args],
       { cwd: options.cwd, stdio: ['pipe', options.stdout, options.stderr], shell: false });
     let timedOut = false;
+    let termination: Promise<boolean> | undefined;
     const timer = setTimeout(() => {
       timedOut = true;
-      if (child.pid !== undefined) killProcessTree(child.pid);
+      termination = child.pid !== undefined ? killProcessTree(child.pid) : Promise.resolve(false);
     }, options.timeoutMs);
-    const settle = (exit: Omit<ExecutorExit, 'timedOut'>) => {
+    let settled = false;
+    const settle = async (exit: Omit<ExecutorExit, 'timedOut' | 'stopped'>) => {
+      if (settled) return; // A spawn failure can report both 'error' and 'exit'.
+      settled = true;
       clearTimeout(timer);
-      resolve({ ...exit, timedOut });
+      // Resolve only after the tree stop finished, so the result states whether it was confirmed.
+      const stopped = termination ? await termination : true;
+      resolve({ ...exit, timedOut, stopped });
     };
-    child.once('error', error => settle({ code: null, signal: null, error }));
-    child.once('exit', (code, signal) => settle({ code, signal }));
+    child.once('error', error => { void settle({ code: null, signal: null, error }); });
+    child.once('exit', (code, signal) => { void settle({ code, signal }); });
     child.stdin.on('error', () => { /* The executor may exit before reading the whole prompt. */ });
     child.stdin.end(options.prompt);
   });
@@ -705,10 +732,10 @@ export function createClaudeRunner(options: RunnerOptions): (request: Request) =
     if (report === undefined) {
       const timeout = `${formatTimeout(timeoutMs)} (--stage-timeout-minutes)`;
       writeFileSync(join(stageDirectory, 'error.txt'), exit.timedOut
-        ? `Stage timed out after ${timeout}; the Claude Code process tree, including tool commands, was killed`
+        ? timeoutReport('Claude Code', timeout, exit.stopped)
         : exit.error?.message ?? (exit.code !== 0 ? `Executor exited with ${exit.code ?? exit.signal}` : 'Executor returned no successful JSON result'),
       { mode: 0o600 });
-      throw new Error(exit.timedOut ? `Claude Code stage timed out after ${timeout}` : 'Claude Code execution did not complete successfully');
+      throw exit.timedOut ? timeoutError('Claude Code', timeout, exit.stopped) : new Error('Claude Code execution did not complete successfully');
     }
     writeFileSync(join(stageDirectory, 'report.md'), report, { mode: 0o600 });
     return report;

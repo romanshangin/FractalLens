@@ -15,6 +15,9 @@
 # gnome-session-inhibit) and refuses to start when that is unavailable. That lets agent sandboxes exclude this one
 # command instead of arbitrary Maven runs: macOS agent sandboxes (Claude Code,
 # Codex) deny WindowServer access, so JavaFX sees no screens inside them.
+#
+# Exit codes: 2 usage, 3 no Linux display, 4 JavaFX found no screen, 5 no Linux sleep
+# inhibitors; any other nonzero code is a test failure (a test command's own 3-5 becomes 1).
 
 set -eu
 
@@ -102,5 +105,12 @@ set -e
 if [[ $exit_code -ne 0 ]] && grep -q 'Screen.getMainScreen\|No toolkit found' "$output_log"; then
     echo "run-fx-tests: environment failure: JavaFX found no screen. Run this command in the desktop session, outside the agent sandbox (AGENTS.md, section 'JavaFX and visible behavior')." >&2
     exit 4
+fi
+# Exits 3-5 are reserved for the environment limits this wrapper detects itself. A test command
+# that happens to exit with one of them failed for another reason, so report it as an ordinary
+# failure; otherwise the orchestrator would record a product failure as an environment limit.
+if [[ $exit_code -ge 3 && $exit_code -le 5 ]]; then
+    echo "run-fx-tests: the test command exited with $exit_code; reporting it as 1 because exits 3-5 are reserved for environment limits." >&2
+    exit 1
 fi
 exit "$exit_code"
