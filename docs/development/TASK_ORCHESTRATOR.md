@@ -237,7 +237,7 @@ node scripts/orchestration/check.ts --context "${CHECK_CONTEXT}" --check scene-h
 ```
 
 `portable-suite`: repository-root checked-in Wrapper
-`./mvnw --batch-mode --no-transfer-progress test`; environment probe `./mvnw --version`.
+`./mvnw --batch-mode --no-transfer-progress test`.
 `orchestrator-tests`: both TypeScript test files, current Node. `git-diff-check`:
 `git diff --check`. `fx-suite`: `scripts/ci/run-fx-tests` without arguments, every
 `*FxTest` (POSIX only; rejected on Windows). `fx-fallback-suite`:
@@ -267,9 +267,12 @@ without `DISPLAY`/`WAYLAND_DISPLAY` or without both `systemd-inhibit` and
 and display awake); a harness error is printed and leaves the
 evidence missing. Stage prompts tell REVIEW/VERIFY never to start JavaFX runs
 and to report required JavaFX coverage absent from evidence (opt-in properties,
-JavaFX benchmarks, visible checks) as `INCOMPLETE`. IMPLEMENT stages are told to
-run JavaFX tests only through the wrapper outside the sandbox (see
-`scripts/README.md`). REVIEW prompts also forbid Maven runs: its sandbox denies
+JavaFX benchmarks, visible checks) as `INCOMPLETE`. Codex IMPLEMENT stages are
+told to run JavaFX tests only through the wrapper with escalated execution (see
+`scripts/README.md`). Claude Code IMPLEMENT stages are told not to attempt them
+and to report them unverified: the project's `permissions.ask` rule for the
+wrapper needs an interactive confirmation that `--permission-prompts none`
+denies. Both rely on the orchestrator's own checks before VERIFY. REVIEW prompts also forbid Maven runs: its sandbox denies
 repository writes, including `target/`. The orchestrator must run in a
 graphical session for these checks to pass; the operator's terminal normally is.
 
@@ -289,10 +292,14 @@ committing identical content and ignored outputs do not. Old records remain for
 diagnosis, not current evidence. Later same-key failure supersedes PASS;
 FAIL/INCOMPLETE never skip execution.
 
-Strict environment hash: OS/release, architecture, Node version/path, Java/Maven
-probe output, executable bytes, PATH/PATHEXT, JAVA/JDK/MAVEN/MVN, CLASSPATH, NODE,
+Strict environment hash: OS/release, architecture, Node version/path, `java -version`
+output of the JDK the Maven Wrapper selects (`JAVA_HOME`, else `java` on `PATH`,
+probed outside the repository), `.mvn/wrapper/maven-wrapper.properties` (the pinned
+Maven version), executable bytes, PATH/PATHEXT, JAVA/JDK/MAVEN/MVN, CLASSPATH, NODE,
 LD/DYLD, locale, timezone/display identifiers. Values/raw probe output stay inside
-a private digest. Unrelated role-specific Codex/Claude IDs do not invalidate reuse;
+a private digest. Computing it never executes candidate files: the orchestrator
+reads evidence before every stage, including read-only REVIEW, with its own
+permissions, so only the check command itself runs candidate code. Unrelated role-specific Codex/Claude IDs do not invalidate reuse;
 any compared environment mismatch reruns even portable checks.
 
 v1 is a local test cache, not attestation. External services, arbitrary variables,
@@ -303,7 +310,11 @@ reuse for custom commands depending on untracked external scripts/mutable ignore
 inputs. `--fresh` reruns suspicious evidence or concrete diagnostics; explain why
 in the report. `--timeout-seconds`: 1–86,400, default 1,800. Missing executables,
 timeout/signal/identity mutation yield INCOMPLETE, never PASS; nonzero exit yields
-FAIL, still requiring VERIFY to distinguish environment/product causes. Commands
+FAIL, still requiring VERIFY to distinguish environment/product causes. Exception:
+exits 3, 4 and 5 of `scripts/ci/run-fx-tests` (no Linux display, no JavaFX screen,
+no Linux sleep inhibitors) are environment limits and yield INCOMPLETE with an
+`Environment limit` summary, for `fx-suite`, `fx-fallback-suite` and custom checks
+running the wrapper. Commands
 run under `check-supervisor.ts`: on timeout it stops the whole process tree
 (including descendants in other process groups), sends SIGTERM with a 15-second
 cleanup grace, then SIGKILL, and evidence is recorded only after every collected
@@ -407,7 +418,11 @@ Executor timeout defaults to 30 minutes; `--stage-timeout-minutes` accepts whole
 minutes 1–1,440. No retry; reasons are `Codex stage timed out after <n> minutes`
 or `Claude Code stage timed out after <n> minutes`. macOS/Linux stop then kill the
 whole executor tree and groups, including separate Bash tool groups; Windows uses
-`taskkill /t`. Already-detached tools can survive: inspect before restart.
+`taskkill /t`. As for checks, the kill counts as confirmed only when a readable
+process list shows every collected process gone; otherwise (denied `ps`, a tree
+that does not exit within 10 seconds, Windows) the reason and `error.txt` add
+`process tree stop not confirmed`, and leftover processes must be stopped before
+resuming. Already-detached tools can survive: inspect before restart.
 `check.ts` has independent `--timeout-seconds` (default 1,800); long checks require
 both limits increased. New `--task` starts IMPLEMENT. Only valid identity-checked
 `VERIFY=INCOMPLETE` creates a checkpoint; executor errors/timeouts/mutations,

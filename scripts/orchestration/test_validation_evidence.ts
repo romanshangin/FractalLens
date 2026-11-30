@@ -158,6 +158,25 @@ test('missing executable, timeout and identity errors cannot produce PASS eviden
   assert.equal(f.run({ computeCandidate: () => { if (++reads > 1) throw new Error('Identity unavailable'); return f.computeCandidate(); } }).evidence.result, 'INCOMPLETE');
 });
 
+test('JavaFX wrapper environment exits yield INCOMPLETE, other nonzero exits FAIL', t => {
+  if (process.platform === 'win32') return t.skip('POSIX JavaFX wrapper');
+  const f = fixture(t);
+  mkdirSync(join(f.repository, 'scripts/ci'), { recursive: true });
+  // The stand-in wrapper exits with the code given as its selector argument.
+  writeFileSync(join(f.repository, 'scripts/ci/run-fx-tests'), '#!/bin/sh\necho "Tests run: 1, Failures: 0, Errors: 1, Skipped: 0"\nexit "$1"\n', { mode: 0o755 });
+  const wrapper = (code: number) => f.run({ definition: checkDefinition(`fx-exit-${code}`, ['scripts/ci/run-fx-tests', String(code)]) }).evidence;
+  for (const code of [3, 4, 5]) {
+    const evidence = wrapper(code);
+    assert.equal(evidence.result, 'INCOMPLETE', `exit ${code}`);
+    assert.equal(evidence.exitCode, code);
+    assert.match(evidence.summary, new RegExp(`^Environment limit, not a product result: scripts/ci/run-fx-tests exited with ${code} `));
+  }
+  assert.equal(wrapper(1).result, 'FAIL');
+  assert.equal(wrapper(0).result, 'PASS');
+  // The same exit code from any other command remains a product failure.
+  assert.equal(f.run({ definition: checkDefinition('other-exit-4', [process.execPath, 'check.cjs', '4']) }).evidence.result, 'FAIL');
+});
+
 test('timeouts stop the whole check process tree before evidence is recorded', async t => {
   if (process.platform === 'win32') return t.skip('POSIX process groups');
   const f = fixture(t);
@@ -320,6 +339,26 @@ test('environment records tool versions without publishing environment variable 
   assert.ok(environment.arch);
   assert.match(environment.fingerprint, /^sha256:/);
   assert.ok(!JSON.stringify(environment).includes(process.env.PATH!));
+});
+
+test('reading or reusing evidence never executes candidate files', t => {
+  const f = fixture(t);
+  // Candidate wrappers that would leave a marker if the orchestrator ran them while reading evidence.
+  const marker = join(f.root, 'executed');
+  const script = `#!/bin/sh\necho executed >"${marker}"\necho "Apache Maven 9.9.9"\n`;
+  writeFileSync(join(f.repository, 'mvnw'), script, { mode: 0o755 });
+  writeFileSync(join(f.repository, 'mvnw.cmd'), `@echo executed>"${marker}"\r\n`);
+  mkdirSync(join(f.repository, '.mvn', 'wrapper'), { recursive: true });
+  writeFileSync(join(f.repository, '.mvn', 'wrapper', 'maven-wrapper.properties'),
+    'distributionUrl=https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.16/apache-maven-3.9.16-bin.zip\n');
+  const first = f.run();
+  assert.equal(first.evidence.result, 'PASS');
+  assert.equal(first.evidence.environment.maven, '3.9.16');
+  rmSync(marker, { force: true }); // Only the check command itself may run candidate code.
+  assert.equal(currentEvidence(f.runDirectory, f.computeCandidate(), f.repository).length, 1);
+  assert.equal(f.run().cached, true);
+  assert.equal(checkEnvironment(f.repository).fingerprint, checkEnvironment(f.repository).fingerprint);
+  assert.equal(existsSync(marker), false, 'a candidate file ran while evidence was read');
 });
 
 test('real check CLI evidence passes through stage prompts and resumed VERIFY without another command execution', async t => {

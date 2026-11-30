@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { arch, release, type } from 'node:os';
+import { arch, release, tmpdir, type } from 'node:os';
 import { basename, delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SupervisedExit } from './check-supervisor.ts';
@@ -10,6 +10,12 @@ import type { CandidateIdentity, Stage } from './task-orchestrator.ts';
 const SUPERVISOR = fileURLToPath(new URL('./check-supervisor.ts', import.meta.url));
 // Time a timed-out check gets after SIGTERM to clean up (for example temporary directories).
 const TERMINATION_GRACE_MS = 15_000;
+// Exit codes scripts/ci/run-fx-tests uses for a missing environment rather than a test result
+// (AGENTS.md, "JavaFX and visible behavior"). They yield INCOMPLETE, never FAIL.
+const FX_WRAPPER = 'scripts/ci/run-fx-tests';
+const FX_ENVIRONMENT_EXITS: Record<number, string> = {
+  3: 'no graphical display (Linux)', 4: 'JavaFX found no screen', 5: 'system and display sleep inhibition unavailable (Linux)',
+};
 
 export type CheckEnvironment = { os: string; arch: string; node: string; java?: string; maven?: string; fingerprint: string };
 export type CheckDefinition = { checkId: string; command: string[]; reusable: boolean };
@@ -74,19 +80,21 @@ export function definitionHash(definition: CheckDefinition): string {
 
 // Conservatively bind reuse to the inherited environment and toolchain output.
 // Values such as JAVA_HOME and JVM flags enter only a private digest, never prompts.
+// Evidence is read before every stage, including read-only REVIEW, with the orchestrator's own
+// permissions, so this never executes candidate files: the JDK is the one the Maven Wrapper
+// selects (JAVA_HOME, else java on PATH), probed outside the repository, and the Maven version
+// is read from the wrapper's pinned distribution instead of running ./mvnw --version.
 export function checkEnvironment(repository = process.cwd()): CheckEnvironment {
-  const probe = (executable: string, args: string[]): string => {
-    const result = spawnSync(executable, args, { cwd: repository, encoding: 'utf8', timeout: 15_000, shell: false });
-    return JSON.stringify([result.status, (result.error as NodeJS.ErrnoException | undefined)?.code, result.stdout, result.stderr]);
-  };
-  const java = probe('java', ['-version']);
-  const javaOutput = JSON.parse(java).slice(2).join('\n');
-  const [mavenExecutable, ...mavenArgs] = mavenCommand(['--version']);
-  const maven = probe(mavenExecutable, mavenArgs);
+  const javaHome = process.env.JAVA_HOME;
+  const result = spawnSync(javaHome ? join(javaHome, 'bin', 'java') : 'java', ['-version'],
+    { cwd: tmpdir(), encoding: 'utf8', timeout: 15_000, shell: false });
+  const java = JSON.stringify([result.status, (result.error as NodeJS.ErrnoException | undefined)?.code, result.stdout, result.stderr]);
+  let wrapper = '';
+  try { wrapper = readFileSync(join(repository, '.mvn', 'wrapper', 'maven-wrapper.properties'), 'utf8'); } catch { /* No wrapper. */ }
   return { os: `${type()} ${release()}`, arch: arch(), node: process.version,
-    java: maven.match(/Java version: ([\d.]+)/)?.[1] ?? javaOutput.match(/(?:openjdk|java) version "([^"]+)"/i)?.[1],
-    maven: maven.match(/Apache Maven ([\d.]+)/)?.[1],
-    fingerprint: digest(JSON.stringify([process.execPath, process.version, type(), release(), arch(), java, maven,
+    java: `${result.stdout}\n${result.stderr}`.match(/(?:openjdk|java) version "([^"]+)"/i)?.[1],
+    maven: wrapper.match(/^distributionUrl=.*\/apache-maven-([\d.]+)-bin\.zip\s*$/m)?.[1],
+    fingerprint: digest(JSON.stringify([process.execPath, process.version, type(), release(), arch(), java, wrapper,
       Object.entries(process.env).filter(([key]) => /^(PATH|PATHEXT|JAVA.*|JDK.*|MAVEN.*|MVN.*|CLASSPATH|NODE_.*|LD_.*|DYLD_.*|LANG|LC_.*|TZ|DISPLAY|WAYLAND_DISPLAY)$/.test(key))
         .sort(([a], [b]) => a.localeCompare(b))])),
   };
@@ -227,7 +235,10 @@ function recordCheck(options: RunCheckOptions, execution: { stopUnconfirmed: boo
     rmSync(exitFile, { force: true });
     let unchanged = false;
     try { unchanged = sameCandidate(candidate, computeCandidate()); } catch { /* Identity failure is incomplete evidence. */ }
-    const status = !unchanged || !result || result.error || result.timedOut || result.signal ? 'INCOMPLETE' : result.code === 0 ? 'PASS' : 'FAIL';
+    const fxWrapper = resolve(context.repository, definition.command[0]) === resolve(context.repository, FX_WRAPPER);
+    const environmentLimit = fxWrapper && result && !result.error && !result.timedOut && !result.signal && result.code !== null
+      ? FX_ENVIRONMENT_EXITS[result.code] : undefined;
+    const status = !unchanged || !result || result.error || result.timedOut || result.signal || environmentLimit ? 'INCOMPLETE' : result.code === 0 ? 'PASS' : 'FAIL';
     const output = readFileSync(log);
     const text = output.toString('utf8');
     const nodeTestCommand = (definition.command[0] === process.execPath || /^(node|node\.exe)$/.test(basename(definition.command[0]))) && definition.command.includes('--test');
@@ -240,6 +251,7 @@ function recordCheck(options: RunCheckOptions, execution: { stopUnconfirmed: boo
       : result.error ? `Execution unavailable: ${result.error}`
       : result.timedOut ? `Execution timed out after ${timeoutMs} ms; process tree ${result.stopped ? 'stopped' : 'stop not confirmed'}`
       : result.signal ? `Execution terminated: ${result.signal}`
+      : environmentLimit ? `Environment limit, not a product result: ${FX_WRAPPER} exited with ${result.code} (${environmentLimit})`
       : nodeSummary ?? testSummary?.[0] ?? `Command exited with ${result.code}; inspect private log for coverage and skips`;
     const evidence: CheckEvidence = { checkId: definition.checkId, candidate, checkDefinitionHash: hash,
       command: definition.command, environment, stage: context.stage, timestamp: new Date().toISOString(),

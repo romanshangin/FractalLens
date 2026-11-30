@@ -50,7 +50,8 @@ fallback routing classes there with `-P'!macos-native-menu'
 command line stays a fixed Maven invocation. Exit 3 means Linux without
 `DISPLAY`/`WAYLAND_DISPLAY`; exit 4 means JavaFX found no screen; exit 5 means
 Linux without both inhibitors, so the run would not be protected from sleep
-or screen locking. All three are environment limits. On SIGTERM, SIGINT or SIGHUP it exits and removes its
+or screen locking. All three are environment limits and reserved for the
+wrapper: a test command that itself exits with 3, 4 or 5 is reported as exit 1. On SIGTERM, SIGINT or SIGHUP it exits and removes its
 temporary directories.
 
 macOS agent sandboxes deny WindowServer access, so the wrapper must run outside
