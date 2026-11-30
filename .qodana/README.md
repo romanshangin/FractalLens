@@ -171,6 +171,31 @@ Pinned-image local analysis on a disposable clone of `b37f3ca` reproduced the
 `scripts/quality/check_qodana.py` accepted all 52. This is local evidence only,
 not the GitHub run; raw logs and reports stay private.
 
+## Reviewed interior color (PR #108, 2026-11-30)
+
+PR #108's first CI analysis, at `2b3ce75`, found 25 unchanged and 27 new
+`AutoCloseableResource` findings, all in `VulkanPaletteKernel.java`,
+`VulkanResidentMandelbrotKernel.java` and `VulkanJuliaPreviewKernel.java`.
+
+- All 27 are accepted owner/stack-managed kernel entries whose lines shifted after
+  the interior color push constant, the escape-bit buffer of the Julia preview and
+  the new size constants were added. Rule, message, path and column match the saved
+  entries one to one.
+- 25 source lines are byte-identical to the line on `main` at `dce9bee`.
+- Two `VkPushConstantRange` lines (palette and resident kernels) changed only from
+  the literal size (`32`, `48`) to the `PUSH_CONSTANT_BYTES` constant, as the
+  Julia preview kernel already wrote it.
+
+The 27 locations and fingerprints were migrated, so no new contract was accepted
+(43 owner/stack-managed entries remain listed). Entries resolved before this PR stay
+`absent`.
+
+Pinned-image local analysis on a disposable clone of `2b3ce75` reproduced the
+25 + 27 findings. A fresh clone with the migrated baseline gave 52 unchanged, zero
+new, `executionSuccessful: true`, exit 0, and `scripts/quality/check_qodana.py`
+accepted all 52. This is local evidence only, not the GitHub run; raw logs and
+reports stay private.
+
 ## Acceptance and report handling
 
 CI freshly imports Maven without IDE metadata, compiles production/tests with
