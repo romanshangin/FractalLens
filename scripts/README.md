@@ -55,20 +55,27 @@ temporary directories.
 
 macOS agent sandboxes deny WindowServer access, so the wrapper must run outside
 them. Agents cannot change their own sandbox settings; the repository owner
-enables it for Claude Code by adding this to the shared `.claude/settings.json`
-(or the personal, Git-ignored project settings file):
+enables it for Claude Code in the shared `.claude/settings.json`, which
+contains:
 
 ```json
 {
   "sandbox": {
     "excludedCommands": ["scripts/ci/run-fx-tests", "scripts/ci/run-fx-tests *"]
+  },
+  "permissions": {
+    "ask": ["Bash(scripts/ci/run-fx-tests)", "Bash(scripts/ci/run-fx-tests *)"]
   }
 }
 ```
 
 Entries match the whole command text, so agents invoke the wrapper directly,
-without `cd`, `&&`, pipes, redirects or a `bash` prefix. An excluded command
-still goes through normal permission checks. Keep the entry in project
+without `cd`, `&&`, pipes, redirects or a `bash` prefix; both forms cover runs
+with and without arguments. The `ask` rules take precedence over `allow` rules
+and auto mode, so every unsandboxed run needs explicit confirmation.
+Non-interactive Claude sessions cannot confirm, so the wrapper does not run
+there; the agent reports JavaFX coverage as unverified and orchestrated
+workflows rely on the orchestrator-run checks before VERIFY. Keep the entries in project
 settings, not `~/.claude/settings.json`: orchestrated REVIEW/VERIFY pass
 `allowUnsandboxedCommands=false` through `--settings`, which makes Claude Code
 ignore project `excludedCommands` but not user-level ones, so a user-level entry

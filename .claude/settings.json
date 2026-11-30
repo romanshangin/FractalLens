@@ -11,5 +11,11 @@
         ]
       }
     ]
+  },
+  "sandbox": {
+    "excludedCommands": ["scripts/ci/run-fx-tests", "scripts/ci/run-fx-tests *"]
+  },
+  "permissions": {
+    "ask": ["Bash(scripts/ci/run-fx-tests)", "Bash(scripts/ci/run-fx-tests *)"]
   }
 }
