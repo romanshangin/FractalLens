@@ -1,11 +1,12 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { currentEvidence, evidenceSummary, type CheckEvidence } from './validation-evidence.ts';
+import { killProcessTree } from './process-tree.ts';
+import { BUILTIN_CHECK_IDS, checkDefinition, currentEvidence, evidenceSummary, ProcessStopUnconfirmedError, runCheck, type CheckEvidence } from './validation-evidence.ts';
 
 export type Stage = 'IMPLEMENT' | 'IMPLEMENT_FIXES' | 'REVIEW' | 'VERIFY' | 'DELIVER';
 export type Executor = 'codex' | 'claude';
@@ -413,6 +414,82 @@ export async function runWorkflow(options: {
   }
 }
 
+// macOS agent sandboxes (Claude Code, Codex) deny WindowServer access, so JavaFX finds no
+// screens there. JavaFX checks therefore run as a direct, sandbox-excluded command or, before
+// VERIFY, from the orchestrator itself in the operator's graphical session.
+const FX_IMPLEMENT_GUIDANCE = 'Agent sandboxes have no display: JavaFX reports no screens (Screen.getMainScreen) inside them. Run JavaFX tests only as the direct command scripts/ci/run-fx-tests [--fallback] [<selector>] [-Dfractal.<name>=<value>] outside the sandbox (--fallback: macOS JavaFX fallback without the AppKit bridge, isolated build): in Claude Code it must match a sandbox.excludedCommands entry, in Codex request escalated execution. Never run them through plain ./mvnw inside the sandbox. If that is unavailable, report JavaFX checks as unverified; a missing-screen failure is an environment limit, not a product failure.';
+const FX_INDEPENDENT_GUIDANCE = 'This stage\'s sandbox has no display: JavaFX tests (*FxTest with fractal.fx.tests=true) and JavaFX-initializing benchmarks cannot run here, so do not attempt them. Before VERIFY the orchestrator runs JavaFX checks outside the agent sandbox: fx-suite (every *FxTest through scripts/ci/run-fx-tests) when the candidate changes src/, the AppKit bridge build or the Maven build, and on macOS fx-fallback-suite (scripts/ci/run-fx-tests --fallback: fallback routing classes in an isolated build without the AppKit bridge) when it changes the ui/app packages, the AppKit bridge or the build. Assess that evidence; required JavaFX coverage it does not provide (opt-in properties, benchmarks, manual visible checks) remains INCOMPLETE, never PASS.';
+
+// Paths whose changes can affect JavaFX integration test results. Fallback routing depends on the
+// UI/app packages, the AppKit bridge, its build script and the build itself.
+const BUILD_PATH = /^(\.mvn\/|pom\.xml$|mvnw$|mvnw\.cmd$|scripts\/ci\/run-fx-tests$)/;
+const FX_RELEVANT_PATH = new RegExp(`^src/|^scripts/macos/|${BUILD_PATH.source}`);
+const FX_FALLBACK_RELEVANT_PATH = new RegExp(`^src/(main|test)/java/com/shangin/fractal/(ui|app)/|^src/main/macos/|^scripts/macos/|${BUILD_PATH.source}`);
+
+function candidatePaths(repository: string, baseRevision: string): string[] {
+  const paths = (...args: string[]): string[] => {
+    const result = spawnSync('git', ['--no-optional-locks', ...args], { cwd: repository, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (result.error || result.status !== 0) throw new Error('Cannot list candidate paths');
+    return result.stdout.split('\0').filter(Boolean);
+  };
+  return [...paths('diff', '--no-renames', '--name-only', '-z', baseRevision), ...paths('ls-files', '--others', '--exclude-standard', '-z')];
+}
+
+// The JavaFX checks the orchestrator runs before VERIFY for this candidate, in execution order.
+export function orchestratorFxChecks(repository: string, baseRevision: string, platform: NodeJS.Platform = process.platform): string[] {
+  const paths = candidatePaths(repository, baseRevision);
+  return [
+    ...(paths.some(path => FX_RELEVANT_PATH.test(path)) ? ['fx-suite'] : []),
+    ...(platform === 'darwin' && paths.some(path => FX_FALLBACK_RELEVANT_PATH.test(path)) ? ['fx-fallback-suite'] : []),
+  ];
+}
+
+function onPath(command: string, environment: NodeJS.ProcessEnv): boolean {
+  return (environment.PATH ?? '').split(delimiter).some(directory => {
+    try { accessSync(join(directory, command), constants.X_OK); return true; } catch { return false; }
+  });
+}
+
+// The POSIX wrapper needs a graphical session and, on Linux, the system and display sleep
+// inhibitors it uses (docs/development/LONG_RUNS.md); without them it refuses to start.
+export function fxSuiteSupported(platform: NodeJS.Platform = process.platform, environment: NodeJS.ProcessEnv = process.env): boolean {
+  if (platform === 'win32') return false;
+  return platform !== 'linux' || (Boolean(environment.DISPLAY || environment.WAYLAND_DISPLAY)
+    && onPath('systemd-inhibit', environment) && onPath('gnome-session-inhibit', environment));
+}
+
+// Runs in the orchestrator process, outside any agent sandbox, and records ordinary check evidence.
+function runOrchestratorFxChecks(repository: string, runDirectory: string, baseRevision: string, timeoutMs: number): void {
+  if (!fxSuiteSupported()) {
+    console.log('VERIFY: JavaFX checks not run: no graphical session with sleep inhibition is available on this platform');
+    return;
+  }
+  let checks: string[];
+  try { checks = orchestratorFxChecks(repository, baseRevision); }
+  catch (error) {
+    console.log(`VERIFY: JavaFX checks not run: ${consoleText(error instanceof Error ? error.message : String(error))}`);
+    return;
+  }
+  for (const checkId of checks) {
+    let result: ReturnType<typeof runCheck>;
+    try {
+      console.log(`VERIFY: running ${checkId} outside the agent sandbox`);
+      result = runCheck({ context: { version: 1, repository, runDirectory, baseRevision, stage: 'VERIFY' },
+        definition: checkDefinition(checkId), computeCandidate: () => computeCandidateIdentity(repository, baseRevision), timeoutMs });
+    } catch (error) {
+      if (error instanceof ProcessStopUnconfirmedError) throw error;
+      // Missing evidence leaves VERIFY to report JavaFX coverage as INCOMPLETE.
+      console.log(`VERIFY: ${checkId} not run: ${consoleText(error instanceof Error ? error.message : String(error))}`);
+      continue;
+    }
+    const { evidence, cached, stopUnconfirmed } = result;
+    console.log(`VERIFY: ${checkId} ${cached ? 'CACHED ' : ''}${evidence.result}: ${consoleText(evidence.summary)}`);
+    // Leftover processes could still run tests or change the workspace; neither another check
+    // nor VERIFY may start next to them, so the workflow ends INCOMPLETE.
+    if (stopUnconfirmed) throw new Error(`${checkId} process tree stop not confirmed; stop leftover processes before resuming`);
+  }
+}
+
 export function stagePrompt(request: Request, repository: string, executor: Executor = 'codex'): string {
   const role = ROLES[request.stage];
   const canRunChecks = request.stage === 'IMPLEMENT' || request.stage === 'IMPLEMENT_FIXES' || request.stage === 'VERIFY';
@@ -438,11 +515,13 @@ export function stagePrompt(request: Request, repository: string, executor: Exec
       : '',
     `Repair round: ${request.repairRound} of at most ${request.maxRepairRounds}.`,
     request.candidate ? `Orchestrator-computed candidate (do not invent or recompute an alternative ID): ${JSON.stringify(request.candidate)}` : '',
-    request.checkContext && canRunChecks ? `Automated validation runner: ${JSON.stringify(process.execPath)} ${JSON.stringify(join(repository, 'scripts/orchestration/check.ts'))} --context ${JSON.stringify(request.checkContext)} --check <checkId>. Built-ins: portable-suite, orchestrator-tests, git-diff-check. Other automated checks: descriptive ID followed by -- <executable> <arguments>. Use this runner to retain execution evidence; never write evidence JSON by hand. A matching PASS returns CACHED PASS without execution. Use --fresh for a concrete diagnostic reason; use --no-reuse for changing external, desktop, hardware or benchmark assumptions. Edits after a check invalidate its evidence.` : '',
+    request.checkContext && canRunChecks ? `Automated validation runner: ${JSON.stringify(process.execPath)} ${JSON.stringify(join(repository, 'scripts/orchestration/check.ts'))} --context ${JSON.stringify(request.checkContext)} --check <checkId>. Built-ins: ${BUILTIN_CHECK_IDS.join(', ')}. Other automated checks: descriptive ID followed by -- <executable> <arguments>. Use this runner to retain execution evidence; never write evidence JSON by hand. A matching PASS returns CACHED PASS without execution. Use --fresh for a concrete diagnostic reason; use --no-reuse for changing external, desktop, hardware or benchmark assumptions. Edits after a check invalidate its evidence.` : '',
     request.evidence ? `Automated execution evidence for the current candidate and environment (inspect coverage and skips):\n${evidenceSummary(request.evidence)}\nDo not rerun a valid PASS merely for general confidence. State reused versus freshly executed checks. Evidence never substitutes for CLEAN review or authorizes delivery.` : '',
     request.checkContext && request.stage !== 'DELIVER' ? `Full automated check registry: ${join(dirname(dirname(request.checkContext)), 'evidence', 'checks.json')}. The registry and referenced check output logs are shared between roles; other roles' private prompts/execution logs remain out of scope.` : '',
     request.evidence && request.stage === 'REVIEW' ? 'REVIEW must not write to the registry or invoke its writing runner. Read code/tests/evidence; run narrow diagnostics only to confirm or falsify a concrete finding.' : '',
     request.evidence && request.stage === 'VERIFY' ? 'Independently list required acceptance checks, map them to sufficient current evidence, then run only missing checks. Replace stale, insufficient or suspicious evidence; explain forced reruns. Command success does not prove every criterion; missing manual/platform acceptance remains INCOMPLETE.' : '',
+    request.stage === 'IMPLEMENT' || request.stage === 'IMPLEMENT_FIXES' ? FX_IMPLEMENT_GUIDANCE : FX_INDEPENDENT_GUIDANCE,
+    request.stage === 'REVIEW' ? 'Maven cannot write target/ in REVIEW. Do not run Maven builds or tests; rely on supplied evidence and static inspection.' : '',
     ROLES[request.stage].sandbox === 'read-only' ? 'Repository access is read-only and escalation is disabled. If required checks need unavailable writes, network or desktop access, report INCOMPLETE; do not broaden permissions or claim a skipped check passed.' : '',
     request.stage === 'VERIFY' ? 'You may create normal build, test, and diagnostic artifacts required by verification. Do not modify candidate source, tests, build configuration, dependencies, documentation, or other validation-relevant content. The orchestrator verifies candidate identity after this stage. Escalation is disabled; report INCOMPLETE if required access is unavailable. Keep artifacts in ignored build directories or outside the repository.' : '',
     request.stage === 'VERIFY' && request.humanEvidence ? `Human verification evidence for this candidate (assess coverage and remaining gaps; this is not an automatic PASS):\n${request.humanEvidence}` : '',
@@ -463,6 +542,8 @@ type RunnerOptions = {
   runDirectory: string;
   command?: string[];
   timeoutMs?: number;
+  // Run the JavaFX suite from the orchestrator before VERIFY (main enables it; adapter tests opt in).
+  fxSuite?: boolean;
 };
 type StageExecution = {
   command: string[];
@@ -478,13 +559,14 @@ type StageExecution = {
 // Executor-independent stage preparation: private artifacts, check context and evidence.
 function createStageRunner(executor: Executor, options: RunnerOptions,
     execute: (execution: StageExecution) => string | Promise<string>): (request: Request) => Promise<string> {
-  const { repository, runDirectory, command = [executor], timeoutMs = 30 * 60 * 1000 } = options;
+  const { repository, runDirectory, command = [executor], timeoutMs = 30 * 60 * 1000, fxSuite = false } = options;
   let sequence = 0;
   return async request => {
     const role = roleFor(executor, request.stage);
     const stageDirectory = mkdtempSync(join(runDirectory, `${++sequence}-${request.stage}-`));
     const checkContext = join(stageDirectory, 'check-context.json');
     writeFileSync(checkContext, JSON.stringify({ version: 1, repository, runDirectory, baseRevision: request.baseRevision, stage: request.stage }), { mode: 0o600 });
+    if (request.stage === 'VERIFY' && fxSuite) runOrchestratorFxChecks(repository, runDirectory, request.baseRevision, timeoutMs);
     const evidence = existsSync(join(runDirectory, 'evidence', 'checks.json')) || existsSync(join(runDirectory, 'evidence', 'active.lock'))
       ? currentEvidence(runDirectory, computeCandidateIdentity(repository, request.baseRevision), repository) : [];
     const prompt = stagePrompt({ ...request, checkContext, evidence }, repository, executor);
@@ -565,45 +647,6 @@ function claudeResultEvent(stream: string): { line: string; output: Record<strin
     if (!CLAUDE_TRAILING_EVENT_TYPES.has(output?.type)) return undefined;
   }
   return undefined;
-}
-
-function processTable(): Map<number, { ppid: number; pgid: number }> {
-  const result = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,pgid='], { encoding: 'utf8', timeout: 10_000 });
-  const table = new Map<number, { ppid: number; pgid: number }>();
-  for (const line of result.status === 0 ? result.stdout.split('\n') : []) {
-    const [pid, ppid, pgid] = line.trim().split(/\s+/).map(Number);
-    if (Number.isSafeInteger(pid) && Number.isSafeInteger(ppid) && Number.isSafeInteger(pgid)) table.set(pid, { ppid, pgid });
-  }
-  return table;
-}
-
-// Executors run tool commands as descendants, and Claude Code puts each Bash tool command in its
-// own process group, so killing the CLI process or its group leaves tool commands running. Stop the whole tree first so nothing can fork or be
-// reparented away while it is collected, then kill every collected process and its group.
-function killProcessTree(rootPid: number): void {
-  if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(rootPid), '/t', '/f'], { stdio: 'ignore', timeout: 10_000 });
-    return;
-  }
-  const signal = (target: number, name: NodeJS.Signals) => {
-    try { process.kill(target, name); } catch { /* Already exited. */ }
-  };
-  const stopped = new Set<number>();
-  const groups = new Set<number>();
-  let table = new Map<number, { ppid: number; pgid: number }>();
-  for (let fresh = [rootPid]; fresh.length > 0;) {
-    for (const pid of fresh) {
-      signal(pid, 'SIGSTOP');
-      stopped.add(pid);
-    }
-    table = processTable();
-    for (const [pid, entry] of table) if (stopped.has(pid)) groups.add(entry.pgid);
-    fresh = [...table].filter(([pid, entry]) => !stopped.has(pid) && stopped.has(entry.ppid)).map(([pid]) => pid);
-  }
-  // Without a separate group the CLI shares the orchestrator's group, which must survive.
-  groups.delete(table.get(process.pid)?.pgid ?? -1);
-  for (const group of groups) if (group > 1) signal(-group, 'SIGKILL');
-  for (const pid of stopped) signal(pid, 'SIGKILL');
 }
 
 // CLI timeouts are whole minutes; runners created directly may use shorter test timeouts.
@@ -787,8 +830,8 @@ export async function main(args: string[]): Promise<number> {
       checkpoint: saved?.checkpoint ?? undefined, humanEvidence,
       computeCandidate: () => computeCandidateIdentity(repository, base.baseRevision),
       runStage: executor === 'claude'
-        ? createClaudeRunner({ repository, runDirectory, command: [values.claude!], timeoutMs: timeoutMinutes * 60_000 })
-        : createCodexRunner({ repository, runDirectory, command: [values.codex!], timeoutMs: timeoutMinutes * 60_000 }),
+        ? createClaudeRunner({ repository, runDirectory, command: [values.claude!], timeoutMs: timeoutMinutes * 60_000, fxSuite: true })
+        : createCodexRunner({ repository, runDirectory, command: [values.codex!], timeoutMs: timeoutMinutes * 60_000, fxSuite: true }),
     });
     writeFileSync(join(runDirectory, 'result.json'), JSON.stringify(result, null, 2), { mode: 0o600 });
     writeState(runDirectory, { ...state, branch: branch(), checkpoint: result.checkpoint ?? null });

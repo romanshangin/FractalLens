@@ -69,11 +69,12 @@ Follow all project-wide rules and constraints in `AGENTS.md`.
    a relevant test already fails, record it as a baseline failure and do not
    attribute it to the new change unless evidence shows otherwise.
 5. Treat benchmark drivers that initialize JavaFX, including those launched by
-   scripts, as graphical runs under the `AGENTS.md` display rule. Before the
-   first JavaFX test or benchmark run, use an active desktop session when the
-   current sandbox is known to have no display; do not probe that sandbox by
-   waiting for JavaFX to fail. If desktop access is unavailable, report the
-   check as unverified.
+   scripts, as graphical runs under the `AGENTS.md` JavaFX rules. Run JavaFX
+   tests only as the direct command `scripts/ci/run-fx-tests [--fallback] [<selector>]`
+   outside the agent sandbox (Claude Code: sandbox-excluded command; Codex:
+   escalated execution); never through plain `./mvnw` inside the sandbox and
+   never as a probe there. If that route is unavailable, report the check as
+   unverified.
 
 ## Plan non-trivial work
 

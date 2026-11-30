@@ -52,6 +52,13 @@ Diagnostics for a concrete suspected finding remain allowed, including a fresh
 or extended check when existing evidence cannot confirm or falsify the finding.
 Report diagnostics separately from reused evidence.
 
+In orchestrated runs the review sandbox denies repository writes, so Maven
+cannot build into `target/`: do not run Maven builds or tests there. Base
+findings on code, the diff and supplied evidence; report a finding that needs
+an execution you cannot perform as unconfirmed, or `INCOMPLETE` when it blocks
+the result. JavaFX tests never run inside an agent sandbox; outside the
+orchestrator follow the `AGENTS.md` JavaFX rules (`scripts/ci/run-fx-tests`).
+
 Prefer the narrowest diagnostic test or command that can confirm or falsify a
 suspected finding.
 

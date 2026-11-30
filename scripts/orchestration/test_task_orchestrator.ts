@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test, { type TestContext } from 'node:test';
-import { CLAUDE_MODELS, computeCandidateIdentity, createClaudeRunner, createCodexRunner, main, parseStatus, prepareBase, ROLES, runWorkflow, stagePrompt, stageSummary } from './task-orchestrator.ts';
+import { CLAUDE_MODELS, computeCandidateIdentity, createClaudeRunner, createCodexRunner, fxSuiteSupported, main, orchestratorFxChecks, parseStatus, prepareBase, ROLES, runWorkflow, stagePrompt, stageSummary } from './task-orchestrator.ts';
 import type { Request, Stage } from './task-orchestrator.ts';
 
 const BASE = { baseRef: 'origin/main', prBase: 'main', baseRevision: 'synthetic-base', beforeDelivery: () => {} };
@@ -1074,4 +1074,129 @@ test('CLI consumes a checkpoint when resumed execution fails, without blind retr
   assert.equal(state().checkpoint, null);
   assert.equal(cli('--resume', runDirectory).status, 1);
   assert.equal(calls().length, 5);
+});
+
+test('JavaFX suite support requires a POSIX wrapper and, on Linux, a display and sleep inhibitors', t => {
+  const root = mkdtempSync(join(tmpdir(), 'fractallens-fx-support-test-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const partial = join(root, 'partial');
+  const complete = join(root, 'complete');
+  for (const [directory, commands] of [[partial, ['systemd-inhibit']], [complete, ['systemd-inhibit', 'gnome-session-inhibit']]] as const) {
+    mkdirSync(directory);
+    for (const command of commands) writeFileSync(join(directory, command), '#!/bin/sh\n', { mode: 0o755 });
+  }
+  assert.equal(fxSuiteSupported('darwin', {}), true);
+  assert.equal(fxSuiteSupported('win32', { DISPLAY: ':0', PATH: complete }), false);
+  assert.equal(fxSuiteSupported('linux', { PATH: complete }), false);
+  assert.equal(fxSuiteSupported('linux', { DISPLAY: ':0', PATH: partial }), false);
+  assert.equal(fxSuiteSupported('linux', { DISPLAY: ':0', PATH: complete }), process.platform !== 'win32');
+  assert.equal(fxSuiteSupported('linux', { WAYLAND_DISPLAY: 'wayland-0', PATH: complete }), process.platform !== 'win32');
+});
+
+test('orchestrator runs fx-suite outside the agent before VERIFY only for build-relevant candidates', { skip: !fxSuiteSupported() }, async t => {
+  const { repository, git } = gitFixture(t);
+  mkdirSync(join(repository, 'scripts/ci'), { recursive: true });
+  writeFileSync(join(repository, 'scripts/ci/run-fx-tests'), '#!/bin/sh\necho "Tests run: 3, Failures: 0, Errors: 0, Skipped: 0"\n');
+  chmodSync(join(repository, 'scripts/ci/run-fx-tests'), 0o755);
+  git('add', '--all');
+  git('commit', '-m', 'Synthetic JavaFX wrapper');
+  const baseRevision = git('rev-parse', 'HEAD');
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'fractallens-fx-suite-test-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const fake = join(root, 'executor.cjs');
+  writeFileSync(fake, `const fs = require('node:fs');
+const args = process.argv.slice(2);
+const output = args[args.indexOf('--output-last-message') + 1];
+fs.writeFileSync(output + '.input', fs.readFileSync(0, 'utf8'));
+fs.writeFileSync(output, 'INCOMPLETE\\nSynthetic report');
+`);
+  const registry = (runDirectory: string) => join(runDirectory, 'evidence', 'checks.json');
+  const request = (stage: Stage) => ({ ...BASE, baseRevision, stage, task: 'Synthetic', verificationRequired: true, repairRound: 0, maxRepairRounds: 3, handoffs: [] });
+  const prompt = (runDirectory: string, stage: Stage) => readFileSync(join(runDirectory, readdirSync(runDirectory).find(name => name.includes(`-${stage}-`))!, 'report.md.input'), 'utf8');
+
+  writeFileSync(join(repository, 'notes.md'), 'Documentation-only candidate\n');
+  const docsRun = realpathSync(mkdtempSync(join(root, 'docs-')));
+  await createCodexRunner({ repository, runDirectory: docsRun, command: [process.execPath, fake], fxSuite: true })(request('VERIFY'));
+  assert.equal(existsSync(registry(docsRun)), false, 'documentation-only candidates must not run fx-suite');
+  assert.match(prompt(docsRun, 'VERIFY'), /cannot run here/);
+
+  mkdirSync(join(repository, 'src'));
+  writeFileSync(join(repository, 'src/Synthetic.java'), 'class Synthetic {}\n');
+  const disabledRun = realpathSync(mkdtempSync(join(root, 'disabled-')));
+  await createCodexRunner({ repository, runDirectory: disabledRun, command: [process.execPath, fake] })(request('VERIFY'));
+  assert.equal(existsSync(registry(disabledRun)), false, 'runners without fxSuite must not run it');
+
+  const sourceRun = realpathSync(mkdtempSync(join(root, 'source-')));
+  const runner = createCodexRunner({ repository, runDirectory: sourceRun, command: [process.execPath, fake], fxSuite: true });
+  await runner(request('REVIEW'));
+  assert.equal(existsSync(registry(sourceRun)), false, 'REVIEW must not run fx-suite');
+  assert.match(prompt(sourceRun, 'REVIEW'), /Do not run Maven builds or tests/);
+  await runner(request('VERIFY'));
+  const evidence = JSON.parse(readFileSync(registry(sourceRun), 'utf8'));
+  assert.deepEqual(evidence.map((entry: { checkId: string; result: string; stage: string }) => [entry.checkId, entry.result, entry.stage]), [['fx-suite', 'PASS', 'VERIFY']]);
+  assert.deepEqual(evidence[0].command, ['scripts/ci/run-fx-tests']);
+  assert.match(prompt(sourceRun, 'VERIFY'), /PASS fx-suite .*Tests run: 3/);
+});
+
+test('an unconfirmed JavaFX check stop ends the workflow before further checks and VERIFY', { skip: !fxSuiteSupported() || process.platform === 'win32' }, async t => {
+  const { repository, git } = gitFixture(t);
+  mkdirSync(join(repository, 'scripts/ci'), { recursive: true });
+  writeFileSync(join(repository, 'scripts/ci/run-fx-tests'), '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
+  mkdirSync(join(repository, 'src/main/java/com/shangin/fractal/ui'), { recursive: true });
+  git('add', '--all');
+  git('commit', '-m', 'Synthetic JavaFX wrapper');
+  const baseRevision = git('rev-parse', 'HEAD');
+  writeFileSync(join(repository, 'src/main/java/com/shangin/fractal/ui/Synthetic.java'), 'class Synthetic {}\n');
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'fractallens-fx-unstopped-test-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bin = join(root, 'failing-ps');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'ps'), '#!/bin/sh\necho "ps: Operation not permitted" >&2\nexit 1\n', { mode: 0o755 });
+  const original = process.env.PATH;
+  t.after(() => { process.env.PATH = original; });
+  process.env.PATH = `${bin}:${original}`;
+  const executed = join(root, 'executed');
+  const fake = join(root, 'executor.cjs');
+  writeFileSync(fake, `require('node:fs').writeFileSync(${JSON.stringify(executed)}, '');\n`);
+  const verify = { ...BASE, baseRevision, stage: 'VERIFY' as Stage, task: 'Synthetic', verificationRequired: true, repairRound: 0, maxRepairRounds: 3, handoffs: [] };
+  const runDirectory = realpathSync(mkdtempSync(join(root, 'run-')));
+  await assert.rejects(createCodexRunner({ repository, runDirectory, command: [process.execPath, fake], timeoutMs: 300, fxSuite: true })(verify),
+    /fx-suite process tree stop not confirmed/);
+  const evidence = JSON.parse(readFileSync(join(runDirectory, 'evidence', 'checks.json'), 'utf8'));
+  assert.deepEqual(evidence.map((entry: { checkId: string; result: string }) => [entry.checkId, entry.result]), [['fx-suite', 'INCOMPLETE']]);
+  assert.equal(existsSync(executed), false, 'VERIFY must not start next to leftover processes');
+
+  // A failed registry write must not hide the unconfirmed stop.
+  const unwritable = realpathSync(mkdtempSync(join(root, 'unwritable-')));
+  mkdirSync(join(unwritable, 'evidence', 'checks.json.tmp'), { recursive: true });
+  await assert.rejects(createCodexRunner({ repository, runDirectory: unwritable, command: [process.execPath, fake], timeoutMs: 300, fxSuite: true })(verify),
+    /fx-suite process tree stop not confirmed; evidence was not recorded/);
+  assert.equal(existsSync(join(unwritable, 'evidence', 'checks.json')), false);
+  assert.equal(existsSync(executed), false, 'neither fx-fallback-suite nor VERIFY may start after a failed registry write');
+});
+
+test('implementation prompts route JavaFX tests through the sandbox-excluded wrapper', () => {
+  const text = stagePrompt({ ...BASE, stage: 'IMPLEMENT', task: 'Synthetic', verificationRequired: true, repairRound: 0, maxRepairRounds: 3, handoffs: [] }, '/repository');
+  assert.match(text, /scripts\/ci\/run-fx-tests/);
+  assert.match(text, /sandbox\.excludedCommands/);
+  assert.doesNotMatch(text, /cannot run here/);
+});
+
+test('orchestrator selects JavaFX checks from candidate paths and platform', t => {
+  const { repository, git } = gitFixture(t);
+  const baseRevision = git('rev-parse', 'HEAD');
+  const checks = (platform: NodeJS.Platform) => orchestratorFxChecks(repository, baseRevision, platform);
+  writeFileSync(join(repository, 'notes.md'), 'Documentation-only candidate\n');
+  assert.deepEqual(checks('darwin'), []);
+  mkdirSync(join(repository, 'src/main/java/com/shangin/fractal/render'), { recursive: true });
+  writeFileSync(join(repository, 'src/main/java/com/shangin/fractal/render/Synthetic.java'), 'class Synthetic {}\n');
+  assert.deepEqual(checks('darwin'), ['fx-suite']);
+  mkdirSync(join(repository, 'src/main/java/com/shangin/fractal/ui'), { recursive: true });
+  writeFileSync(join(repository, 'src/main/java/com/shangin/fractal/ui/Synthetic.java'), 'class Synthetic {}\n');
+  assert.deepEqual(checks('darwin'), ['fx-suite', 'fx-fallback-suite']);
+  assert.deepEqual(checks('linux'), ['fx-suite']);
+  rmSync(join(repository, 'src'), { recursive: true });
+  mkdirSync(join(repository, 'scripts/macos'), { recursive: true });
+  writeFileSync(join(repository, 'scripts/macos/build-macos-menu'), '#!/bin/sh\n');
+  assert.deepEqual(checks('darwin'), ['fx-suite', 'fx-fallback-suite']);
 });

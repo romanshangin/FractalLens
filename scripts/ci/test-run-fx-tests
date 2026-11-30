@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# Contract test for scripts/ci/run-fx-tests using a fake Maven Wrapper.
+
+set -eu
+
+readonly wrapper="$(cd "$(dirname "$0")" && pwd)/run-fx-tests"
+fixture="$(mktemp -d "${TMPDIR:-/tmp}/fractallens-fx-wrapper-test.XXXXXX")"
+trap 'rm -rf "$fixture"' EXIT
+
+repository="$fixture/repository"
+record="$fixture/mvnw-arguments"
+mkdir -p "$repository/scripts/ci" "$repository/src" "$fixture/bin"
+cp "$wrapper" "$repository/scripts/ci/run-fx-tests"
+cat >"$repository/mvnw" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$FAKE_MVNW_RECORD"
+printf 'working-directory=%s\n' "$PWD" >>"$FAKE_MVNW_RECORD"
+for path in src/Tracked.java src/Untracked.java target/Stale.class; do
+    if [[ -e $path ]]; then printf 'present=%s\n' "$path" >>"$FAKE_MVNW_RECORD"; fi
+done
+if [[ -n ${FAKE_MVNW_OUTPUT:-} ]]; then printf '%s\n' "$FAKE_MVNW_OUTPUT"; fi
+if [[ -n ${FAKE_MVNW_SLEEP:-} ]]; then printf 'started\n' >>"$FAKE_MVNW_RECORD"; sleep "$FAKE_MVNW_SLEEP"; fi
+exit "${FAKE_MVNW_EXIT:-0}"
+EOF
+chmod +x "$repository/mvnw"
+printf 'class Tracked {}\n' >"$repository/src/Tracked.java"
+printf 'target/\n' >"$repository/.gitignore"
+git -C "$repository" init -q
+git -C "$repository" add --all
+git -C "$repository" -c user.name=Synthetic -c user.email=noreply@example.org -c commit.gpgsign=false commit -q -m 'Synthetic base'
+printf 'class Untracked {}\n' >"$repository/src/Untracked.java"
+mkdir -p "$repository/target"
+printf 'stale\n' >"$repository/target/Stale.class"
+printf '#!/bin/sh\necho Linux\n' >"$fixture/bin/uname"
+chmod +x "$fixture/bin/uname"
+# Simulated Linux hosts see only these tools, so real host inhibitors cannot leak in.
+mkdir -p "$fixture/linux" "$fixture/inhibitors"
+for tool in bash env dirname mktemp rm tee grep sed cat sleep; do
+    ln -s "$(command -v "$tool")" "$fixture/linux/$tool"
+done
+cp "$fixture/bin/uname" "$fixture/linux/uname"
+cat >"$fixture/inhibitors/systemd-inhibit" <<'INHIBIT'
+#!/usr/bin/env bash
+printf 'systemd-inhibit %s\n' "$*" >>"$FAKE_INHIBIT_RECORD"
+while [[ $1 == --* ]]; do shift; done
+exec "$@"
+INHIBIT
+cat >"$fixture/inhibitors/gnome-session-inhibit" <<'INHIBIT'
+#!/usr/bin/env bash
+printf 'gnome-session-inhibit %s\n' "$*" >>"$FAKE_INHIBIT_RECORD"
+while [[ $1 == --inhibit || $1 == --reason ]]; do shift 2; done
+exec "$@"
+INHIBIT
+chmod +x "$fixture/inhibitors/systemd-inhibit" "$fixture/inhibitors/gnome-session-inhibit"
+export FAKE_INHIBIT_RECORD="$fixture/inhibitors-used"
+# Positive Linux runs must not depend on the host's inhibitors; on macOS they are unused.
+PATH="$fixture/inhibitors:$PATH"
+
+export FAKE_MVNW_RECORD="$record"
+# Positive cases need a display on Linux; the display-less branch is tested separately.
+export DISPLAY="${DISPLAY:-:fractallens-test}"
+
+fail() {
+    printf 'run-fx-tests contract failed: %s\n' "$1" >&2
+    exit 1
+}
+
+run() {
+    rm -f "$record"
+    set +e
+    (cd "$repository" && scripts/ci/run-fx-tests "$@") >"$fixture/console" 2>&1
+    status=$?
+    set -e
+}
+
+recorded() {
+    grep -qxF -- "$1" "$record"
+}
+
+run
+[[ $status -eq 0 ]] || fail "default run exited with $status"
+for expected in --batch-mode -Dfractal.fx.tests=true -DreuseForks=false '-Dtest=*FxTest' test; do
+    recorded "$expected" || fail "missing Maven argument $expected"
+done
+working_directory="$(sed -n 's/^working-directory=//p' "$record")"
+[[ $(cd "$working_directory" && pwd -P) == "$(cd "$repository" && pwd -P)" ]] || fail "default run left the repository"
+cache="$(sed -n 's/^-Djavafx.cachedir=//p' "$record")"
+[[ $cache == *fractallens-fx-run.* ]] || fail "unexpected JavaFX cache directory"
+[[ ! -e $cache ]] || fail "JavaFX cache directory was not removed"
+! grep -q 'macos-native-menu\|fractal.fallback.tests' "$record" || fail "default run used fallback options"
+
+run 'MainMenuBarFxTest,FractalResizeFxTest#resize*+zoom*' -Dfractal.fx.fullscreen=true
+[[ $status -eq 0 ]] || fail "selector run exited with $status"
+recorded '-Dtest=MainMenuBarFxTest,FractalResizeFxTest#resize*+zoom*' || fail "selector not forwarded"
+recorded '-Dfractal.fx.fullscreen=true' || fail "fractal property not forwarded"
+
+for rejected in '-Dexec.executable=sh' 'Foo;rm' '-X' '--settings=x' '-P!macos-native-menu'; do
+    run MainMenuBarFxTest "$rejected"
+    [[ $status -eq 2 ]] || fail "argument '$rejected' exited with $status, expected 2"
+    [[ ! -e $record ]] || fail "argument '$rejected' reached Maven"
+done
+
+FAKE_MVNW_EXIT=7 run
+[[ $status -eq 7 ]] || fail "test failure exit code was $status, expected 7"
+
+FAKE_MVNW_EXIT=1 FAKE_MVNW_OUTPUT='java.lang.IndexOutOfBoundsException at com.sun.glass.ui.Screen.getMainScreen' run
+[[ $status -eq 4 ]] || fail "missing-screen failure exited with $status, expected 4"
+grep -q 'environment failure' "$fixture/console" || fail "missing-screen diagnosis not printed"
+
+# Simulated Linux: the fake uname reports Linux on every host.
+PATH="$fixture/linux" DISPLAY='' WAYLAND_DISPLAY='' run
+[[ $status -eq 3 ]] || fail "display-less Linux run exited with $status, expected 3"
+[[ ! -e $record ]] || fail "display-less Linux run reached Maven"
+PATH="$fixture/linux" run
+[[ $status -eq 5 ]] || fail "Linux run without sleep inhibitors exited with $status, expected 5"
+[[ ! -e $record ]] || fail "Linux run without sleep inhibitors reached Maven"
+rm -f "$FAKE_INHIBIT_RECORD"
+PATH="$fixture/linux:$fixture/inhibitors" run
+[[ $status -eq 0 ]] || fail "Linux run with sleep inhibitors exited with $status"
+[[ -e $record ]] || fail "Linux run with sleep inhibitors did not reach Maven"
+grep -q '^systemd-inhibit --what=idle:sleep --mode=block ' "$FAKE_INHIBIT_RECORD" || fail "Linux run did not block system sleep"
+grep -q '^gnome-session-inhibit --inhibit idle:suspend ' "$FAKE_INHIBIT_RECORD" || fail "Linux run did not inhibit display idle"
+PATH="$fixture/linux:$fixture/inhibitors" run --fallback
+[[ $status -eq 2 ]] || fail "--fallback outside macOS exited with $status, expected 2"
+
+if [[ $(uname -s) == Darwin ]]; then
+    run --fallback
+    [[ $status -eq 0 ]] || fail "fallback run exited with $status"
+    recorded '-P!macos-native-menu' || fail "fallback run kept the AppKit bridge profile"
+    recorded '-Dfractal.fallback.tests=true' || fail "fallback property missing"
+    recorded '-Dtest=DialogRoutingFallbackFxTest,FractalResizeFxTest,FractalDialogsFxTest,MainMenuBarFxTest' || fail "fallback default selector missing"
+    isolated="$(sed -n 's/^working-directory=//p' "$record")"
+    [[ $isolated == *fractallens-fx-fallback.* ]] || fail "fallback run did not use an isolated directory"
+    [[ ! -e $isolated ]] || fail "isolated fallback directory was not removed"
+    recorded 'present=src/Tracked.java' || fail "fallback copy misses tracked files"
+    recorded 'present=src/Untracked.java' || fail "fallback copy misses untracked candidate files"
+    ! recorded 'present=target/Stale.class' || fail "fallback copy contains build output"
+
+    run --fallback DialogRoutingFallbackFxTest
+    [[ $status -eq 0 ]] || fail "fallback selector run exited with $status"
+    recorded '-Dtest=DialogRoutingFallbackFxTest' || fail "fallback selector not forwarded"
+fi
+
+# A timeout terminates the whole tree with SIGTERM; the wrapper must still clean up.
+rm -f "$record"
+set -m
+(cd "$repository" && FAKE_MVNW_SLEEP=30 exec scripts/ci/run-fx-tests) >/dev/null 2>&1 &
+group=$!
+set +m
+for ((attempt = 0; attempt < 100; attempt++)); do
+    if [[ -e $record ]] && grep -q '^started$' "$record"; then break; fi
+    sleep 0.1
+done
+grep -q '^started$' "$record" || fail "fake Maven did not start"
+cache="$(sed -n 's/^-Djavafx.cachedir=//p' "$record")"
+kill -TERM -- "-$group"
+set +e
+wait "$group"
+status=$?
+set -e
+[[ $status -ne 0 ]] || fail "terminated run reported success"
+[[ ! -e $cache ]] || fail "terminated run left its JavaFX cache directory"
+
+echo 'run-fx-tests contract passed'

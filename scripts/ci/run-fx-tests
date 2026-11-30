@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Runs the opt-in JavaFX integration tests with the project's required flags.
+#
+# Usage: scripts/ci/run-fx-tests [--fallback] [<test-selector>] [-Dfractal.<name>=<value> ...]
+#
+# The selector defaults to every *FxTest class. --fallback (macOS only) instead
+# checks the JavaFX fallback without the AppKit bridge: it copies the candidate
+# (tracked and non-ignored untracked files, no build output) to an isolated
+# directory and runs there with the macos-native-menu profile disabled and
+# fractal.fallback.tests=true; its selector defaults to the fallback routing
+# classes from docs/platform/MACOS_UI.md. Only these options, a Surefire test
+# selector and fractal.* system properties are accepted, so the command line
+# stays a fixed, reviewable Maven invocation. The run keeps the system and
+# display awake (macOS caffeinate -di; Linux systemd-inhibit together with
+# gnome-session-inhibit) and refuses to start when that is unavailable. That lets agent sandboxes exclude this one
+# command instead of arbitrary Maven runs: macOS agent sandboxes (Claude Code,
+# Codex) deny WindowServer access, so JavaFX sees no screens inside them.
+
+set -eu
+
+readonly selector_pattern='^[A-Za-z0-9_*.,#+$-]+$'
+readonly property_pattern='^-Dfractal\.[A-Za-z0-9_.]+=[A-Za-z0-9_.,:-]*$'
+
+usage() {
+    echo "Usage: run-fx-tests [--fallback] [<test-selector>] [-Dfractal.<name>=<value> ...]" >&2
+    exit 2
+}
+
+fallback=false
+selector='*FxTest'
+if [[ $# -gt 0 && $1 == --fallback ]]; then
+    fallback=true
+    selector='DialogRoutingFallbackFxTest,FractalResizeFxTest,FractalDialogsFxTest,MainMenuBarFxTest'
+    shift
+fi
+if [[ $# -gt 0 && $1 != -D* ]]; then
+    selector=$1
+    shift
+fi
+[[ $selector =~ $selector_pattern ]] || usage
+for property in "$@"; do
+    [[ $property =~ $property_pattern ]] || usage
+done
+
+repository="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$repository"
+
+platform="$(uname -s)"
+if [[ $fallback == true && $platform != Darwin ]]; then
+    echo "run-fx-tests: --fallback is macOS-only; elsewhere the JavaFX fallback is the default path." >&2
+    exit 2
+fi
+
+case "$platform" in
+    Darwin) keep_awake=(caffeinate -di) ;;
+    Linux)
+        if [[ -z ${DISPLAY:-} && -z ${WAYLAND_DISPLAY:-} ]]; then
+            echo "run-fx-tests: no DISPLAY or WAYLAND_DISPLAY; JavaFX tests need a graphical session." >&2
+            exit 3
+        fi
+        # docs/development/LONG_RUNS.md: logind blocks system sleep, and the desktop session's
+        # own inhibitor covers screen blanking/locking. Without both, refuse to start.
+        if ! command -v systemd-inhibit >/dev/null || ! command -v gnome-session-inhibit >/dev/null; then
+            echo "run-fx-tests: cannot keep the system and display awake; needs systemd-inhibit and gnome-session-inhibit (docs/development/LONG_RUNS.md)." >&2
+            exit 5
+        fi
+        keep_awake=(systemd-inhibit --what=idle:sleep --mode=block '--why=FractalLens JavaFX tests'
+            gnome-session-inhibit --inhibit idle:suspend --reason 'FractalLens JavaFX tests')
+        ;;
+    *) keep_awake=() ;;
+esac
+
+# A fresh JavaFX cache per run avoids .lock interference from other runs.
+cache_directory="$(mktemp -d "${TMPDIR:-/tmp}/fractallens-fx-run.XXXXXX")"
+output_log="$(mktemp "${TMPDIR:-/tmp}/fractallens-fx-output.XXXXXX")"
+build_directory=''
+trap 'rm -rf "$cache_directory" "$output_log" ${build_directory:+"$build_directory"}' EXIT
+# A timeout sends SIGTERM to the whole process tree; exit so the EXIT trap cleans up.
+trap 'exit 143' TERM
+trap 'exit 130' INT
+trap 'exit 129' HUP
+
+command=(./mvnw --batch-mode --no-transfer-progress
+    -Dfractal.fx.tests=true "-Djavafx.cachedir=$cache_directory" -DreuseForks=false)
+if [[ $fallback == true ]]; then
+    build_directory="$(mktemp -d "${TMPDIR:-/tmp}/fractallens-fx-fallback.XXXXXX")"
+    git -C "$repository" ls-files -z --cached --others --exclude-standard |
+        while IFS= read -r -d '' path; do
+            if [[ -e $path || -L $path ]]; then printf '%s\0' "$path"; fi
+        done |
+        rsync -a --from0 --files-from=- "$repository/" "$build_directory/"
+    cd "$build_directory"
+    command+=('-P!macos-native-menu' -Dfractal.fallback.tests=true)
+fi
+command+=("-Dtest=$selector" "$@" test)
+
+set +e
+"${keep_awake[@]+"${keep_awake[@]}"}" "${command[@]}" 2>&1 | tee "$output_log"
+exit_code=${PIPESTATUS[0]}
+set -e
+
+if [[ $exit_code -ne 0 ]] && grep -q 'Screen.getMainScreen\|No toolkit found' "$output_log"; then
+    echo "run-fx-tests: environment failure: JavaFX found no screen. Run this command in the desktop session, outside the agent sandbox (AGENTS.md, section 'JavaFX and visible behavior')." >&2
+    exit 4
+fi
+exit "$exit_code"

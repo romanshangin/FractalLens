@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test, { type TestContext } from 'node:test';
 import { computeCandidateIdentity, createCodexRunner, runWorkflow, stagePrompt } from './task-orchestrator.ts';
 import { main as checkMain } from './check.ts';
-import { checkDefinition, checkEnvironment, currentEvidence, definitionHash, evidenceSummary, runCheck } from './validation-evidence.ts';
+import { checkDefinition, checkEnvironment, currentEvidence, definitionHash, evidenceSummary, ProcessStopUnconfirmedError, runCheck } from './validation-evidence.ts';
 import type { CheckContext, CheckDefinition } from './validation-evidence.ts';
 import type { CandidateIdentity } from './task-orchestrator.ts';
 
@@ -157,6 +158,92 @@ test('missing executable, timeout and identity errors cannot produce PASS eviden
   assert.equal(f.run({ computeCandidate: () => { if (++reads > 1) throw new Error('Identity unavailable'); return f.computeCandidate(); } }).evidence.result, 'INCOMPLETE');
 });
 
+test('timeouts stop the whole check process tree before evidence is recorded', async t => {
+  if (process.platform === 'win32') return t.skip('POSIX process groups');
+  const f = fixture(t);
+  // The check records graceful SIGTERM delivery and starts a descendant in its own process
+  // group that would write a marker after the timeout if it survived.
+  const script = `const fs = require('node:fs');
+const { spawn } = require('node:child_process');
+spawn(process.execPath, ['-e', "setTimeout(() => require('node:fs').writeFileSync('ignored/late', 'survived'), 1500)"], { detached: true, stdio: 'ignore' }).unref();
+process.on('SIGTERM', () => { fs.writeFileSync('ignored/terminated', 'graceful'); process.exit(143); });
+setInterval(() => {}, 1000);
+`;
+  const definition = checkDefinition('process-tree', [process.execPath, '-e', script]);
+  const psReadable = spawnSync('ps', ['-A', '-o', 'pid='], { encoding: 'utf8' }).status === 0;
+  if (!psReadable) {
+    // Some sandboxes deny ps; termination must then be reported as unconfirmed.
+    const unconfirmed = f.run({ definition, timeoutMs: 500 });
+    assert.equal(unconfirmed.evidence.result, 'INCOMPLETE');
+    assert.match(unconfirmed.evidence.summary, /process tree stop not confirmed/);
+    return t.skip('ps is not readable here; descendant termination cannot be checked');
+  }
+  const result = f.run({ definition, timeoutMs: 500 });
+  assert.equal(result.evidence.result, 'INCOMPLETE');
+  assert.match(result.evidence.summary, /timed out after 500 ms; process tree stopped/);
+  assert.equal(readFileSync(join(f.repository, 'ignored/terminated'), 'utf8'), 'graceful');
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  assert.equal(existsSync(join(f.repository, 'ignored/late')), false, 'a descendant survived the timeout');
+});
+
+test('an unreadable process list never reports a timed-out tree as stopped', t => {
+  if (process.platform === 'win32') return t.skip('POSIX process groups');
+  const f = fixture(t);
+  const bin = join(f.root, 'failing-ps');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'ps'), '#!/bin/sh\necho "ps: Operation not permitted" >&2\nexit 1\n', { mode: 0o755 });
+  const original = process.env.PATH;
+  t.after(() => { process.env.PATH = original; });
+  process.env.PATH = `${bin}:${original}`;
+  const result = f.run({ definition: checkDefinition('denied-ps', [process.execPath, '-e', 'setInterval(() => {}, 1000)']), timeoutMs: 300 });
+  assert.equal(result.evidence.result, 'INCOMPLETE');
+  assert.match(result.evidence.summary, /timed out after 300 ms; process tree stop not confirmed/);
+  assert.equal(result.stopUnconfirmed, true);
+  mkdirSync(join(f.runDirectory, 'evidence', 'checks.json.tmp'), { recursive: true });
+  assert.throws(() => f.run({ definition: checkDefinition('denied-ps-unrecorded', [process.execPath, '-e', 'setInterval(() => {}, 1000)']), timeoutMs: 300 }),
+    (error: unknown) => error instanceof ProcessStopUnconfirmedError && /evidence was not recorded/.test(error.message));
+});
+
+test('a process list failing mid-walk never signals the caller process group', async t => {
+  if (process.platform === 'win32') return t.skip('POSIX process groups');
+  const f = fixture(t);
+  const bin = join(f.root, 'flaky-ps');
+  mkdirSync(bin);
+  // A sacrificial process group stands in for the caller's group: the synthetic listing reports
+  // it as the group shared by the supervisor and the command, so signalling that group kills it.
+  const sacrificial = spawn('/bin/sh', ['-c', 'sleep 60'], { detached: true, stdio: 'ignore' });
+  t.after(() => { try { process.kill(-sacrificial.pid!, 'SIGKILL'); } catch { /* Already gone. */ } });
+  const group = sacrificial.pid!;
+  const rootFile = join(bin, 'root.pid');
+  const childFile = join(bin, 'child.pid');
+  // The first listing is synthetic and always succeeds (no real ps, which some sandboxes deny):
+  // the supervisor ($PPID), the command root and its child. Every later listing fails.
+  writeFileSync(join(bin, 'ps'), `#!/bin/sh
+if [ -e "${bin}/used" ]; then exit 1; fi
+: >"${bin}/used"
+printf '%s 1 ${group} S\n%s %s ${group} S\n%s %s ${group} S\n' "$PPID" "$(cat "${rootFile}")" "$PPID" "$(cat "${childFile}")" "$(cat "${rootFile}")"
+`, { mode: 0o755 });
+  const original = process.env.PATH;
+  t.after(() => { process.env.PATH = original; });
+  process.env.PATH = `${bin}:${original}`;
+  const command = `echo $$ >"${rootFile}"; sleep 30 & echo $! >"${childFile}"; wait`;
+  const result = f.run({ definition: checkDefinition('flaky-ps', ['/bin/sh', '-c', command]), timeoutMs: 500 });
+  assert.equal(existsSync(join(bin, 'used')), true, 'the synthetic first listing was not used');
+  assert.equal(result.evidence.result, 'INCOMPLETE');
+  assert.match(result.evidence.summary, /process tree stop not confirmed/);
+  assert.equal(result.stopUnconfirmed, true);
+  await delay(200); // Lets the exit of a killed sacrificial group reach this process.
+  assert.equal(sacrificial.exitCode, null, 'the caller process group was signalled');
+  assert.equal(sacrificial.signalCode, null, 'the caller process group was signalled');
+  // The collected processes themselves are still killed.
+  const child = Number(readFileSync(childFile, 'utf8'));
+  for (let attempt = 0; ; attempt++) {
+    try { process.kill(child, 0); } catch { break; }
+    assert.ok(attempt < 50, 'the collected child process kept running');
+    await delay(100);
+  }
+});
+
 test('missing or corrupted execution logs are never reused', t => {
   const f = fixture(t);
   const first = f.run();
@@ -210,6 +297,10 @@ test('check CLI fixes reserved command definitions and supports explicit targete
   const path = join(f.runDirectory, 'context.json');
   writeFileSync(path, JSON.stringify(f.context));
   assert.throws(() => checkDefinition('portable-suite', ['echo', 'fake-pass']), /Reserved/);
+  assert.throws(() => checkDefinition('fx-suite', ['echo', 'fake-pass']), /Reserved/);
+  if (process.platform !== 'win32') assert.deepEqual(checkDefinition('fx-suite').command, ['scripts/ci/run-fx-tests']);
+  if (process.platform === 'darwin') assert.deepEqual(checkDefinition('fx-fallback-suite').command, ['scripts/ci/run-fx-tests', '--fallback']);
+  else assert.throws(() => checkDefinition('fx-fallback-suite'), /macOS-only/);
   const portable = checkDefinition('portable-suite').command;
   assert.ok(portable.includes(process.platform === 'win32' ? 'mvnw.cmd' : './mvnw'), 'portable-suite must use the Maven Wrapper');
   assert.ok(!portable.includes('mvn') && !portable.includes('mvn.cmd'), 'portable-suite must not use a system Maven');
