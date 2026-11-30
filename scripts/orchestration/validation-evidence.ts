@@ -3,7 +3,13 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { arch, release, type } from 'node:os';
 import { basename, delimiter, isAbsolute, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { SupervisedExit } from './check-supervisor.ts';
 import type { CandidateIdentity, Stage } from './task-orchestrator.ts';
+
+const SUPERVISOR = fileURLToPath(new URL('./check-supervisor.ts', import.meta.url));
+// Time a timed-out check gets after SIGTERM to clean up (for example temporary directories).
+const TERMINATION_GRACE_MS = 15_000;
 
 export type CheckEnvironment = { os: string; arch: string; node: string; java?: string; maven?: string; fingerprint: string };
 export type CheckDefinition = { checkId: string; command: string[]; reusable: boolean };
@@ -38,14 +44,23 @@ function mavenCommand(args: string[]): string[] {
 
 // Reserved IDs have fixed definitions. Targeted checks use explicit argument arrays;
 // different selectors, profiles or JVM flags therefore cannot share a PASS.
+// fx-suite runs every *FxTest class through the POSIX JavaFX wrapper; fx-fallback-suite runs the
+// macOS JavaFX fallback routing classes in an isolated build without the AppKit bridge. Both need a
+// graphical session, so agent sandboxes without WindowServer access cannot run them.
+export const BUILTIN_CHECK_IDS = ['portable-suite', 'orchestrator-tests', 'git-diff-check', 'fx-suite', 'fx-fallback-suite'] as const;
+
 export function checkDefinition(checkId: string, command: string[] = [], reusable = true): CheckDefinition {
   if (!/^[a-z][a-z0-9-]{0,79}$/.test(checkId)) throw new Error('Invalid check ID');
   const builtins: Record<string, string[]> = {
     'portable-suite': mavenCommand(['--batch-mode', '--no-transfer-progress', 'test']),
     'orchestrator-tests': [process.execPath, '--test', 'scripts/orchestration/test_task_orchestrator.ts', 'scripts/orchestration/test_validation_evidence.ts'],
     'git-diff-check': ['git', 'diff', '--check'],
+    'fx-suite': ['scripts/ci/run-fx-tests'],
+    'fx-fallback-suite': ['scripts/ci/run-fx-tests', '--fallback'],
   };
   if (builtins[checkId] && command.length) throw new Error('Reserved check IDs cannot override their command');
+  if (checkId === 'fx-suite' && process.platform === 'win32') throw new Error('fx-suite requires the POSIX JavaFX test wrapper');
+  if (checkId === 'fx-fallback-suite' && process.platform !== 'darwin') throw new Error('fx-fallback-suite is macOS-only');
   const argv = builtins[checkId] ?? command;
   if (!argv.length || argv.some(arg => typeof arg !== 'string' || arg.includes('\0')) || !argv[0].trim()) {
     throw new Error('A check requires an executable and argument array');
@@ -130,7 +145,7 @@ export function currentEvidence(runDirectory: string, candidate: CandidateIdenti
   if (!latest.size) return [];
   const environment = checkEnvironment(repository);
   return [...latest.values()].filter(entry => {
-    const definition = checkDefinition(entry.checkId, ['portable-suite', 'orchestrator-tests', 'git-diff-check'].includes(entry.checkId) ? [] : entry.command, entry.reusable);
+    const definition = checkDefinition(entry.checkId, (BUILTIN_CHECK_IDS as readonly string[]).includes(entry.checkId) ? [] : entry.command, entry.reusable);
     const expectedFingerprint = digest(JSON.stringify([environment.fingerprint, executableHash(definition.command[0], repository)]));
     return definitionHash(definition) === entry.checkDefinitionHash
       && expectedFingerprint === entry.environment.fingerprint && validLog(runDirectory, entry);
@@ -143,13 +158,33 @@ export function evidenceSummary(entries: CheckEvidence[]): string {
   return entries.slice(-16).map(entry => `${entry.result} ${entry.checkId}${entry.reusable ? '' : ' (not reusable)'} | ${JSON.stringify(entry.command)} | ${entry.stage} | ${entry.environment.os} ${entry.environment.arch} Java ${entry.environment.java ?? 'unknown'} | ${entry.summary}`.slice(0, 1024)).join('\n');
 }
 
-export function runCheck(options: {
+type RunCheckOptions = {
   context: CheckContext;
   definition: CheckDefinition;
   computeCandidate: () => CandidateIdentity;
   fresh?: boolean;
   timeoutMs?: number;
-}): { evidence: CheckEvidence; cached: boolean } {
+};
+
+// Thrown when recording evidence failed after a command whose process tree may still run, so
+// callers block further work even without a registry entry.
+export class ProcessStopUnconfirmedError extends Error {
+  constructor(checkId: string, cause: unknown) {
+    super(`${checkId} process tree stop not confirmed; evidence was not recorded: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    this.name = 'ProcessStopUnconfirmedError';
+  }
+}
+
+export function runCheck(options: RunCheckOptions): { evidence: CheckEvidence; cached: boolean; stopUnconfirmed?: boolean } {
+  const execution = { stopUnconfirmed: false };
+  try { return recordCheck(options, execution); }
+  catch (error) {
+    if (execution.stopUnconfirmed) throw new ProcessStopUnconfirmedError(options.definition.checkId, error);
+    throw error;
+  }
+}
+
+function recordCheck(options: RunCheckOptions, execution: { stopUnconfirmed: boolean }): { evidence: CheckEvidence; cached: boolean; stopUnconfirmed?: boolean } {
   const { context, definition, computeCandidate, fresh = false, timeoutMs = 30 * 60 * 1000 } = options;
   if (context.stage === 'REVIEW' || context.stage === 'DELIVER') throw new Error('This stage may read evidence but cannot write automated check evidence');
   const candidate = computeCandidate();
@@ -174,14 +209,25 @@ export function runCheck(options: {
     const checkDirectory = mkdtempSync(join(directory, 'check-'));
     const log = join(checkDirectory, 'output.log');
     const descriptor = openSync(log, 'wx', 0o600);
-    let result;
+    const exitFile = join(checkDirectory, 'exit.json');
+    let supervisor;
     try {
-      result = spawnSync(definition.command[0], definition.command.slice(1), { cwd: context.repository,
-        stdio: ['ignore', descriptor, descriptor], shell: false, timeout: timeoutMs, killSignal: 'SIGKILL' });
+      // The supervisor enforces the timeout on the whole process tree and reports only after it
+      // stopped. The outer timeout is a backstop for a supervisor that itself fails to finish.
+      supervisor = spawnSync(process.execPath, [SUPERVISOR, exitFile, String(timeoutMs), String(TERMINATION_GRACE_MS), '--', ...definition.command],
+        { cwd: context.repository, stdio: ['ignore', descriptor, descriptor], shell: false,
+          timeout: timeoutMs + TERMINATION_GRACE_MS + 60_000, killSignal: 'SIGKILL' });
     } finally { closeSync(descriptor); }
+    let result: SupervisedExit | undefined;
+    try { result = JSON.parse(readFileSync(exitFile, 'utf8')); } catch { /* Missing result is incomplete evidence. */ }
+    // Without a supervisor result, or after a timeout whose tree stop was not confirmed, parts of
+    // the command may still run and mutate the workspace; callers must not start further work.
+    // Set before anything else can fail so the status survives a failed registry write.
+    execution.stopUnconfirmed = !result || (result.timedOut && !result.stopped);
+    rmSync(exitFile, { force: true });
     let unchanged = false;
     try { unchanged = sameCandidate(candidate, computeCandidate()); } catch { /* Identity failure is incomplete evidence. */ }
-    const status = !unchanged || result.error || result.signal ? 'INCOMPLETE' : result.status === 0 ? 'PASS' : 'FAIL';
+    const status = !unchanged || !result || result.error || result.timedOut || result.signal ? 'INCOMPLETE' : result.code === 0 ? 'PASS' : 'FAIL';
     const output = readFileSync(log);
     const text = output.toString('utf8');
     const nodeTestCommand = (definition.command[0] === process.execPath || /^(node|node\.exe)$/.test(basename(definition.command[0]))) && definition.command.includes('--test');
@@ -190,17 +236,19 @@ export function runCheck(options: {
       ? `${nodeCount('tests')} tests, ${nodeCount('pass')} passed, ${nodeCount('fail')} failed, ${nodeCount('skipped')} skipped` : undefined;
     const testSummary = !nodeTestCommand ? [...text.matchAll(/Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)/g)].at(-1) : undefined;
     const summary = !unchanged ? 'Candidate changed or could not be established during execution'
-      : result.error ? `Execution unavailable: ${(result.error as NodeJS.ErrnoException).code ?? 'unknown error'}`
+      : !result ? `Execution supervisor failed: ${supervisor.error ? (supervisor.error as NodeJS.ErrnoException).code ?? 'unknown error' : `exit ${supervisor.status ?? supervisor.signal}`}`
+      : result.error ? `Execution unavailable: ${result.error}`
+      : result.timedOut ? `Execution timed out after ${timeoutMs} ms; process tree ${result.stopped ? 'stopped' : 'stop not confirmed'}`
       : result.signal ? `Execution terminated: ${result.signal}`
-      : nodeSummary ?? testSummary?.[0] ?? `Command exited with ${result.status}; inspect private log for coverage and skips`;
+      : nodeSummary ?? testSummary?.[0] ?? `Command exited with ${result.code}; inspect private log for coverage and skips`;
     const evidence: CheckEvidence = { checkId: definition.checkId, candidate, checkDefinitionHash: hash,
       command: definition.command, environment, stage: context.stage, timestamp: new Date().toISOString(),
-      result: status, exitCode: result.status, reusable: definition.reusable, summary,
+      result: status, exitCode: result?.code ?? null, reusable: definition.reusable, summary,
       log: `${basename(checkDirectory)}/output.log`, logHash: digest(output) };
     entries.push(evidence);
     const temporary = join(directory, 'checks.json.tmp');
     writeFileSync(temporary, JSON.stringify(entries, null, 2), { mode: 0o600 });
     renameSync(temporary, join(directory, 'checks.json'));
-    return { evidence, cached: false };
+    return { evidence, cached: false, ...(execution.stopUnconfirmed ? { stopUnconfirmed: true } : {}) };
   } finally { rmSync(lock, { recursive: true }); }
 }

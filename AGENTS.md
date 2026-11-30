@@ -315,7 +315,7 @@ Run from the repository root for each changed directory:
 | `scripts/publication/` | `python3 -m unittest discover -s scripts/publication -p 'test_*.py'` |
 | `scripts/quality/` | `python3 -m unittest discover -s scripts/quality -p 'test_*.py'` |
 | `scripts/packaging/` | `python3 scripts/packaging/test_package_runtime.py` |
-| `scripts/ci/` | `bash scripts/ci/test-run-ci-tests`; for PowerShell changes also `scripts/ci/test-run-ci-tests.ps1` in a PowerShell session |
+| `scripts/ci/` | `bash scripts/ci/test-run-ci-tests` and `bash scripts/ci/test-run-fx-tests`; for PowerShell changes also `scripts/ci/test-run-ci-tests.ps1` in a PowerShell session |
 | `scripts/macos/` | `python3 scripts/macos/test_macos_launcher.py` (macOS with native developer tools) |
 | `.claude/settings.json` hooks | `python3 .claude/hooks/test_guard_main_branch.py` |
 
@@ -346,20 +346,45 @@ Model tests alone cannot validate visible UI changes.
 - Explicitly list unchecked visual behavior.
 
 JavaFX integration is opt-in: `*FxTest` classes (mostly `ui/`, a few in `app/`)
-are gated by `@EnabledIfSystemProperty(fractal.fx.tests)`:
+are gated by `@EnabledIfSystemProperty(fractal.fx.tests)`. On macOS/Linux run
+them only through the wrapper:
 
 ```shell
-./mvnw -Dfractal.fx.tests=true "-Djavafx.cachedir=TASK_SPECIFIC_TEMP_DIRECTORY" -DreuseForks=false -Dtest=RelevantFxTest test
+scripts/ci/run-fx-tests RelevantFxTest
 ```
 
-- JavaFX tests need an active graphical session (macOS-native ones, a macOS one).
-  In a known display-less sandbox run them, and JavaFX-initializing benchmarks,
-  directly in the desktop session. If an unexpected sandbox run reaches
-  `Screen.getMainScreen` with no screens, rerun unchanged on desktop and record
-  the sandbox failure as an environment limit.
-- `TASK_SPECIFIC_TEMP_DIRECTORY` is a fresh `fractallens-fx-<task>` directory in
-  the platform temp dir (`$TMPDIR`, `/tmp`, `$env:TEMP`), avoiding other runs'
-  `.lock` interference; never publish the resolved path.
+Without a selector it runs every `*FxTest`; further arguments may only be
+`-Dfractal.<name>=<value>` properties (for example `-Dfractal.fx.fullscreen=true`).
+On macOS, `scripts/ci/run-fx-tests --fallback [<selector>]` checks the JavaFX
+fallback without the AppKit bridge: it builds an isolated copy of the candidate
+with `-P'!macos-native-menu' -Dfractal.fallback.tests=true` and defaults to the
+fallback routing classes from `docs/platform/MACOS_UI.md`.
+It runs `./mvnw --batch-mode --no-transfer-progress -Dfractal.fx.tests=true
+-Djavafx.cachedir=<fresh temp dir> -DreuseForks=false -Dtest=<selector> test`,
+under system and display sleep inhibition (macOS `caffeinate -di`; Linux
+`systemd-inhibit` with `gnome-session-inhibit`, refusing to start without
+both). On Windows run that Maven command with a fresh
+`fractallens-fx-<task>` directory in `$env:TEMP` (avoids other runs' `.lock`
+interference; never publish the resolved path).
+
+- JavaFX tests and JavaFX-initializing benchmarks need an active graphical
+  session (macOS-native ones, a macOS one).
+- Agent sandboxes on macOS never provide one: the Claude Code Bash sandbox and
+  the Codex Seatbelt sandbox deny WindowServer access, so JavaFX finds no screens
+  (`Screen.getMainScreen`). Never start a JavaFX run inside them, not even as a
+  probe. Run the wrapper outside the sandbox as a direct command with no `cd`,
+  `&&`, pipe, redirect or `bash` prefix: in Claude Code it then matches the
+  `sandbox.excludedCommands` entry described in `scripts/README.md`; in Codex,
+  request escalated execution for it.
+- Orchestrated REVIEW and VERIFY cannot leave their sandbox. They never run
+  JavaFX checks; before VERIFY the orchestrator runs the `fx-suite` and, on
+  macOS, `fx-fallback-suite` checks outside the agent sandbox (`docs/development/TASK_ORCHESTRATOR.md`). Required JavaFX
+  coverage missing from that evidence is `INCOMPLETE`, not PASS.
+- JavaFX-initializing benchmarks have no wrapper; run them only where commands
+  reach the desktop session directly, otherwise report them unverified.
+- Wrapper exit 4 (no screen), exit 3 (Linux without a display) and exit 5
+  (Linux without the sleep inhibitors) are environment limits, not product failures; rerun unchanged in the desktop
+  session or report the check unverified.
 - `-DreuseForks=false` is needed when combining suites that call `Platform.exit()`.
 - `No toolkit found`, Prism, CVDisplayLink, `Screen.getMainScreen` and cache `.lock`
   failures may be environmental; classify with evidence before blaming the product.

@@ -1148,7 +1148,8 @@ mvn -Dfractal.fx.tests=true "-Djavafx.cachedir=${TEMP_DIR}/fractallens-p24-fx" \
 ```
 
 For fallback routing, copy the source tree and `pom.xml` to an isolated directory
-without generated classes, then run there:
+without generated classes, then run there (`scripts/ci/run-fx-tests --fallback`
+now performs this isolated run with the Maven Wrapper):
 
 ```shell
 mvn -P'!macos-native-menu' -Dfractal.fx.tests=true -Dfractal.fallback.tests=true \

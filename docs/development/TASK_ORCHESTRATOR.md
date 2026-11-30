@@ -122,10 +122,13 @@ role `--model`/`--effort`, `--no-session-persistence`, `--permission-prompts non
 
 The Claude Code sandbox is available on macOS, Linux and WSL; on other
 platforms REVIEW and VERIFY stop as `INCOMPLETE`. Flag settings combine with
-user and managed settings: sandbox `excludedCommands`, allowed domains or
-managed policies from those files still apply and are trusted local
-configuration. Like the Codex sandbox, this governs local commands, not an
-attestation that a stage behaved as instructed.
+user and managed settings: allowed domains, managed policies and user-level
+sandbox `excludedCommands` still apply and are trusted local configuration.
+Because `allowUnsandboxedCommands=false` arrives through `--settings`, Claude
+Code ignores `excludedCommands` from the shared and personal project settings
+files in these stages, so the project's JavaFX wrapper exclusion does not reach
+them. Like the Codex sandbox, this governs local commands, not an attestation
+that a stage behaved as instructed.
 
 Each invocation is ephemeral with task/latest relevant handoffs only. Codex reads
 its final-message file; Claude reads the last stdout `type=result` event's `result`,
@@ -227,6 +230,8 @@ verification checks through the command shown in the stage prompt:
 node scripts/orchestration/check.ts --context "${CHECK_CONTEXT}" --check portable-suite
 node scripts/orchestration/check.ts --context "${CHECK_CONTEXT}" --check orchestrator-tests
 node scripts/orchestration/check.ts --context "${CHECK_CONTEXT}" --check git-diff-check
+node scripts/orchestration/check.ts --context "${CHECK_CONTEXT}" --check fx-suite
+node scripts/orchestration/check.ts --context "${CHECK_CONTEXT}" --check fx-fallback-suite
 node scripts/orchestration/check.ts --context "${CHECK_CONTEXT}" --check scene-history-targeted \
   -- ./mvnw --batch-mode --no-transfer-progress -Dtest=SceneHistoryTest test
 ```
@@ -234,11 +239,39 @@ node scripts/orchestration/check.ts --context "${CHECK_CONTEXT}" --check scene-h
 `portable-suite`: repository-root checked-in Wrapper
 `./mvnw --batch-mode --no-transfer-progress test`; environment probe `./mvnw --version`.
 `orchestrator-tests`: both TypeScript test files, current Node. `git-diff-check`:
-`git diff --check`. Reserved IDs reject overrides. Windows built-in Maven uses
+`git diff --check`. `fx-suite`: `scripts/ci/run-fx-tests` without arguments, every
+`*FxTest` (POSIX only; rejected on Windows). `fx-fallback-suite`:
+`scripts/ci/run-fx-tests --fallback`, the JavaFX fallback routing classes in an
+isolated copy of the candidate built without the AppKit bridge (macOS only).
+Reserved IDs reject overrides. Windows built-in Maven uses
 `mvnw.cmd` through `cmd.exe` with fixed arguments. Other IDs need descriptive
 coverage names and executable/argument array after `--`; arguments, selectors,
 profiles/JVM flags enter definition hash. No shell: Windows custom commands need
 native executables or explicit script interpreters, never implicit `.cmd` execution.
+
+### JavaFX checks before VERIFY
+
+macOS agent sandboxes deny WindowServer access, so JavaFX finds no screens
+inside REVIEW or VERIFY, and neither stage may leave its sandbox. Before each
+VERIFY the orchestrator itself, in the operator's session and outside any agent
+sandbox, therefore runs JavaFX checks through this harness, selected from the
+candidate's changes relative to the frozen base: `fx-suite` for `src/`,
+`scripts/macos/` or the build (`.mvn/`, `pom.xml`, `mvnw`, `mvnw.cmd`,
+`scripts/ci/run-fx-tests`), and on macOS also `fx-fallback-suite` for the `ui`
+or `app` packages (main or test), `src/main/macos/`, `scripts/macos/` or the
+build. Each result is ordinary `VERIFY` evidence: an existing reusable PASS for
+the same candidate and environment is reused, and FAIL/INCOMPLETE reach the
+VERIFY prompt like any other result. It is not run on Windows, or on Linux
+without `DISPLAY`/`WAYLAND_DISPLAY` or without both `systemd-inhibit` and
+`gnome-session-inhibit` on `PATH` (the wrapper needs them to keep the system
+and display awake); a harness error is printed and leaves the
+evidence missing. Stage prompts tell REVIEW/VERIFY never to start JavaFX runs
+and to report required JavaFX coverage absent from evidence (opt-in properties,
+JavaFX benchmarks, visible checks) as `INCOMPLETE`. IMPLEMENT stages are told to
+run JavaFX tests only through the wrapper outside the sandbox (see
+`scripts/README.md`). REVIEW prompts also forbid Maven runs: its sandbox denies
+repository writes, including `target/`. The orchestrator must run in a
+graphical session for these checks to pass; the operator's terminal normally is.
 
 Harness checks identity before/after execution, captures exit/stdout/stderr and
 atomically appends private `evidence/checks.json`. Fields: `checkId`, `candidate`,
@@ -270,8 +303,21 @@ reuse for custom commands depending on untracked external scripts/mutable ignore
 inputs. `--fresh` reruns suspicious evidence or concrete diagnostics; explain why
 in the report. `--timeout-seconds`: 1–86,400, default 1,800. Missing executables,
 timeout/signal/identity mutation yield INCOMPLETE, never PASS; nonzero exit yields
-FAIL, still requiring VERIFY to distinguish environment/product causes. Timeout
-may leave descendants running; inspect them.
+FAIL, still requiring VERIFY to distinguish environment/product causes. Commands
+run under `check-supervisor.ts`: on timeout it stops the whole process tree
+(including descendants in other process groups), sends SIGTERM with a 15-second
+cleanup grace, then SIGKILL, and evidence is recorded only after every collected
+process exited. Termination counts as confirmed only when the process list
+(`ps`) is readable and shows every collected process gone; a denied `ps` (some
+sandboxes), a tree that does not stop and Windows `taskkill` are reported as
+`process tree stop not confirmed`. Without a current process list the
+supervisor signals only the processes it already collected, never a process
+group, so its own group survives. An unconfirmed stop, or a supervisor that
+returned no result, may leave processes running: `check.ts` then prints a
+warning to start no further checks, and an orchestrator-run JavaFX check ends
+the workflow `INCOMPLETE` before any later check or VERIFY starts. This holds
+even when recording the evidence fails: the stop status is reported as an error
+instead of the entry.
 
 The stages keep distinct responsibilities:
 
