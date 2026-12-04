@@ -90,7 +90,7 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         } else if (antialiasAlgorithm != null) {
             throw new IllegalArgumentException("Only antialiased video records an antialiasing algorithm");
         }
-        if ((video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) != (gpuDraft != null)) {
+        if ((video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) == (gpuDraft == null)) {
             throw new IllegalArgumentException("Exactly the Fast GPU draft quality records its GPU draft settings");
         }
         // The job must be able to resume from its own manifest: the scene reads back, unchanged.

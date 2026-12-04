@@ -196,6 +196,26 @@ new, `executionSuccessful: true`, exit 0, and `scripts/quality/check_qodana.py`
 accepted all 52. This is local evidence only, not the GitHub run; raw logs and
 reports stay private.
 
+## Reviewed Fast GPU draft video (PR #111, 2026-12-04)
+
+PR #111's first CI analysis, at `bf978aa`, found 43 unchanged and 11 new findings.
+
+- Two `DoubleNegation` findings (`!=` between a quality check and a null check in
+  `JuliaVideoJobManifest` and `JuliaVideoGpuDraft`) were fixed in code, not
+  accepted: both conditions now compare with `==`.
+- Nine `AutoCloseableResource` findings in `VulkanJuliaPreviewKernel.java` are the
+  accepted owner/stack-managed entries at lines 85/92/101/147/148/263/288/289/340.
+  Only two field declarations changed (lines 31 and 37: `PALETTE_WORDS` became
+  package-private and the budget reads `GpuJuliaPreviewRequest.memoryBudgetBytes()`),
+  which shifted character offsets. Rule, message, path, line and column match the
+  saved entries one to one, and the flagged source lines are byte-identical to `main`
+  at `17dfe11`. Only their fingerprints were migrated; no new contract was accepted.
+
+Pinned-image local analysis on a disposable copy of `bf978aa` reproduced the
+43 + 11 findings. A fresh copy with the code fix and the migrated baseline gave
+52 unchanged, zero new, exit 0, and `check_qodana.py` accepted the result. This is
+local evidence only, not the GitHub run; raw logs and reports stay private.
+
 ## Acceptance and report handling
 
 CI freshly imports Maven without IDE metadata, compiles production/tests with

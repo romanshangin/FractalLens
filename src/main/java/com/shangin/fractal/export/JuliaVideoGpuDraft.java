@@ -260,7 +260,7 @@ public final class JuliaVideoGpuDraft {
     }
 
     static void requireDraft(JuliaVideo video, JuliaVideoGpuDraft draft) {
-        if ((video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) != (draft != null)) {
+        if ((video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) == (draft == null)) {
             throw new IllegalArgumentException("Fast GPU draft quality needs exactly one GPU draft renderer");
         }
     }
