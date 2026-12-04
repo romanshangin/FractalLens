@@ -18,9 +18,11 @@ import java.util.Objects;
  * @param antialiasAlgorithm the PNG export adaptive antialiasing version for
  *                           {@link VideoRenderQuality#ANTIALIASED}, otherwise {@code null}
  * @param averageBitrate the MP4 encoder target in bits per second, or zero for PNG
+ * @param gpuDraft the GPU kernel, bright-point filter and device of a
+ *                 {@link VideoRenderQuality#FAST_GPU_DRAFT} job, otherwise {@code null}
  */
 public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, String antialiasAlgorithm,
-                                    int averageBitrate) {
+                                    int averageBitrate, GpuDraft gpuDraft) {
     public static final int DEFAULT_MP4_BITRATE = 20_000_000;
     public static final int MAX_MP4_BITRATE = 240_000_000;
     /** PNG sequences with the black interior, the colors earlier readers render. */
@@ -31,14 +33,46 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
      * Any format with another interior color. Readers of versions 1 and 2 would render the
      * interior black, so they must reject the job instead of resuming it.
      */
-    public static final int CURRENT_SCHEMA_VERSION = 3;
+    static final int INTERIOR_COLOR_SCHEMA_VERSION = 3;
+    /**
+     * Fast GPU draft in any format: approximate frames that need the draft's GPU identifiers.
+     * Readers of earlier versions do not know the quality's GPU kernel, so they must reject it.
+     */
+    public static final int CURRENT_SCHEMA_VERSION = 4;
     public static final String KIND = "juliaParameterVideoJob";
     /** Largest manifest in UTF-8 bytes, the encoding it is stored in. */
     public static final int MAX_JSON_BYTES = 1_048_576;
 
+    /**
+     * How the frames of a Fast GPU draft are made. The draft is approximate: its frames need not
+     * match PNG export and depend on the GPU, so the device is part of the job and resume never
+     * mixes frames of two devices.
+     *
+     * @param algorithm         the GPU kernel's algorithm identifier
+     * @param brightPointFilter the bright-point filter's algorithm identifier, or {@code null}
+     *                          when isolated bright points are kept
+     * @param device            the GPU that renders the frames, for people: its name and API version
+     * @param deviceIdentity    what tells this GPU and driver apart from another with the same name and
+     *                          API version, such as vendor and device IDs and the driver version; resume
+     *                          compares it, so a device or driver that could change FP32 results starts a new job
+     */
+    public record GpuDraft(String algorithm, String brightPointFilter, String device, String deviceIdentity) {
+        public GpuDraft {
+            requireIdentifier(algorithm, "GPU draft algorithm");
+            if (brightPointFilter != null) requireIdentifier(brightPointFilter, "Bright-point filter algorithm");
+            requireIdentifier(device, "GPU draft device");
+            requireIdentifier(deviceIdentity, "GPU draft device identity");
+        }
+    }
+
     public JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, String antialiasAlgorithm) {
         this(video, timelineAlgorithm, antialiasAlgorithm,
                 video.format().requiresEvenDimensions() ? DEFAULT_MP4_BITRATE : 0);
+    }
+
+    public JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, String antialiasAlgorithm,
+                                 int averageBitrate) {
+        this(video, timelineAlgorithm, antialiasAlgorithm, averageBitrate, null);
     }
 
     public JuliaVideoJobManifest {
@@ -56,6 +90,9 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         } else if (antialiasAlgorithm != null) {
             throw new IllegalArgumentException("Only antialiased video records an antialiasing algorithm");
         }
+        if ((video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) != (gpuDraft != null)) {
+            throw new IllegalArgumentException("Exactly the Fast GPU draft quality records its GPU draft settings");
+        }
         // The job must be able to resume from its own manifest: the scene reads back, unchanged.
         String scene = FractalSceneJson.write(video.baseScene());
         String sceneReadBack;
@@ -68,7 +105,7 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         if (!scene.equals(sceneReadBack)) {
             throw new IllegalArgumentException("The scene does not read back unchanged from a job manifest");
         }
-        if (exceedsLimit(write(video, timelineAlgorithm, antialiasAlgorithm, averageBitrate))) {
+        if (exceedsLimit(write(video, timelineAlgorithm, antialiasAlgorithm, averageBitrate, gpuDraft))) {
             throw new IllegalArgumentException("The job manifest would exceed the 1 MiB limit of its readers");
         }
     }
@@ -94,16 +131,17 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
 
     /** The canonical JSON text of this manifest. */
     public String write() {
-        return write(video, timelineAlgorithm, antialiasAlgorithm, averageBitrate);
+        return write(video, timelineAlgorithm, antialiasAlgorithm, averageBitrate, gpuDraft);
     }
 
     private static int schemaVersion(JuliaVideo video) {
-        if (video.baseScene().coloring().interiorColor() != InteriorColor.DEFAULT) return CURRENT_SCHEMA_VERSION;
+        if (video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) return CURRENT_SCHEMA_VERSION;
+        if (video.baseScene().coloring().interiorColor() != InteriorColor.DEFAULT) return INTERIOR_COLOR_SCHEMA_VERSION;
         return video.format().requiresEvenDimensions() ? MP4_SCHEMA_VERSION : PNG_SCHEMA_VERSION;
     }
 
     private static String write(JuliaVideo video, String timelineAlgorithm, String antialiasAlgorithm,
-                                int averageBitrate) {
+                                int averageBitrate, GpuDraft gpuDraft) {
         StringBuilder json = new StringBuilder(2_048);
         json.append("{\n")
                 .append("  \"schemaVersion\": ").append(schemaVersion(video)).append(",\n")
@@ -147,8 +185,16 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
                 .append("    \"height\": ").append(video.height()).append(",\n")
                 .append("    \"renderQuality\": ").append(FractalSceneJson.quoted(video.quality().name())).append(",\n")
                 .append("    \"antialiasAlgorithm\": ")
-                .append(antialiasAlgorithm == null ? "null" : FractalSceneJson.quoted(antialiasAlgorithm)).append(",\n")
-                .append("    \"format\": ").append(FractalSceneJson.quoted(video.format().name()));
+                .append(antialiasAlgorithm == null ? "null" : FractalSceneJson.quoted(antialiasAlgorithm)).append(",\n");
+        if (gpuDraft != null) {
+            json.append("    \"gpuDraft\": {\"algorithm\": ").append(FractalSceneJson.quoted(gpuDraft.algorithm()))
+                    .append(", \"brightPointFilter\": ").append(gpuDraft.brightPointFilter() == null ? "null"
+                            : FractalSceneJson.quoted(gpuDraft.brightPointFilter()))
+                    .append(", \"device\": ").append(FractalSceneJson.quoted(gpuDraft.device()))
+                    .append(", \"deviceIdentity\": ").append(FractalSceneJson.quoted(gpuDraft.deviceIdentity()))
+                    .append("},\n");
+        }
+        json.append("    \"format\": ").append(FractalSceneJson.quoted(video.format().name()));
         if (averageBitrate != 0) {
             json.append(",\n    \"averageBitrate\": ").append(averageBitrate);
         }
@@ -247,8 +293,20 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         }
         int bitrate = mp4 ? FractalSceneJson.integer(
                 FractalSceneJson.required(output, "averageBitrate"), "averageBitrate") : 0;
+        GpuDraft gpuDraft = null;
+        if (video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) {
+            Map<String, Object> draft = FractalSceneJson.object(
+                    FractalSceneJson.required(output, "gpuDraft"), "gpuDraft");
+            Object filter = FractalSceneJson.required(draft, "brightPointFilter");
+            gpuDraft = new GpuDraft(
+                    FractalSceneJson.string(FractalSceneJson.required(draft, "algorithm"), "gpuDraft algorithm"),
+                    filter == null ? null : FractalSceneJson.string(filter, "brightPointFilter"),
+                    FractalSceneJson.string(FractalSceneJson.required(draft, "device"), "gpuDraft device"),
+                    FractalSceneJson.string(FractalSceneJson.required(draft, "deviceIdentity"),
+                            "gpuDraft deviceIdentity"));
+        }
         return new JuliaVideoJobManifest(video, timelineAlgorithm,
-                antialias == null ? null : FractalSceneJson.string(antialias, "antialiasAlgorithm"), bitrate);
+                antialias == null ? null : FractalSceneJson.string(antialias, "antialiasAlgorithm"), bitrate, gpuDraft);
     }
 
     private static JuliaVideoTiming.BoundaryFieldSettings boundaryField(Map<String, Object> field) {

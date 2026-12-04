@@ -3,6 +3,7 @@ package com.shangin.fractal.controller;
 import com.shangin.fractal.coloring.ColoringStrategy;
 import com.shangin.fractal.coloring.HistogramPaletteColoring;
 import com.shangin.fractal.export.InteractiveAntialiasService;
+import com.shangin.fractal.export.JuliaVideoGpuDraft;
 import com.shangin.fractal.gpu.PaletteRecolorBackend;
 import com.shangin.fractal.gpu.PaletteRecolorTiming;
 import com.shangin.fractal.math.Viewport;
@@ -112,6 +113,8 @@ public final class FractalRenderController implements AutoCloseable {
 
     /** Julia GPU mode: approximate GPU frames replace the CPU render for supported Julia scenes. */
     private final JuliaGpuRenderer juliaGpu;
+    /** Fast GPU draft exports' use of the runtime, counted so closing never waits for it. */
+    private final JuliaVideoDraftAccess videoDraft;
     private boolean juliaGpuEnabled;
     /** Receives mode changes the controller makes itself, such as after a GPU refusal. */
     private Consumer<Boolean> juliaGpuChangedHandler = ignored -> {};
@@ -224,6 +227,7 @@ public final class FractalRenderController implements AutoCloseable {
         renderService.setDiagnosticsListener(diagnostics -> surface.latency().attachDiagnostics(diagnostics.completion()));
         this.paletteRecolorBackend = renderService.paletteRecolorBackend();
         this.juliaGpu = new JuliaGpuRenderer(renderService, Platform::runLater);
+        this.videoDraft = new JuliaVideoDraftAccess(JuliaVideoGpuDraft.Gpu.of(renderService));
     }
 
     /**
@@ -246,6 +250,14 @@ public final class FractalRenderController implements AutoCloseable {
     /** Whether the GPU runtime can run the Julia GPU kernel now; never waits for native work. */
     public boolean isJuliaGpuAvailable() {
         return !closed && renderService.isJuliaPreviewAvailable();
+    }
+
+    /**
+     * The render service's GPU for Fast GPU draft videos; the service keeps owning the runtime.
+     * After {@link #close} it is unavailable, and the service closes once its last frame returns.
+     */
+    public JuliaVideoGpuDraft.Gpu juliaVideoDraftGpu() {
+        return videoDraft;
     }
 
     /** Whether the visible frame came from the approximate Julia GPU kernel. FX thread only. */
@@ -1515,9 +1527,10 @@ public final class FractalRenderController implements AutoCloseable {
         invalidateGpuFrames();
         antialiasService.close();
         // Nothing may wait for the GPU here, on the FX thread: the service, and with it the
-        // runtime, closes at once when no GPU frame runs, otherwise after it drains.
+        // runtime, closes at once when no GPU frame runs, otherwise after the Julia GPU
+        // renderer's frame and any Fast GPU draft export frame have drained.
         renderService.cancelCurrent();
-        juliaGpu.close(renderService::close);
+        juliaGpu.close(() -> videoDraft.close(renderService::close));
         spareFrameStorage.close();
         renderActivity.cancel();
     }

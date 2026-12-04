@@ -32,6 +32,22 @@ class GpuJuliaPreviewRequestTest {
     }
 
     @Test
+    void theMemoryBudgetCheckCoversFrameBuffersAndTheDeviceStorageRange() {
+        assertEquals(128L * 1024 * 1024, GpuJuliaPreviewRequest.memoryBudgetBytes());
+        long unlimited = Long.MAX_VALUE;
+        assertTrue(GpuJuliaPreviewRequest.fitsMemoryBudget(3840, 2160, true, unlimited));
+        // 4096 × 8192 colors alone take the whole 128 MiB budget, before the axes and palette.
+        assertFalse(GpuJuliaPreviewRequest.fitsMemoryBudget(4096, 8192, false, unlimited));
+        assertFalse(GpuJuliaPreviewRequest.fitsMemoryBudget(8192, 8192, false, unlimited));
+        // The escape bitset of the bright-point filter is the margin between these two frames.
+        int width = 4096, height = 8000;
+        assertTrue(GpuJuliaPreviewRequest.fitsMemoryBudget(width, height, false, unlimited));
+        assertFalse(GpuJuliaPreviewRequest.fitsMemoryBudget(width, height, true, unlimited));
+        assertFalse(GpuJuliaPreviewRequest.fitsMemoryBudget(1920, 1080, false, 1920L * 1080 * 4 - 1));
+        assertThrows(IllegalArgumentException.class, () -> GpuJuliaPreviewRequest.fitsMemoryBudget(0, 1, false, 1));
+    }
+
+    @Test
     void rejectsJobsOutsideThePreviewEnvelope() {
         Viewport view = new Viewport(0, 0, 2.4);
         RenderJob supported = job(view, 8, 6, 300, -0.8, 0.156);

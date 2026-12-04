@@ -23,6 +23,8 @@
 @property NSPopUpButton *videoFormat;
 @property NSPopUpButton *videoFolderUse;
 @property NSPopUpButton *videoCodec;
+@property NSPopUpButton *videoQuality;
+@property NSPopUpButton *videoBrightPoints;
 @property NSTextField *videoBitrate;
 @property NSWindow *owner;
 @property NSTextField *first;
@@ -256,6 +258,8 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
         self.videoCodec.enabled = mp4;
         self.videoBitrate.enabled = mp4;
     }
+    // The third quality is Fast GPU draft, the only one the bright-point choice applies to.
+    if (self.videoBrightPoints) self.videoBrightPoints.enabled = self.videoQuality.indexOfSelectedItem == 2;
     if (!self.preview && !self.estimate) return;
     BOOL attached;
     JNIEnv *env = sheetEnvironment(self.vm, &attached);
@@ -870,6 +874,8 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
         if ([ids[i] isEqualToString:@"video-format"]) session.videoFormat = popup;
         if ([ids[i] isEqualToString:@"video-mode"]) session.videoFolderUse = popup;
         if ([ids[i] isEqualToString:@"video-codec"]) session.videoCodec = popup;
+        if ([ids[i] isEqualToString:@"video-quality"]) session.videoQuality = popup;
+        if ([ids[i] isEqualToString:@"video-bright-points"]) session.videoBrightPoints = popup;
         [popups addObject:popup];
         [controls addObject:popup];
     }

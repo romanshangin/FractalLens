@@ -56,4 +56,8 @@ public record GpuJuliaPreviewResult(
     static int escapeWords(int pixels) {
         return (pixels + 31) >>> 5;
     }
+
+    static int escapeWords(long pixels) {
+        return Math.toIntExact((pixels + 31) >>> 5);
+    }
 }

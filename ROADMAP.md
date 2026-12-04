@@ -754,6 +754,8 @@ Owner decisions (2026-11-28):
 - Fast GPU quality is a labeled draft: its frames need not match PNG export,
   and it is unavailable (not silently replaced by CPU) without GPU support.
 - Histogram coloring is not available for video; the dialog explains why.
+- Fast GPU draft (2026-11-29): the bright-point filter is a dialog option,
+  recorded in the job manifest.
 
 Work order: path and timeline model -> CPU rendering and PNG sequence -> path
 editor and preview -> MP4 -> Fast GPU. The first end-to-end result checks the
@@ -841,7 +843,7 @@ Tasks:
   untouched, and MP4 export restarts from the beginning. See
   [macOS MP4 encoding](docs/architecture/JULIA_VIDEO_JOB.md#macos-mp4-encoding)
   for the implementation and codec tests.
-- [ ] **Fast GPU draft rendering:** requires an explicit change of the current
+- [x] **Fast GPU draft rendering:** requires an explicit change of the current
   GPU contract, which forbids exporting the approximate Julia preview
   ([Julia GPU paths](docs/platform/GPU_RUNTIME.md#julia-gpu-paths)); the file
   and dialog must label the output as an approximate draft. Check suitability
@@ -852,6 +854,13 @@ Tasks:
   the CPU reference to measure spatial differences and temporal flicker on
   motion rather than a single per-pixel tolerance, since boundary pixels may
   differ by the full color range.
+  Implemented (2026-11-29): `JuliaVideoGpuDraft` with manifest schema version 4
+  (kernel, filter and device), PNG and MP4, a **Bright points** dialog option,
+  and a whole-timeline check that includes the GPU memory budget; see
+  [Fast GPU draft](docs/architecture/JULIA_VIDEO_JOB.md#fast-gpu-draft). The
+  CPU comparison on Apple M3 Pro is in
+  [GPU Julia results](benchmarks/GPU_JULIA_RESULTS.md#fast-gpu-draft-video-2026-11-29);
+  other GPUs and 1080p/4K sequences belong to acceptance.
 - [ ] **Acceptance:** deterministic path and timeline fixtures (frame count,
   actual duration after rounding, timestamps, endpoints, coincident points,
   two-point paths, repeatable boundary slowdown); correct frame order and

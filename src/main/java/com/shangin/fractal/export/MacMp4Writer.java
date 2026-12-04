@@ -9,10 +9,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.function.BooleanSupplier;
 
-import static com.shangin.fractal.export.JuliaVideoCpuExport.checkCancelled;
+import static com.shangin.fractal.export.JuliaVideoFramePipeline.checkCancelled;
 
 /** Owns a single AVAssetWriter on the export caller. */
-final class MacMp4Writer implements JuliaVideoCpuExport.FrameWriter, AutoCloseable {
+final class MacMp4Writer implements JuliaVideoFramePipeline.FrameWriter, AutoCloseable {
     private final BooleanSupplier cancelled;
     private long handle;
 
