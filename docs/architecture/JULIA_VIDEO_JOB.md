@@ -3,9 +3,9 @@
 `ROADMAP.md`, "Julia parameter video from Explore Julia Parameters", owns the
 requirements and acceptance. This document records the implemented model: the
 immutable video description, deterministic timeline, versioned job manifest,
-and offline CPU export to a PNG sequence. The
+offline CPU export to a PNG sequence, macOS MP4 and the Fast GPU draft. The
 [parameter map and export dialog](../platform/MACOS_UI.md#export-a-julia-parameter-video)
-use this pipeline for PNG and macOS MP4. Fast GPU is a subsequent task.
+use this pipeline for PNG and macOS MP4.
 
 ## Video description
 
@@ -153,6 +153,19 @@ version 1:
   render that interior black and mix colors in a resumed sequence, so they must
   reject the job. Black-interior jobs keep versions 1 and 2, and a reader rejects
   a manifest whose version does not match its format and interior color.
+- A Fast GPU draft uses schema version 4 for any format and interior color. Its
+  output object adds `"gpuDraft": {"algorithm": ..., "brightPointFilter": ...,
+  "device": ..., "deviceIdentity": ...}` after `antialiasAlgorithm` (which is
+  `null`): the preview kernel's `GpuJuliaPreviewRequest.ALGORITHM`, the
+  bright-point filter's `JuliaBrightPointFilter.ALGORITHM` or `null` when
+  isolated bright points are kept, the GPU name with its Vulkan version, and
+  `vendor=0x…;device=0x…;driver=0x…;vulkan=…` from the Vulkan vendor and device
+  IDs, driver version and API version. Resume compares the identity, so another
+  GPU or driver with the same name starts a new job. The IDs describe a GPU model
+  and driver, not one computer. `renderQuality`
+  `FAST_GPU_DRAFT` labels the frames as approximate. Readers of earlier versions
+  reject the job; version 4 requires the object, and other qualities never
+  carry it.
 
 Readers reject other schema versions and kinds, missing fields, invalid values,
 and manifests over 1 MiB of UTF-8. Unknown fields are ignored. A manifest is refused
@@ -204,6 +217,32 @@ frames are staged in the destination and published by atomic moves. A file
 system without locking or atomic moves reports an error. Cancellation and
 failure remove the current staging file and keep completed frames. Resume also
 removes recognized staging files left by an interrupted process.
+
+## Fast GPU draft
+
+`export/JuliaVideoGpuDraft` supplies the frames of `FAST_GPU_DRAFT` jobs to the
+same pipeline, PNG sequence and MP4 writers. `JuliaVideoPngExport` and
+`JuliaVideoMp4Export` take it as an extra argument, required exactly for that
+quality. It renders each frame with the
+[approximate Julia GPU kernel](../platform/GPU_RUNTIME.md#julia-gpu-paths) on the
+main window's runtime, with the CPU job's grid (same center, vertical span and
+square spacing) and the scene's iteration limit and smooth palette coloring;
+the frames need not match Base. The optional bright-point filter is the one of
+Explore Julia Parameters.
+
+The job manifest records the GPU device, so the device is read before the
+destination is opened. Orbit traps, smooth gradient palette, at most 10,000
+iterations, the single-precision grid, the kernel's memory budget and the
+device's storage buffer range are the same in every frame and are checked once.
+Then the constant of every frame of the timeline must lie within ±4; the pass
+stops on cancellation. The first unsupported frame refuses the job. For a PNG
+sequence the timeline is built and checked before the writer creates the
+directory or its lock file, so a refused job leaves no trace. The dialog runs the same checks at the keyframes without
+waiting for GPU work. The draft never falls back to the CPU: an empty kernel
+result stops the job with an error naming the runtime's state. The PNG sequence
+keeps completed frames for resume on the same device and driver with the same filter, and
+MP4 preserves an existing destination. A frame that finishes after
+cancellation is discarded.
 
 ## macOS MP4 encoding
 

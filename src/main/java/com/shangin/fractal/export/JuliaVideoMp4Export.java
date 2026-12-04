@@ -14,7 +14,7 @@ import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
-import static com.shangin.fractal.export.JuliaVideoCpuExport.checkCancelled;
+import static com.shangin.fractal.export.JuliaVideoFramePipeline.checkCancelled;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
@@ -42,19 +42,35 @@ public final class JuliaVideoMp4Export {
     public static void export(JuliaVideo video, Path requested, int averageBitrate, BooleanSupplier cancelled,
                               Consumer<JuliaVideoPngExport.Progress> onProgress)
             throws IOException, InterruptedException {
+        export(video, null, requested, averageBitrate, cancelled, onProgress);
+    }
+
+    /**
+     * Exports like {@link #export(JuliaVideo, Path, int, BooleanSupplier, Consumer)}, rendering
+     * {@link VideoRenderQuality#FAST_GPU_DRAFT} frames with {@code gpuDraft}. A draft refuses an
+     * unsupported frame before rendering and fails, preserving an existing destination, when the
+     * GPU becomes unavailable.
+     *
+     * @param gpuDraft the draft renderer for Fast GPU draft quality, otherwise {@code null}
+     */
+    public static void export(JuliaVideo video, JuliaVideoGpuDraft gpuDraft, Path requested, int averageBitrate,
+                              BooleanSupplier cancelled, Consumer<JuliaVideoPngExport.Progress> onProgress)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(video);
         Objects.requireNonNull(cancelled);
         Objects.requireNonNull(onProgress);
-        if (video.format() == VideoFormat.PNG_SEQUENCE || video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) {
-            throw new IllegalArgumentException("CPU MP4 export requires MP4 and Base or Antialiased quality");
+        if (video.format() == VideoFormat.PNG_SEQUENCE) {
+            throw new IllegalArgumentException("MP4 export requires an MP4 format");
         }
+        JuliaVideoGpuDraft.requireDraft(video, gpuDraft);
         String unavailable = unavailableReason();
         if (!unavailable.isEmpty()) throw new IOException(unavailable);
         validateSize(video);
         String aa = video.quality() == VideoRenderQuality.ANTIALIASED
                 ? AdaptivePngExportService.ALGORITHM_VERSION : null;
-        var manifest = new JuliaVideoJobManifest(video, JuliaVideoTimeline.ALGORITHM, aa, averageBitrate);
-
         BooleanSupplier shouldStop = () -> Thread.currentThread().isInterrupted() || cancelled.getAsBoolean();
+        var manifest = new JuliaVideoJobManifest(video, JuliaVideoTimeline.ALGORITHM, aa, averageBitrate,
+                gpuDraft == null ? null : gpuDraft.manifestEntry(shouldStop));
         checkCancelled(shouldStop);
         Path destination = requested.toAbsolutePath().normalize();
         Path parent = destination.getParent();
@@ -68,7 +84,8 @@ public final class JuliaVideoMp4Export {
         try (var staging = new Staging(parent)) {
             // Open and preflight the chosen settings before computing the timeline or rendering any frames.
             try (var writer = MacMp4Writer.open(staging.file, manifest, shouldStop)) {
-                JuliaVideoCpuExport.render(video, writer, AdaptivePngExportService::new, shouldStop, onProgress);
+                JuliaVideoFramePipeline.render(video, writer, gpuDraft != null ? () -> gpuDraft.renderer(video)
+                        : JuliaVideoFramePipeline.cpu(video, AdaptivePngExportService::new), shouldStop, onProgress);
                 writer.finish(video.frameCount());
             }
             checkCancelled(shouldStop);

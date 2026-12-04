@@ -1,12 +1,21 @@
 package com.shangin.fractal.ui;
 
+import com.shangin.fractal.export.JuliaVideoGpuDraft;
 import com.shangin.fractal.export.JuliaVideoMp4Export;
+import com.shangin.fractal.gpu.FakeJuliaPreviewRuntime;
+import com.shangin.fractal.gpu.GpuCapabilityReport;
+import com.shangin.fractal.gpu.GpuJuliaPreviewRequest;
+import com.shangin.fractal.gpu.GpuJuliaPreviewResult;
+import com.shangin.fractal.gpu.GpuNumericCapability;
+import com.shangin.fractal.gpu.JuliaBrightPointFilter;
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.JuliaVideoJobManifest;
 import com.shangin.fractal.scene.JuliaVideoPath;
 import com.shangin.fractal.scene.JuliaVideoTiming;
+import com.shangin.fractal.scene.VideoRenderQuality;
 import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -14,6 +23,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
@@ -29,6 +39,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
@@ -105,6 +116,53 @@ class JuliaVideoExportFxTest {
             }
             return null;
         });
+    }
+
+    @Test void fastGpuDraftIsOfferedWithAGpuAndExportsLabeledFrames() throws Exception {
+        var runtime = new FakeJuliaPreviewRuntime();
+        var job = job(JuliaVideoTiming.uniform(), fakeGpu(runtime));
+        JuliaVideoExportSettings.Draft accepted = fx(() -> {
+            var dialog = JuliaVideoExportWindow.settingsDialog(owner, job,
+                    JuliaVideoExportSettings.Draft.DEFAULT, JuliaVideoExportSettings.HINT);
+            dialog.show();
+            try {
+                var pane = dialog.getDialogPane();
+                var quality = (MenuButton) pane.lookup("#video-quality");
+                var brightPoints = (MenuButton) pane.lookup("#video-bright-points");
+                var summary = (Label) pane.lookup("#video-export-estimate");
+                assertEquals(3, quality.getItems().size());
+                assertTrue(quality.getItems().stream().noneMatch(MenuItem::isDisable));
+                assertTrue(brightPoints.isDisabled());
+                quality.getItems().get(2).fire();
+                assertEquals("Fast GPU draft", quality.getText());
+                assertFalse(brightPoints.isDisabled());
+                assertTrue(summary.getText().endsWith("· Approximate GPU draft"), summary.getText());
+                brightPoints.getItems().get(1).fire();
+                ((MenuButton) pane.lookup("#video-size")).getItems().getLast().fire();
+                ((TextField) pane.lookup("#video-width")).setText("32");
+                ((TextField) pane.lookup("#video-height")).setText("24");
+                ((TextField) pane.lookup("#video-duration")).setText("0.1");
+                ((TextField) pane.lookup("#video-fps")).setText("20");
+                ((Button) pane.lookupButton(pane.getButtonTypes().getLast())).fire();
+                assertFalse(dialog.isShowing());
+                return dialog.getResult();
+            } finally {
+                dialog.close();
+            }
+        });
+        assertTrue(accepted.fastGpuDraft());
+        assertEquals(1, accepted.brightPoints());
+
+        fx(() -> {
+            new JuliaVideoExportWindow(owner).start(job, accepted, destination);
+            return null;
+        });
+        awaitPane(dialog -> progressText(dialog).startsWith("2 PNG frames"));
+        var manifest = JuliaVideoJobManifest.read(Files.readString(destination.resolve("manifest.json")));
+        assertEquals(VideoRenderQuality.FAST_GPU_DRAFT, manifest.video().quality());
+        assertEquals(JuliaBrightPointFilter.ALGORITHM, manifest.gpuDraft().brightPointFilter());
+        assertEquals(2, runtime.rendered());
+        assertTrue(runtime.lastFilterBrightPoints());
     }
 
     @Test void mp4CompressionFollowsFormatAndValidatesDrafts() throws Exception {
@@ -227,9 +285,27 @@ class JuliaVideoExportFxTest {
     }
 
     static JuliaVideoExportWindow.JobSnapshot job(JuliaVideoTiming timing) {
+        return job(timing, JuliaVideoGpuDraft.Gpu.UNAVAILABLE);
+    }
+
+    static JuliaVideoExportWindow.JobSnapshot job(JuliaVideoTiming timing, JuliaVideoGpuDraft.Gpu gpu) {
         var scene = FractalScene.create(FractalPreset.JULIA, PalettePreset.ICE);
         var path = new JuliaVideoPath(List.of(new JuliaParameters(-0.7, 0.2), new JuliaParameters(-0.1, 0.8)));
-        return new JuliaVideoExportWindow.JobSnapshot(scene, path, timing);
+        return new JuliaVideoExportWindow.JobSnapshot(scene, path, timing, gpu);
+    }
+
+    /** A GPU backed by the hardware-independent fake runtime. */
+    static JuliaVideoGpuDraft.Gpu fakeGpu(FakeJuliaPreviewRuntime runtime) {
+        return new JuliaVideoGpuDraft.Gpu() {
+            @Override public boolean isAvailableSnapshot() {
+                return runtime.isUsableSnapshotFor(GpuNumericCapability.FLOAT32);
+            }
+            @Override public GpuCapabilityReport capabilityReport() { return runtime.capabilityReport(); }
+            @Override public Optional<GpuJuliaPreviewResult> render(GpuJuliaPreviewRequest request)
+                    throws InterruptedException {
+                return runtime.renderJuliaPreview(request);
+            }
+        };
     }
 
     private static String progressText(DialogPane dialog) {

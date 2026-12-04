@@ -219,6 +219,54 @@ class JuliaVideoJobManifestTest {
         assertRejected(blackPng.write().replace("\"schemaVersion\": 1,", "\"schemaVersion\": 4,"));
     }
 
+    @Test
+    void aFastGpuDraftRecordsItsGpuInAVersionEarlierReadersReject() {
+        var filtered = new JuliaVideoJobManifest.GpuDraft("kernel-test/v1", "filter-test/v1", "Test GPU (Vulkan 1.2)", "id-a");
+        var kept = new JuliaVideoJobManifest.GpuDraft("kernel-test/v1", null, "Test GPU (Vulkan 1.2)", "id-a");
+        for (VideoFormat format : VideoFormat.values()) {
+            JuliaVideo draft = withQuality(antialiasedSlowdown(format), VideoRenderQuality.FAST_GPU_DRAFT);
+            int bitrate = format == VideoFormat.PNG_SEQUENCE ? 0 : JuliaVideoJobManifest.DEFAULT_MP4_BITRATE;
+            for (var gpu : java.util.List.of(filtered, kept)) {
+                var manifest = new JuliaVideoJobManifest(draft, JuliaVideoTimeline.ALGORITHM, null, bitrate, gpu);
+                String json = manifest.write();
+                assertTrue(json.contains("\"schemaVersion\": 4,"), format.name());
+                assertTrue(json.contains("\"renderQuality\": \"FAST_GPU_DRAFT\""));
+                assertTrue(json.contains("\"device\": \"Test GPU (Vulkan 1.2)\""));
+                assertEquals(manifest, JuliaVideoJobManifest.read(json));
+                assertEquals(json, JuliaVideoJobManifest.read(json).write());
+                for (int earlier = 1; earlier < 4; earlier++) {
+                    assertRejected(json.replace("\"schemaVersion\": 4,", "\"schemaVersion\": " + earlier + ","));
+                }
+                assertRejected(json.replaceAll("\"gpuDraft\": \\{[^}]*},\n", ""));
+            }
+            assertThrows(IllegalArgumentException.class,
+                    () -> new JuliaVideoJobManifest(draft, JuliaVideoTimeline.ALGORITHM, null, bitrate, null));
+            assertThrows(IllegalArgumentException.class,
+                    () -> new JuliaVideoJobManifest(draft, JuliaVideoTimeline.ALGORITHM, AA, bitrate, kept));
+            assertThrows(IllegalArgumentException.class, () -> new JuliaVideoJobManifest(
+                    antialiasedSlowdown(format), JuliaVideoTimeline.ALGORITHM, AA, bitrate, kept));
+        }
+        assertThrows(IllegalArgumentException.class, () -> new JuliaVideoJobManifest.GpuDraft(" ", null, "GPU", "id"));
+        assertThrows(IllegalArgumentException.class, () -> new JuliaVideoJobManifest.GpuDraft("kernel", "", "GPU", "id"));
+        assertThrows(IllegalArgumentException.class, () -> new JuliaVideoJobManifest.GpuDraft("kernel", null, null, "id"));
+
+        JuliaVideo png = withQuality(antialiasedSlowdown(VideoFormat.PNG_SEQUENCE), VideoRenderQuality.FAST_GPU_DRAFT);
+        var job = new JuliaVideoJobManifest(png, JuliaVideoTimeline.ALGORITHM, null, 0, kept);
+        assertTrue(job.canResume(JuliaVideoJobManifest.read(job.write())));
+        assertFalse(job.canResume(new JuliaVideoJobManifest(png, JuliaVideoTimeline.ALGORITHM, null, 0, filtered)),
+                "The bright-point filter changes frames");
+        assertFalse(job.canResume(new JuliaVideoJobManifest(png, JuliaVideoTimeline.ALGORITHM, null, 0,
+                new JuliaVideoJobManifest.GpuDraft("kernel-test/v1", null, "Other GPU (Vulkan 1.3)", "id-b"))),
+                "Frames of another GPU are not mixed into a sequence");
+        assertFalse(job.canResume(new JuliaVideoJobManifest(png, JuliaVideoTimeline.ALGORITHM, null, 0,
+                new JuliaVideoJobManifest.GpuDraft("kernel-test/v1", null, "Test GPU (Vulkan 1.2)", "id-b"))),
+                "A GPU or driver with the same name and API version is another device");
+        assertThrows(IllegalArgumentException.class,
+                () -> new JuliaVideoJobManifest.GpuDraft("kernel", null, "GPU", " "));
+        assertFalse(job.canResume(JuliaVideoJobManifest.create(
+                withQuality(png, VideoRenderQuality.BASE), null)), "A draft never resumes a CPU sequence");
+    }
+
     private static JuliaVideo withInteriorColor(JuliaVideo video, int interiorColor) {
         FractalScene scene = video.baseScene().withColoring(video.baseScene().coloring().withInteriorColor(interiorColor));
         return new JuliaVideo(scene, video.path(), video.timing(), video.durationSeconds(), video.framesPerSecond(),

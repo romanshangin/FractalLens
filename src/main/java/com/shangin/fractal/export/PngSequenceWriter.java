@@ -28,7 +28,7 @@ import static java.nio.file.StandardOpenOption.CREATE_NEW;
 import static java.nio.file.StandardOpenOption.WRITE;
 
 /** Owns the destination lock and publishes only complete files. */
-final class PngSequenceWriter implements JuliaVideoCpuExport.FrameWriter, AutoCloseable {
+final class PngSequenceWriter implements JuliaVideoFramePipeline.FrameWriter, AutoCloseable {
     private static final String MANIFEST = "manifest.json";
     private static final String LOCK = ".fractallens.lock";
     private static final String STAGING_PREFIX = ".fractallens-stage-";

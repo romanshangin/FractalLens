@@ -380,6 +380,7 @@
                         <include>**/GpuMandelbrotRenderBackendNativeTest.java</include>
                         <include>**/GpuResidentMandelbrotNativeTest.java</include>
                         <include>**/GpuJuliaNativeTest.java</include>
+                        <include>**/JuliaVideoGpuDraftNativeTest.java</include>
                     </includes>
                     <systemPropertyVariables>
                         <fractal.gpu.enabled>true</fractal.gpu.enabled>

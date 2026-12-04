@@ -92,7 +92,8 @@ final class JuliaVideoPathEditor {
         });
         preview.setTooltip(new Tooltip("Play the path at the selected move speed."));
         export.setOnAction(event -> exportWindow.show(
-                new JuliaVideoExportWindow.JobSnapshot(view.sceneSnapshot(), path, timing())));
+                new JuliaVideoExportWindow.JobSnapshot(view.sceneSnapshot(), path, timing(),
+                        view.juliaVideoDraftGpu())));
         remove.setOnAction(event -> removeSelected());
         refresh();
     }
