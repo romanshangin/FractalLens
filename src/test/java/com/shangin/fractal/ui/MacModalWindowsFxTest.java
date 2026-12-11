@@ -2,6 +2,7 @@ package com.shangin.fractal.ui;
 
 import com.shangin.fractal.coloring.ColorStop;
 import com.shangin.fractal.export.JuliaVideoMp4Export;
+import com.shangin.fractal.gpu.FakeJuliaPreviewRuntime;
 import com.shangin.fractal.render.RenderTarget;
 import com.shangin.fractal.scene.AntialiasSettings;
 import com.shangin.fractal.scene.InteractiveRenderMode;
@@ -62,8 +63,8 @@ class MacModalWindowsFxTest {
                 JuliaVideoExportSettings.Draft.DEFAULT, JuliaVideoExportSettings.HINT, result::complete));
         try {
             fx(() -> {
-                var format = AppKitParameterProbe.choice(sheet, 2);
-                var codec = AppKitParameterProbe.choice(sheet, 3);
+                var format = AppKitParameterProbe.choice(sheet, 3);
+                var codec = AppKitParameterProbe.choice(sheet, 4);
                 var bitrate = AppKitParameterProbe.textField(sheet, 4);
                 assertFalse(AppKitParameterProbe.enabled(codec));
                 assertFalse(AppKitParameterProbe.enabled(bitrate));
@@ -372,6 +373,7 @@ class MacModalWindowsFxTest {
             var fastGpuDraft = (MemorySegment) AppKitMenuProbe.message(quality, "itemAtIndex:",
                     ADDRESS, new MemoryLayout[]{JAVA_LONG}, 2L);
             assertFalse(AppKitParameterProbe.enabled(fastGpuDraft));
+            assertFalse(AppKitParameterProbe.enabled(AppKitParameterProbe.choice(sheet, 2)));
             var duration = AppKitParameterProbe.textField(sheet, 2);
             AppKitParameterProbe.setText(duration, "0");
             for (String appearance : List.of("NSAppearanceNameAqua", "NSAppearanceNameDarkAqua")) {
@@ -388,6 +390,32 @@ class MacModalWindowsFxTest {
             return null;
         });
         assertEquals("1.05", result.get(10, TimeUnit.SECONDS).duration());
+    }
+
+    @Test void videoSheetOffersFastGpuDraftWithAGpuAndEnablesItsBrightPointChoice() throws Exception {
+        var result = new CompletableFuture<JuliaVideoExportSettings.Draft>();
+        var job = JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform(),
+                JuliaVideoExportFxTest.fakeGpu(new FakeJuliaPreviewRuntime()));
+        var sheet = fx(() -> MacJuliaVideoSheet.show(owner, job, JuliaVideoExportSettings.Draft.DEFAULT,
+                JuliaVideoExportSettings.HINT, result::complete));
+        fx(() -> {
+            var quality = AppKitParameterProbe.choice(sheet, 1);
+            var brightPoints = AppKitParameterProbe.choice(sheet, 2);
+            var fastGpuDraft = (MemorySegment) AppKitMenuProbe.message(quality, "itemAtIndex:",
+                    ADDRESS, new MemoryLayout[]{JAVA_LONG}, 2L);
+            assertTrue(AppKitParameterProbe.enabled(fastGpuDraft));
+            assertFalse(AppKitParameterProbe.enabled(brightPoints));
+            AppKitParameterProbe.select(quality, 2);
+            AppKitParameterProbe.action(sheet, "choiceChanged");
+            assertTrue(AppKitParameterProbe.enabled(brightPoints));
+            assertTrue(AppKitParameterProbe.text(sheet, "estimate").contains("Approximate GPU draft"));
+            AppKitParameterProbe.select(brightPoints, 1);
+            AppKitParameterProbe.action(sheet, "apply");
+            return null;
+        });
+        var draft = result.get(10, TimeUnit.SECONDS);
+        assertTrue(draft.fastGpuDraft());
+        assertEquals(1, draft.brightPoints());
     }
 
     @Test void settingsTabStopsAreOnlyControls() throws Exception {

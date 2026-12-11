@@ -1413,10 +1413,11 @@ playback leave scene history unchanged.
 
 After adding at least two distinct keyframes, choose **Export…** from **Edit
 path**. The macOS sheet or its JavaFX fallback lets you choose a frame size
-(720p, 1080p, 1440p, 4K, or Custom), duration, frame rate, and Base or
-Antialiased render quality. It shows the rounded frame count, actual duration,
-and estimated storage. The job uses the current Julia scene and the map's
-**Slow near boundary** setting. Both qualities render offline on the CPU.
+(720p, 1080p, 1440p, 4K, or Custom), duration, frame rate, and Base,
+Antialiased or Fast GPU draft render quality. It shows the rounded frame count,
+actual duration, and estimated storage. The job uses the current Julia scene and
+the map's **Slow near boundary** setting. Base and Antialiased render offline on
+the CPU.
 
 The default format is **GIF**, available on every platform: select a `.gif`
 file in the save dialog. The animation loops forever, each frame has its own
@@ -1443,8 +1444,24 @@ preserved. Each MP4 export starts from the first frame. When the native encoder
 bridge is unavailable, the format menu explains why MP4 is disabled and GIF
 remains available.
 
-Fast GPU draft is unavailable until the GPU video path is implemented. Histogram coloring is
-unavailable for video because each frame would normalize its colors separately.
+**Fast GPU draft** renders approximate single-precision frames with the Julia
+GPU kernel to check the motion quickly. It is offered only while the main
+window's GPU runtime is available (otherwise the quality menu shows it disabled
+with the reason); it is never replaced by CPU frames. Boundary details can
+differ from Base and flicker, the estimate ends with "Approximate GPU draft",
+and the job manifest (the GIF comment or the MP4 user comment) records the
+draft quality, GPU kernel, bright-point filter and device. **Bright points**
+applies to the draft only: **Dim isolated bright points** runs the bright-point
+filter of Explore Julia Parameters on every frame. The settings are checked at
+the keyframes; before rendering, the export checks every frame of the timeline
+(orbit traps, palette, at most 10,000 iterations, the view's single-precision
+limit, `c` within ±4 and the GPU memory budget) and refuses the job with the
+first unsupported frame. If the GPU becomes unavailable during the job, the
+export stops with an error and preserves an existing destination. The save
+dialog suggests `Julia draft.gif` or `Julia draft.mp4`.
+
+Histogram coloring is unavailable for video because each frame would normalize
+its colors separately.
 See [Julia video job](../architecture/JULIA_VIDEO_JOB.md) for the file format.
 
 ### CPU parameter map

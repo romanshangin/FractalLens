@@ -168,7 +168,8 @@ GPU_RESIDENT_DOUBLE_SINGLE_RESULTS.csv (private archive:
 ## Julia GPU paths
 
 Julia calculation stays on CPU; the only Julia GPU path is an approximate
-preview that shares the runtime owner and CPU fallback rules. [Results and decisions](../../benchmarks/GPU_JULIA_RESULTS.md).
+preview that shares the runtime owner and CPU fallback rules. Its one exported
+use is the explicitly labeled Fast GPU draft video below. [Results and decisions](../../benchmarks/GPU_JULIA_RESULTS.md).
 
 A certified FP32 Julia base pass (interval enclosure of z0 and of the binary64
 c, exact CPU recovery) was implemented and measured, then removed: it was
@@ -184,7 +185,8 @@ readback only. Requests require a Julia job without orbit traps, 1–10,000
 iterations, an FP32-representable grid (`MandelbrotPrecisionGate.supportsGrid`)
 and a smooth gradient palette. The result is not certified: boundary pixels
 can differ by the full color range. No caller may cache, export or record it as
-a CPU-reference or certified frame. Whether it is replaced by an exact frame is
+a CPU-reference or certified frame; the only export is the Fast GPU draft video,
+which is labeled approximate. Whether it is replaced by an exact frame is
 the caller's contract: the planned live preview from a Mandelbrot point must
 replace it with the CPU frame once the pointer stops, while the Julia GPU mode
 below keeps it on screen by the user's explicit choice. With
@@ -211,6 +213,34 @@ whose size changes is freed before any replacement is allocated, so the budget
 never counts an old buffer beside a new one. Submission is
 synchronous and drained before return; cancellation discards the output.
 Empty results request the caller's CPU path.
+
+**Fast GPU draft video.** `export/JuliaVideoGpuDraft` renders the frames of a
+Julia parameter video with `renderJuliaPreview` on the main window's runtime,
+serialized with the interactive Julia GPU frames (their buffers are reallocated
+when the sizes alternate). This changes the contract above only for that
+export: the frames are written to a GIF or MP4 whose job manifest has
+`renderQuality` `FAST_GPU_DRAFT` and a `gpuDraft` object with
+`GpuJuliaPreviewRequest.ALGORITHM`, the bright-point filter identifier
+(`JuliaBrightPointFilter.ALGORITHM`, or `null`), the device name and its
+identity (Vulkan vendor and device IDs, driver version and API version), so
+the file names the kernel, filter, GPU and driver that drew it. The export
+reaches the runtime through `FractalRenderController`, which counts its calls:
+closing the main window returns at once, and the render service and runtime
+close after both the Julia GPU renderer and any draft frame in progress have
+returned. Draft frames are never cached,
+compared as CPU references or replaced by CPU frames. Before rendering, the
+output grid, palette and iteration limit must pass `GpuJuliaPreviewRequest.supports`
+once, every frame's constant must lie within `MAX_CONSTANT`, and the frame must pass
+`fitsMemoryBudget` (axes, palette and colors, plus
+the escape bitset when filtering, each rounded up to 64 KiB, within the budget
+below and the device's storage buffer range), because a buffer allocation the
+budget refuses would disable the runtime. With the filter on, a frame whose
+filtered output does not fit is filtered by the bit-exact CPU reference from the
+kernel's escape flags. An empty result (the runtime disabled itself, a lost
+device or a closed runtime) stops the job with an error and preserves an
+existing destination file. The CPU reference comparison is the opt-in
+`JuliaVideoGpuDraftNativeTest` in the `gpu-smoke` profile
+([results](../../benchmarks/GPU_JULIA_RESULTS.md#fast-gpu-draft-video-2026-11-29)).
 
 **Render > Julia GPU (GPU only).** `FractalRenderController` routes supported
 Julia scenes to `JuliaGpuRenderer` instead of the CPU render while the mode is

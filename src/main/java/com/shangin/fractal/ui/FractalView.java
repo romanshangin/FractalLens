@@ -1,5 +1,6 @@
 package com.shangin.fractal.ui;
 
+import com.shangin.fractal.export.JuliaVideoGpuDraft;
 import com.shangin.fractal.coloring.Palette;
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.coloring.ColorStop;
@@ -1465,6 +1466,11 @@ public class FractalView extends StackPane {
     JuliaVideoExportWindow juliaVideoExport(Window mainWindow) {
         if (juliaVideoExport == null) juliaVideoExport = new JuliaVideoExportWindow(mainWindow);
         return juliaVideoExport;
+    }
+
+    /** The GPU this view renders with, for Fast GPU draft videos of its scene. */
+    JuliaVideoGpuDraft.Gpu juliaVideoDraftGpu() {
+        return renderController.juliaVideoDraftGpu();
     }
 
     FractalScene sceneSnapshot() {

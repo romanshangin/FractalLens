@@ -10,6 +10,8 @@ import java.util.function.IntPredicate;
  * did not run.
  */
 public final class JuliaBrightPointFilter {
+    /** Identifies the filter rule; change it whenever a filtered frame could change. */
+    public static final String ALGORITHM = "julia-bright-points/v1";
     private static final int WHITE_CHANNEL_THRESHOLD = 224;
     private static final int ISOLATION_CONTRAST = 32;
     private static final int RETAINED_CONTRAST = 16;

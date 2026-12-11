@@ -146,7 +146,8 @@ final class VulkanComputeSession implements GpuSession {
                             properties.deviceNameString(), version(properties.apiVersion()),
                             properties.vendorID(), properties.deviceID(), computeQueueFamily(physical),
                             properties.limits().maxComputeWorkGroupInvocations(),
-                            Integer.toUnsignedLong(properties.limits().maxStorageBufferRange()), numeric);
+                            Integer.toUnsignedLong(properties.limits().maxStorageBufferRange()), numeric,
+                            Integer.toUnsignedLong(properties.driverVersion()));
                     candidates.add(new Candidate(physical, description, properties.deviceType(),
                             properties.apiVersion(), extensions(physical)));
                 }

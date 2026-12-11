@@ -179,3 +179,41 @@ a zoomed view and pan reuse against direct CPU samples; it passed.
 JavaFX publication and scanout, gesture-to-visible latency, Windows and
 Intel/AMD Mac hardware, sustained thermal behavior beyond this campaign, memory
 growth over long sessions, AA, histogram coloring and orbit traps.
+
+## Fast GPU draft video (2026-11-29)
+
+A separate check of the approximate preview kernel as the Fast GPU draft quality
+of Julia parameter video export; it does not change the results above.
+
+- **Environment:** macOS 27.2.1, arm64, Apple M3 Pro (12 cores, 18 GiB), MoltenVK
+  Vulkan 1.1.350, on battery power. Uncommitted candidate on
+  `feature/julia-video-gpu-draft` (base `17dfe11`).
+- **Inputs:** `JuliaVideoGpuDraftNativeTest`: Julia home view, ICE palette, 300
+  iterations, 640x360, 48 frames at 1 fps along `-0.8+0.156i`, `-0.75+0.05i`,
+  `-0.123+0.745i`, `0.285+0.01i` (uniform timing), exported as a PNG sequence and
+  compared with the CPU Base frames of the same timeline. Command:
+  `./mvnw -Pgpu-smoke -Dtest=JuliaVideoGpuDraftNativeTest test`.
+- **Metrics:** share of pixels within one level in every channel (all frames and
+  the least matching frame); share differing by more than 32 levels; mean
+  absolute channel error; flicker excess, the mean over pixels and frame
+  transitions of how much more a pixel's mean channel change is on the GPU than
+  on the CPU; and flash pixels, the share of transitions where the GPU pixel's
+  mean channel change is at least 64 levels while the CPU pixel's is at most 8.
+  Channel differences are summed before averaging, so small differences in
+  single channels count (an earlier draft of this check truncated each pixel's
+  mean to an integer; the table holds the corrected rerun).
+
+| Bright-point filter | Within 1 level (min frame) | Over 32 levels | Mean abs. error | Flicker excess | Flash pixels (CPU changes ≥ 64) | Export incl. PNG |
+| --- | --- | --- | --- | --- | --- | --- |
+| Off | 0.9988 (0.9844) | 0.0005 | 0.043 | 0.034 | 0.00004 (0.02355) | 980 ms |
+| On | 0.9987 (0.9836) | 0.0006 | 0.053 | 0.033 | 0.00004 (0.02355) | 812 ms |
+
+One run each; times include PNG encoding, the first run also includes kernel
+creation, so they are not a throughput comparison. **Decision:** the draft
+tracks the CPU reference closely on this path and adds little temporal flicker;
+the filter changes flicker excess by only 0.001 and raises the mean error
+against the unfiltered CPU reference from 0.043 to 0.053, so it stays an
+owner-facing option (default off). The test asserts at least 90 % of pixels
+within one level in every frame. Not covered: 1080p and 4K sequences, deep
+iteration limits, sustained runs, sets dominated by dust near the boundary, and
+any device other than this one.

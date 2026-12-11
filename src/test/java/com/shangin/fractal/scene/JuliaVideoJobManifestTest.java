@@ -212,6 +212,51 @@ class JuliaVideoJobManifestTest {
         }
     }
 
+    @Test
+    void aFastGpuDraftRecordsItsGpuInAVersionEarlierReadersReject() {
+        var filtered = new JuliaVideoJobManifest.GpuDraft("kernel-test/v1", "filter-test/v1", "Test GPU (Vulkan 1.2)", "id-a");
+        var kept = new JuliaVideoJobManifest.GpuDraft("kernel-test/v1", null, "Test GPU (Vulkan 1.2)", "id-a");
+        for (VideoFormat format : VideoFormat.values()) {
+            JuliaVideo draft = withQuality(antialiasedSlowdown(format), VideoRenderQuality.FAST_GPU_DRAFT);
+            int bitrate = format == VideoFormat.GIF ? 0 : JuliaVideoJobManifest.DEFAULT_MP4_BITRATE;
+            for (var gpu : java.util.List.of(filtered, kept)) {
+                var manifest = new JuliaVideoJobManifest(draft, JuliaVideoTimeline.ALGORITHM, null, bitrate, gpu);
+                String json = manifest.write();
+                assertTrue(json.contains("\"schemaVersion\": 4,"), format.name());
+                assertTrue(json.contains("\"renderQuality\": \"FAST_GPU_DRAFT\""));
+                assertTrue(json.contains("\"device\": \"Test GPU (Vulkan 1.2)\""));
+                assertEquals(manifest, JuliaVideoJobManifest.read(json));
+                assertEquals(json, JuliaVideoJobManifest.read(json).write());
+                for (int earlier = 1; earlier < 4; earlier++) {
+                    assertRejected(json.replace("\"schemaVersion\": 4,", "\"schemaVersion\": " + earlier + ","));
+                }
+                assertRejected(json.replaceAll("\"gpuDraft\": \\{[^}]*},\n", ""));
+            }
+            assertThrows(IllegalArgumentException.class,
+                    () -> new JuliaVideoJobManifest(draft, JuliaVideoTimeline.ALGORITHM, null, bitrate, null));
+            assertThrows(IllegalArgumentException.class,
+                    () -> new JuliaVideoJobManifest(draft, JuliaVideoTimeline.ALGORITHM, AA, bitrate, kept));
+            assertThrows(IllegalArgumentException.class, () -> new JuliaVideoJobManifest(
+                    antialiasedSlowdown(format), JuliaVideoTimeline.ALGORITHM, AA, bitrate, kept));
+        }
+        assertThrows(IllegalArgumentException.class, () -> new JuliaVideoJobManifest.GpuDraft(" ", null, "GPU", "id"));
+        assertThrows(IllegalArgumentException.class, () -> new JuliaVideoJobManifest.GpuDraft("kernel", "", "GPU", "id"));
+        assertThrows(IllegalArgumentException.class, () -> new JuliaVideoJobManifest.GpuDraft("kernel", null, null, "id"));
+
+        JuliaVideo gif = withQuality(antialiasedSlowdown(VideoFormat.GIF), VideoRenderQuality.FAST_GPU_DRAFT);
+        var job = new JuliaVideoJobManifest(gif, JuliaVideoTimeline.ALGORITHM, null, 0, kept);
+        for (var other : java.util.List.of(filtered,
+                new JuliaVideoJobManifest.GpuDraft("kernel-test/v1", null, "Other GPU (Vulkan 1.3)", "id-b"),
+                new JuliaVideoJobManifest.GpuDraft("kernel-test/v1", null, "Test GPU (Vulkan 1.2)", "id-b"))) {
+            // The filter, another GPU, or a GPU or driver with the same name each record another job.
+            var otherJob = new JuliaVideoJobManifest(gif, JuliaVideoTimeline.ALGORITHM, null, 0, other);
+            assertNotEquals(job, JuliaVideoJobManifest.read(otherJob.write()));
+            assertNotEquals(job.write(), otherJob.write());
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> new JuliaVideoJobManifest.GpuDraft("kernel", null, "GPU", " "));
+    }
+
     private static JuliaVideo withInteriorColor(JuliaVideo video, int interiorColor) {
         FractalScene scene = video.baseScene().withColoring(video.baseScene().coloring().withInteriorColor(interiorColor));
         return new JuliaVideo(scene, video.path(), video.timing(), video.durationSeconds(), video.framesPerSecond(),

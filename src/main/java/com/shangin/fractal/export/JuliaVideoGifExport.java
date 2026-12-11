@@ -3,6 +3,7 @@ package com.shangin.fractal.export;
 import com.shangin.fractal.render.RenderTarget;
 import com.shangin.fractal.scene.JuliaVideo;
 import com.shangin.fractal.scene.JuliaVideoJobManifest;
+import com.shangin.fractal.scene.JuliaVideoTimeline;
 import com.shangin.fractal.scene.VideoFormat;
 import com.shangin.fractal.scene.VideoRenderQuality;
 
@@ -15,7 +16,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import static com.shangin.fractal.export.JuliaVideoCpuExport.checkCancelled;
+import static com.shangin.fractal.export.JuliaVideoFramePipeline.checkCancelled;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
 /** Offline CPU export of a Julia parameter video to a single looping GIF file on every platform. */
@@ -85,18 +86,33 @@ public final class JuliaVideoGifExport {
      */
     public void export(JuliaVideo video, Path requested, BooleanSupplier cancelled,
                        Consumer<VideoExportProgress> onProgress) throws IOException, InterruptedException {
+        export(video, null, requested, cancelled, onProgress);
+    }
+
+    /**
+     * Exports like {@link #export(JuliaVideo, Path, BooleanSupplier, Consumer)}, rendering
+     * {@link VideoRenderQuality#FAST_GPU_DRAFT} frames with {@code gpuDraft}. A draft refuses an
+     * unsupported frame before rendering and fails, preserving an existing destination, when the
+     * GPU becomes unavailable.
+     *
+     * @param gpuDraft the draft renderer for Fast GPU draft quality, otherwise {@code null}
+     */
+    public void export(JuliaVideo video, JuliaVideoGpuDraft gpuDraft, Path requested, BooleanSupplier cancelled,
+                       Consumer<VideoExportProgress> onProgress) throws IOException, InterruptedException {
         Objects.requireNonNull(video);
         Objects.requireNonNull(requested);
         Objects.requireNonNull(cancelled);
         Objects.requireNonNull(onProgress);
-        if (video.format() != VideoFormat.GIF || video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) {
-            throw new IllegalArgumentException("CPU GIF export requires GIF and Base or Antialiased quality");
+        if (video.format() != VideoFormat.GIF) {
+            throw new IllegalArgumentException("GIF export requires the GIF format");
         }
+        JuliaVideoGpuDraft.requireDraft(video, gpuDraft);
         validateSize(video);
         boolean antialias = video.quality() == VideoRenderQuality.ANTIALIASED;
-        var manifest = JuliaVideoJobManifest.create(video, antialias ? AdaptivePngExportService.ALGORITHM_VERSION : null);
-
         BooleanSupplier shouldStop = () -> Thread.currentThread().isInterrupted() || cancelled.getAsBoolean();
+        var manifest = new JuliaVideoJobManifest(video, JuliaVideoTimeline.ALGORITHM,
+                antialias ? AdaptivePngExportService.ALGORITHM_VERSION : null, 0,
+                gpuDraft == null ? null : gpuDraft.manifestEntry(shouldStop));
         checkCancelled(shouldStop);
         Path destination = requested.toAbsolutePath().normalize();
         Path parent = destination.getParent();
@@ -109,7 +125,8 @@ public final class JuliaVideoGifExport {
         }
         try (var staging = new StagedFile(parent, ".fractallens-gif-", "video.gif")) {
             try (var writer = writerFactory.open(staging.file(), manifest, shouldStop)) {
-                JuliaVideoCpuExport.render(video, writer, rendererFactory, shouldStop, onProgress);
+                JuliaVideoFramePipeline.render(video, writer, gpuDraft != null ? () -> gpuDraft.renderer(video)
+                        : JuliaVideoFramePipeline.cpu(video, rendererFactory), shouldStop, onProgress);
                 writer.finish(video.frameCount());
             }
             checkCancelled(shouldStop);

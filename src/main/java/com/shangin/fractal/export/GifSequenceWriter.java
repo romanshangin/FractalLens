@@ -30,7 +30,7 @@ import java.util.function.BooleanSupplier;
  * palette and indexed copy before its first callback, so a cancellation requested during that
  * step takes effect when it completes (under a second for a 4K frame on Apple Silicon).
  */
-final class GifSequenceWriter implements JuliaVideoCpuExport.FrameWriter, AutoCloseable {
+final class GifSequenceWriter implements JuliaVideoFramePipeline.FrameWriter, AutoCloseable {
     private static final String METADATA_FORMAT = "javax_imageio_gif_image_1.0";
     private static final int[] RGB_MASKS = {0xff0000, 0x00ff00, 0x0000ff};
 

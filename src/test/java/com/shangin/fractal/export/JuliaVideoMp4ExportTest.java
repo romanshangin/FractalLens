@@ -2,6 +2,11 @@ package com.shangin.fractal.export;
 
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.formula.FractalPreset;
+import com.shangin.fractal.gpu.FakeJuliaPreviewRuntime;
+import com.shangin.fractal.gpu.GpuCapabilityReport;
+import com.shangin.fractal.gpu.GpuJuliaPreviewRequest;
+import com.shangin.fractal.gpu.GpuJuliaPreviewResult;
+import com.shangin.fractal.gpu.JuliaBrightPointFilter;
 import com.shangin.fractal.render.RenderTarget;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.JuliaParameters;
@@ -29,6 +34,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Scanner;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
@@ -113,6 +119,73 @@ class JuliaVideoMp4ExportTest {
             assertEquals("original data", Files.readString(destination));
             assertOnlyDestination(destination);
         }
+    }
+
+    @Test void aFastGpuDraftEmbedsItsGpuManifestAndALostGpuPreservesTheDestination() throws Exception {
+        var runtime = new FakeJuliaPreviewRuntime();
+        var renders = new AtomicInteger();
+        var lostAfter = new AtomicInteger(Integer.MAX_VALUE);
+        JuliaVideoGpuDraft.Gpu gpu = new JuliaVideoGpuDraft.Gpu() {
+            @Override public boolean isAvailableSnapshot() { return true; }
+            @Override public GpuCapabilityReport capabilityReport() {
+                return runtime.capabilityReport();
+            }
+            @Override public Optional<GpuJuliaPreviewResult> render(
+                    GpuJuliaPreviewRequest request) throws InterruptedException {
+                if (renders.incrementAndGet() > lostAfter.get()) runtime.setEmptyResult(true);
+                return runtime.renderJuliaPreview(request);
+            }
+        };
+        var video = video(VideoFormat.MP4_HEVC, VideoRenderQuality.FAST_GPU_DRAFT);
+        Path destination = temporary.resolve("Julia draft.mp4");
+        JuliaVideoMp4Export.export(video, new JuliaVideoGpuDraft(gpu, true), destination, BITRATE,
+                () -> false, ignored -> {});
+
+        Path manifestPath = temporary.resolve("manifest.json");
+        Path decoded = temporary.resolve("decoded.bgra");
+        String info = run(tools.resolve("read-mp4").toString(), destination.toString(),
+                manifestPath.toString(), decoded.toString());
+        var manifest = JuliaVideoJobManifest.read(Files.readString(manifestPath));
+        assertEquals(video, manifest.video());
+        assertEquals(new JuliaVideoJobManifest.GpuDraft(GpuJuliaPreviewRequest.ALGORITHM,
+                JuliaBrightPointFilter.ALGORITHM, "fake (Vulkan 1.1)",
+                "vendor=0x0000;device=0x0000;driver=0x00000000;vulkan=1.1"), manifest.gpuDraft());
+        var timeline = JuliaVideoTimeline.of(video);
+        var pixels = ByteBuffer.wrap(Files.readAllBytes(decoded)).order(ByteOrder.LITTLE_ENDIAN);
+        try (var reader = new Scanner(info)) {
+            assertEquals(0x68766331, reader.nextInt()); // hvc1
+            assertEquals(video.actualDurationSeconds(), readSeconds(reader), 1e-9);
+            int[] actual = new int[video.width() * video.height()];
+            for (int frame = 0; frame < video.frameCount(); frame++) {
+                assertEquals(video.width(), reader.nextInt());
+                assertEquals(video.height(), reader.nextInt());
+                assertEquals(video.timestampSeconds(frame), readSeconds(reader), 1e-9);
+                for (int i = 0; i < actual.length; i++) actual[i] = pixels.getInt();
+                int[] expected = new int[actual.length];
+                Arrays.fill(expected, FakeJuliaPreviewRuntime.expectedColor(
+                        video.baseScene().coloring(), timeline.sceneAt(frame).juliaParameters().real()));
+                double error = meanColorError(expected, actual);
+                assertTrue(error < 12, "Mean absolute RGB error for draft frame " + frame + ": " + error);
+            }
+        }
+        Files.delete(manifestPath);
+        Files.delete(decoded);
+
+        byte[] published = Files.readAllBytes(destination);
+        renders.set(0);
+        lostAfter.set(2);
+        var lost = assertThrows(IOException.class, () -> JuliaVideoMp4Export.export(video,
+                new JuliaVideoGpuDraft(gpu, true), destination, BITRATE, () -> false, ignored -> {}));
+        assertTrue(lost.getMessage().contains("not continued on the CPU"), lost.getMessage());
+        assertArrayEquals(published, Files.readAllBytes(destination));
+        assertOnlyDestination(destination);
+
+        // Cancellation before the device query wins over a GPU that is unavailable meanwhile.
+        runtime.setAvailable(false);
+        assertThrows(CancellationException.class, () -> JuliaVideoMp4Export.export(video,
+                new JuliaVideoGpuDraft(gpu, true), destination, BITRATE, () -> true, ignored -> {}));
+        assertArrayEquals(published, Files.readAllBytes(destination));
+        assertOnlyDestination(destination);
     }
 
     private void verifyDecodedVideo(VideoFormat format, VideoRenderQuality quality, int codec) throws Exception {

@@ -20,7 +20,19 @@ import java.util.Objects;
  * pixels on the GPU, exactly as {@link JuliaBrightPointFilter} does on the CPU.
  */
 public final class GpuJuliaPreviewRequest {
-    static final int MAX_ITERATIONS = 10_000;
+    /** Highest iteration limit the kernel accepts. */
+    public static final int MAX_ITERATIONS = 10_000;
+    /** Largest magnitude of each part of the Julia constant the kernel accepts. */
+    public static final double MAX_CONSTANT = 4;
+    /**
+     * Identifies the kernel's FP32 iteration and smooth coloring. Change it whenever the colors
+     * of a frame could change, so a recorded draft job cannot resume with different frames.
+     */
+    public static final String ALGORITHM = "julia-preview-fp32-smooth/v1";
+    /** Default of {@code fractal.gpu.juliaPreview.maxBytes}, the kernel's native memory budget. */
+    static final long DEFAULT_MEMORY_BUDGET_BYTES = 128L * 1024 * 1024;
+    /** Allocation granularity assumed by {@link #fitsMemoryBudget}; device alignment is smaller. */
+    private static final long ALLOCATION_GRANULE = 64 * 1024;
     private final RenderJob job;
     private final RenderGrid grid;
     private final SmoothPaletteColoring coloring;
@@ -68,7 +80,7 @@ public final class GpuJuliaPreviewRequest {
         Double real = parameters.get("cReal"), imaginary = parameters.get("cImaginary");
         return job.formula().preset() == FractalPreset.JULIA && job.formula().orbitTrap() == OrbitTrap.NONE
                 && real != null && imaginary != null && Double.isFinite(real) && Double.isFinite(imaginary)
-                && Math.abs(real) <= 4 && Math.abs(imaginary) <= 4
+                && Math.abs(real) <= MAX_CONSTANT && Math.abs(imaginary) <= MAX_CONSTANT
                 && job.maxIterations() >= 1 && job.maxIterations() <= MAX_ITERATIONS
                 && MandelbrotPrecisionGate.supportsGrid(grid, job.width(), job.height());
     }
@@ -85,6 +97,35 @@ public final class GpuJuliaPreviewRequest {
         } catch (IllegalArgumentException outsidePrecisionEnvelope) {
             return false;
         }
+    }
+
+    /** The kernel's native memory budget in bytes, from {@code fractal.gpu.juliaPreview.maxBytes}. */
+    public static long memoryBudgetBytes() {
+        return Long.getLong("fractal.gpu.juliaPreview.maxBytes", DEFAULT_MEMORY_BUDGET_BYTES);
+    }
+
+    /**
+     * Whether a frame of this size fits the kernel's memory budget and the device's storage
+     * buffer range, so the kernel renders it on the GPU: axes, palette and colors, plus the
+     * escape bitset with {@code filterBrightPoints} (the kernel returns it when the filtered
+     * output does not fit, and the caller filters on the CPU). Each buffer is rounded up to a
+     * conservative allocation granule. A frame refused here could disable the runtime when its
+     * colors are allocated, so offline callers check before they render.
+     */
+    public static boolean fitsMemoryBudget(int width, int height, boolean filterBrightPoints,
+                                           long maxStorageBufferBytes) {
+        if (width < 1 || height < 1) throw new IllegalArgumentException("Frame size must be positive");
+        long pixels = (long) width * height;
+        long colorBytes = pixels * Integer.BYTES;
+        if (colorBytes > Integer.MAX_VALUE || colorBytes > maxStorageBufferBytes) return false;
+        long total = granules((width + (long) height) * Float.BYTES)
+                + granules((long) VulkanJuliaPreviewKernel.PALETTE_WORDS * Integer.BYTES) + granules(colorBytes);
+        if (filterBrightPoints) total += granules((long) GpuJuliaPreviewResult.escapeWords(pixels) * Integer.BYTES);
+        return total <= memoryBudgetBytes();
+    }
+
+    private static long granules(long bytes) {
+        return Math.ceilDiv(bytes, ALLOCATION_GRANULE) * ALLOCATION_GRANULE;
     }
 
     int width() { return job.width(); }

@@ -28,13 +28,13 @@ final class VulkanJuliaPreviewKernel implements AutoCloseable {
     private static final int FILTERED = 3;
     private static final int ESCAPE_BITS = 4;
     private static final int PUSH_CONSTANT_BYTES = 52;
-    private static final int PALETTE_WORDS = 65_536;
+    static final int PALETTE_WORDS = 65_536;
     private final VkDevice device;
     private final VkPhysicalDevice physical;
     private final VkQueue queue;
     private final int family;
     private final VulkanHostBuffer[] buffers = new VulkanHostBuffer[DESCRIPTORS];
-    private final long budget = Long.getLong("fractal.gpu.juliaPreview.maxBytes", 128L * 1024 * 1024);
+    private final long budget = GpuJuliaPreviewRequest.memoryBudgetBytes();
     private long maxStorage;
     private int maxGroupsX, maxGroupsY;
     private long descriptorLayout, descriptorPool, descriptorSet, pipelineLayout, pipeline, filterPipeline;

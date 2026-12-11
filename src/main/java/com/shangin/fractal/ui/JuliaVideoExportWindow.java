@@ -1,5 +1,6 @@
 package com.shangin.fractal.ui;
 
+import com.shangin.fractal.export.JuliaVideoGpuDraft;
 import com.shangin.fractal.export.JuliaVideoMp4Export;
 import com.shangin.fractal.export.JuliaVideoGifExport;
 import com.shangin.fractal.export.VideoExportProgress;
@@ -49,9 +50,18 @@ import static com.shangin.fractal.ui.JuliaVideoExportSettings.TITLE;
 
 /** Owns one export at a time for a main window. All window state belongs to the FX thread. */
 final class JuliaVideoExportWindow {
-    record JobSnapshot(FractalScene scene, JuliaVideoPath path, JuliaVideoTiming timing) {
+    /** @param gpu the GPU that renders Fast GPU drafts of the main window's scene */
+    record JobSnapshot(FractalScene scene, JuliaVideoPath path, JuliaVideoTiming timing, JuliaVideoGpuDraft.Gpu gpu) {
+        JobSnapshot(FractalScene scene, JuliaVideoPath path, JuliaVideoTiming timing) {
+            this(scene, path, timing, JuliaVideoGpuDraft.Gpu.UNAVAILABLE);
+        }
+
         JuliaVideo validate(Draft draft) {
-            return draft.validatedVideo(scene, path, timing);
+            return draft.validatedVideo(scene, path, timing, gpu);
+        }
+
+        List<SettingsWindow.Field> fields(Draft draft) {
+            return draft.fields(gpu.isAvailableSnapshot());
         }
 
         String summary(Draft draft) {
@@ -130,7 +140,8 @@ final class JuliaVideoExportWindow {
     private File chooseFile() {
         var chooser = new FileChooser();
         chooser.setTitle("Save Julia Video");
-        chooser.setInitialFileName(draft.mp4() ? "Julia.mp4" : "Julia.gif");
+        String name = draft.fastGpuDraft() ? "Julia draft" : "Julia";
+        chooser.setInitialFileName(name + (draft.mp4() ? ".mp4" : ".gif"));
         chooser.getExtensionFilters().add(draft.mp4() ? new FileChooser.ExtensionFilter("MP4 video", "*.mp4")
                 : new FileChooser.ExtensionFilter("GIF animation", "*.gif"));
         if (folder != null && folder.isDirectory()) chooser.setInitialDirectory(folder);
@@ -153,7 +164,7 @@ final class JuliaVideoExportWindow {
         var choices = new ArrayList<SettingChoice>();
         var texts = new ArrayList<TextField>();
         int row = 0;
-        for (var field : initial.fields()) {
+        for (var field : job.fields(initial)) {
             if (field.id().equals("video-codec")) {
                 var group = new Label(field.section());
                 grid.add(group, 0, row++, 2, 1);
@@ -196,8 +207,9 @@ final class JuliaVideoExportWindow {
             Draft draft = readDraft(choices, texts);
             texts.get(0).setDisable(!draft.customSize());
             texts.get(1).setDisable(!draft.customSize());
-            if (choices.size() > 3) {
-                choices.get(3).setDisable(!draft.mp4());
+            choices.get(2).setDisable(!draft.fastGpuDraft());
+            if (choices.size() > 4) {
+                choices.get(4).setDisable(!draft.mp4());
                 texts.get(4).setDisable(!draft.mp4());
             }
             summary.setText(job.summary(draft));
@@ -335,11 +347,13 @@ final class JuliaVideoExportWindow {
                 boolean stopped = false;
                 boolean succeeded = false;
                 try {
+                    JuliaVideoGpuDraft gpuDraft = accepted.gpuDraft(job.gpu());
                     if (accepted.mp4()) {
-                        JuliaVideoMp4Export.export(video, destination, accepted.averageBitrate(),
+                        JuliaVideoMp4Export.export(video, gpuDraft, destination, accepted.averageBitrate(),
                                 cancelled::get, latest::set);
                     } else {
-                        new JuliaVideoGifExport().export(video, destination, cancelled::get, latest::set);
+                        new JuliaVideoGifExport().export(video, gpuDraft, destination, cancelled::get,
+                                latest::set);
                     }
                     succeeded = true;
                 } catch (CancellationException cancelledExport) {

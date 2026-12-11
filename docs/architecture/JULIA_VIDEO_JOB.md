@@ -3,9 +3,9 @@
 `ROADMAP.md`, "Julia parameter video from Explore Julia Parameters", owns the
 requirements and acceptance. This document records the implemented model: the
 immutable video description, deterministic timeline, versioned job manifest,
-and offline CPU export to an animated GIF. The
+offline CPU export to an animated GIF, macOS MP4 and the Fast GPU draft. The
 [parameter map and export dialog](../platform/MACOS_UI.md#export-a-julia-parameter-video)
-use this pipeline for GIF and macOS MP4. Fast GPU is a subsequent task.
+use this pipeline for GIF and macOS MP4.
 
 ## Video description
 
@@ -152,8 +152,20 @@ version 3 for a GIF:
 - GIF, and a scene of either format whose interior color is not black, use schema
   version 3 (MP4 still records `averageBitrate`). Readers of versions 1 and 2
   would render that interior black and do not know GIF, so they must reject the
-  job. A reader rejects a manifest whose version does not match its format and
-  interior color.
+  job. A reader rejects a manifest whose version does not match its format,
+  quality and interior color.
+- A Fast GPU draft uses schema version 4 for any format and interior color. Its
+  output object adds `"gpuDraft": {"algorithm": ..., "brightPointFilter": ...,
+  "device": ..., "deviceIdentity": ...}` after `antialiasAlgorithm` (which is
+  `null`): the preview kernel's `GpuJuliaPreviewRequest.ALGORITHM`, the
+  bright-point filter's `JuliaBrightPointFilter.ALGORITHM` or `null` when
+  isolated bright points are kept, the GPU name with its Vulkan version, and
+  `vendor=0x…;device=0x…;driver=0x…;vulkan=…` from the Vulkan vendor and device
+  IDs, driver version and API version, so the job records which GPU and driver
+  drew it even when names coincide. The IDs describe a GPU model and driver, not
+  one computer. `renderQuality` `FAST_GPU_DRAFT` labels the frames as
+  approximate. Readers of earlier versions reject the job; version 4 requires
+  the object, and other qualities never carry it.
 - Schema version 1 described PNG sequences. GIF replaced them, and version 1 is
   no longer written or read.
 
@@ -212,6 +224,30 @@ A unique staging directory sits beside the chosen destination, which must be a
 regular file or missing, in an existing folder. Failures and cancellation
 discard staging and preserve any existing destination; the atomic move after
 the GIF trailer is the publication point.
+
+## Fast GPU draft
+
+`export/JuliaVideoGpuDraft` supplies the frames of `FAST_GPU_DRAFT` jobs to the
+same pipeline, GIF and MP4 writers. `JuliaVideoGifExport` and
+`JuliaVideoMp4Export` take it as an extra argument, required exactly for that
+quality. It renders each frame with the
+[approximate Julia GPU kernel](../platform/GPU_RUNTIME.md#julia-gpu-paths) on the
+main window's runtime, with the CPU job's grid (same center, vertical span and
+square spacing) and the scene's iteration limit and smooth palette coloring;
+the frames need not match Base. The optional bright-point filter is the one of
+Explore Julia Parameters.
+
+The job manifest records the GPU device, so the device is read before the
+destination is opened. Orbit traps, smooth gradient palette, at most 10,000
+iterations, the single-precision grid, the kernel's memory budget and the
+device's storage buffer range are the same in every frame and are checked once.
+Then the constant of every frame of the timeline must lie within ±4; the pass
+stops on cancellation. The first unsupported frame refuses the job before any
+frame renders, and its staging file is removed. The dialog runs the same checks at the keyframes without
+waiting for GPU work. The draft never falls back to the CPU: an empty kernel
+result stops the job with an error naming the runtime's state, and both GIF and
+MP4 preserve an existing destination. A frame that finishes after
+cancellation is discarded.
 
 ## macOS MP4 encoding
 

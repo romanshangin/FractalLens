@@ -51,6 +51,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -448,16 +449,57 @@ class JuliaVideoGifExportTest {
         }
     }
 
-    /** Runs the export pipeline with a writer that keeps the rendered frames before encoding. */
+    /** Runs the CPU export pipeline with a writer that keeps the rendered frames before encoding. */
     private static List<int[]> renderFrames(JuliaVideo video, Consumer<VideoExportProgress> onProgress)
             throws IOException, InterruptedException {
+        return renderFrames(video, JuliaVideoFramePipeline.cpu(video, AdaptivePngExportService::new), onProgress);
+    }
+
+    /** Runs the export pipeline with {@code renderers} and keeps the frames before encoding. */
+    static List<int[]> renderFrames(JuliaVideo video, Supplier<JuliaVideoFramePipeline.FrameRenderer> renderers,
+                                    Consumer<VideoExportProgress> onProgress)
+            throws IOException, InterruptedException {
         var frames = new ArrayList<int[]>();
-        JuliaVideoCpuExport.render(video, (frame, pixels) -> {
+        JuliaVideoFramePipeline.render(video, (frame, pixels) -> {
             assertEquals(frames.size(), frame);
             frames.add(pixels.clone());
-        }, AdaptivePngExportService::new, () -> false, onProgress);
+        }, renderers, () -> false, onProgress);
         assertEquals(video.frameCount(), frames.size());
         return frames;
+    }
+
+    /** Every frame of a GIF as ARGB pixels. */
+    static List<int[]> decodeFrames(Path file) throws IOException {
+        try (var input = ImageIO.createImageInputStream(file.toFile())) {
+            ImageReader reader = ImageIO.getImageReadersByFormatName("gif").next();
+            try {
+                reader.setInput(input);
+                var frames = new ArrayList<int[]>();
+                for (int index = 0; index < reader.getNumImages(true); index++) {
+                    BufferedImage image = reader.read(index);
+                    frames.add(image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth()));
+                }
+                return frames;
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
+    /** The job manifest stored in the first frame's comment extension. */
+    static JuliaVideoJobManifest embeddedManifest(Path file) throws IOException {
+        try (var input = ImageIO.createImageInputStream(file.toFile())) {
+            ImageReader reader = ImageIO.getImageReadersByFormatName("gif").next();
+            try {
+                reader.setInput(input);
+                var first = (IIOMetadataNode) reader.getImageMetadata(0).getAsTree(GIF_METADATA);
+                String comment = child(child(first, "CommentExtensions"), "CommentExtension").getAttribute("value");
+                return JuliaVideoJobManifest.read(
+                        new String(comment.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8));
+            } finally {
+                reader.dispose();
+            }
+        }
     }
 
     /** Premultiplied opaque pixels read back from a PNG as ARGB with full alpha. */
