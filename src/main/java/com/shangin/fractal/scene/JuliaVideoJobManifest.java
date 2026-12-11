@@ -11,25 +11,26 @@ import java.util.Objects;
 /**
  * Versioned JSON manifest written with every Julia parameter video job: the video description
  * (scene snapshot, path, timing, timeline, output size, render quality and format) and the
- * identifiers of the algorithms that turn it into frames. A job may resume an earlier one only
- * when their manifests are {@linkplain #canResume(JuliaVideoJobManifest) compatible}.
+ * identifiers of the algorithms that turn it into frames. Every format is written whole, so a job
+ * always starts from its first frame.
  *
  * @param timelineAlgorithm  the {@link JuliaVideoTimeline#ALGORITHM} that maps frames to constants
  * @param antialiasAlgorithm the PNG export adaptive antialiasing version for
  *                           {@link VideoRenderQuality#ANTIALIASED}, otherwise {@code null}
- * @param averageBitrate the MP4 encoder target in bits per second, or zero for PNG
+ * @param averageBitrate the MP4 encoder target in bits per second, or zero for GIF
  */
 public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, String antialiasAlgorithm,
                                     int averageBitrate) {
     public static final int DEFAULT_MP4_BITRATE = 20_000_000;
     public static final int MAX_MP4_BITRATE = 240_000_000;
-    /** PNG sequences with the black interior, the colors earlier readers render. */
-    static final int PNG_SCHEMA_VERSION = 1;
-    /** MP4 with the black interior. */
+    /**
+     * MP4 with the black interior. Version 1 described PNG sequences, which are no longer
+     * written or read.
+     */
     static final int MP4_SCHEMA_VERSION = 2;
     /**
-     * Any format with another interior color. Readers of versions 1 and 2 would render the
-     * interior black, so they must reject the job instead of resuming it.
+     * GIF, or any format with another interior color. Readers of versions 1 and 2 would render
+     * the interior black and do not know GIF, so they must reject the job.
      */
     public static final int CURRENT_SCHEMA_VERSION = 3;
     public static final String KIND = "juliaParameterVideoJob";
@@ -48,7 +49,7 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
                 throw new IllegalArgumentException("MP4 average bitrate must be 1 to 240 Mbps");
             }
         } else if (averageBitrate != 0) {
-            throw new IllegalArgumentException("PNG sequences do not take an encoder bitrate");
+            throw new IllegalArgumentException("GIF does not take an encoder bitrate");
         }
         requireIdentifier(timelineAlgorithm, "Timeline algorithm");
         if (video.quality() == VideoRenderQuality.ANTIALIASED) {
@@ -56,7 +57,7 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         } else if (antialiasAlgorithm != null) {
             throw new IllegalArgumentException("Only antialiased video records an antialiasing algorithm");
         }
-        // The job must be able to resume from its own manifest: the scene reads back, unchanged.
+        // The manifest must describe the job it is written with: the scene reads back, unchanged.
         String scene = FractalSceneJson.write(video.baseScene());
         String sceneReadBack;
         try {
@@ -78,28 +79,15 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         return new JuliaVideoJobManifest(video, JuliaVideoTimeline.ALGORITHM, antialiasAlgorithm);
     }
 
-    /**
-     * Whether this job may keep the complete frames of the job that wrote {@code existing}: only
-     * a PNG sequence whose manifest describes exactly the same frames. The canonical
-     * {@link #write()} forms of both manifests are compared, so the formatting of the file read
-     * and fields this schema version does not define are ignored; every field that can change a
-     * frame is defined by the schema version, and a new such field needs a new version. Any
-     * difference, including an algorithm identifier, the frame rate or the output size, requires
-     * a new job; MP4 always restarts from the beginning.
-     */
-    public boolean canResume(JuliaVideoJobManifest existing) {
-        Objects.requireNonNull(existing, "Existing manifest must not be null");
-        return video.format() == VideoFormat.PNG_SEQUENCE && write().equals(existing.write());
-    }
-
     /** The canonical JSON text of this manifest. */
     public String write() {
         return write(video, timelineAlgorithm, antialiasAlgorithm, averageBitrate);
     }
 
     private static int schemaVersion(JuliaVideo video) {
-        if (video.baseScene().coloring().interiorColor() != InteriorColor.DEFAULT) return CURRENT_SCHEMA_VERSION;
-        return video.format().requiresEvenDimensions() ? MP4_SCHEMA_VERSION : PNG_SCHEMA_VERSION;
+        boolean blackInteriorMp4 = video.format().requiresEvenDimensions()
+                && video.baseScene().coloring().interiorColor() == InteriorColor.DEFAULT;
+        return blackInteriorMp4 ? MP4_SCHEMA_VERSION : CURRENT_SCHEMA_VERSION;
     }
 
     private static String write(JuliaVideo video, String timelineAlgorithm, String antialiasAlgorithm,
@@ -172,7 +160,7 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         try {
             Map<String, Object> root = FractalSceneJson.object(FractalSceneJson.parse(json), "root");
             int version = FractalSceneJson.integer(FractalSceneJson.required(root, "schemaVersion"), "schemaVersion");
-            if (version < PNG_SCHEMA_VERSION || version > CURRENT_SCHEMA_VERSION) {
+            if (version < MP4_SCHEMA_VERSION || version > CURRENT_SCHEMA_VERSION) {
                 throw new IllegalArgumentException("Unsupported job manifest schema version: " + version);
             }
             String kind = FractalSceneJson.string(FractalSceneJson.required(root, "kind"), "kind");

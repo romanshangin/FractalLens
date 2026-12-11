@@ -238,7 +238,7 @@ final class JuliaVideoPathEditor {
         // The live view supplies its own render size. Output settings do not affect the timeline.
         JuliaVideo video = new JuliaVideo(view.sceneSnapshot(), path, timing(), BigDecimal.valueOf(PREVIEW_SECONDS),
                 PREVIEW_FPS, JuliaVideo.MIN_SIDE, JuliaVideo.MIN_SIDE, VideoRenderQuality.BASE,
-                VideoFormat.PNG_SEQUENCE);
+                VideoFormat.GIF);
         preparation = Thread.ofVirtual().unstarted(() -> buildTimeline(video));
         view.pauseColorCycleForJuliaVideoPreview();
         updateControls();

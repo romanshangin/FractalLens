@@ -16,8 +16,6 @@ import java.util.function.Consumer;
 
 import static com.shangin.fractal.export.JuliaVideoCpuExport.checkCancelled;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
-import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
-import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 
 /** Offline CPU export to a single macOS AVFoundation MP4 file. */
 public final class JuliaVideoMp4Export {
@@ -40,11 +38,11 @@ public final class JuliaVideoMp4Export {
 
     /** Runs on a background caller. Cancellation drains rendering and encoding before removing staging files. */
     public static void export(JuliaVideo video, Path requested, int averageBitrate, BooleanSupplier cancelled,
-                              Consumer<JuliaVideoPngExport.Progress> onProgress)
+                              Consumer<VideoExportProgress> onProgress)
             throws IOException, InterruptedException {
         Objects.requireNonNull(cancelled);
         Objects.requireNonNull(onProgress);
-        if (video.format() == VideoFormat.PNG_SEQUENCE || video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) {
+        if (video.format() == VideoFormat.GIF || video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) {
             throw new IllegalArgumentException("CPU MP4 export requires MP4 and Base or Antialiased quality");
         }
         String unavailable = unavailableReason();
@@ -65,32 +63,14 @@ public final class JuliaVideoMp4Export {
         if (estimatedBytes(video, averageBitrate) > Files.getFileStore(parent).getUsableSpace()) {
             throw new IOException("The estimated MP4 size exceeds the space available in the destination folder.");
         }
-        try (var staging = new Staging(parent)) {
+        try (var staging = new StagedFile(parent, ".fractallens-mp4-", "video.mp4")) {
             // Open and preflight the chosen settings before computing the timeline or rendering any frames.
-            try (var writer = MacMp4Writer.open(staging.file, manifest, shouldStop)) {
+            try (var writer = MacMp4Writer.open(staging.file(), manifest, shouldStop)) {
                 JuliaVideoCpuExport.render(video, writer, AdaptivePngExportService::new, shouldStop, onProgress);
                 writer.finish(video.frameCount());
             }
             checkCancelled(shouldStop);
-            Files.move(staging.file, destination, ATOMIC_MOVE, REPLACE_EXISTING);
-        }
-    }
-
-    private static final class Staging implements AutoCloseable {
-        private final Path directory;
-        private final Path file;
-
-        Staging(Path parent) throws IOException {
-            directory = Files.createTempDirectory(parent, ".fractallens-mp4-");
-            file = directory.resolve("video.mp4");
-        }
-
-        @Override public void close() throws IOException {
-            try {
-                Files.deleteIfExists(file);
-            } finally {
-                Files.delete(directory);
-            }
+            staging.publish(destination);
         }
     }
 }

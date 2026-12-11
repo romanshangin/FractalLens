@@ -1418,23 +1418,29 @@ Antialiased render quality. It shows the rounded frame count, actual duration,
 and estimated storage. The job uses the current Julia scene and the map's
 **Slow near boundary** setting. Both qualities render offline on the CPU.
 
-Choose **New sequence** and select an empty folder, or select an existing job
-with **Resume matching sequence**. Resuming requires the same scene, path,
-timing, and output settings. The progress window reports completed frames and
+The default format is **GIF**, available on every platform: select a `.gif`
+file in the save dialog. The animation loops forever, each frame has its own
+palette of up to 256 colors, and the frame rate is limited to 50 frames per
+second because GIF stores frame delays in hundredths of a second. For GIF the
+dialog shows the playing time of the encoded delays, rounded to hundredths of a
+second. The size estimate is an upper bound. The progress window reports completed frames and
 estimates the remaining time. You can keep using the main window, and the export
-continues if the parameter map closes. **Cancel** waits for rendering to stop and
-leaves completed frames available for resume. Closing the main window also
-cancels the job. A failed export returns to the settings in the main window
+continues if the parameter map closes. **Cancel** waits for rendering to stop and for the palette of the frame being
+encoded (up to about a second for a 4K frame);
+the file is written to a staging file beside the destination and replaces it
+only when complete, so cancellation or failure preserves an existing file. Each
+export starts from the first frame. Closing the main window also cancels the
+job. A failed export returns to the settings in the main window
 with the submitted values so you can correct them or choose another destination.
 
-For a single file on macOS, choose **MP4** and use **MP4 Compression** to set
+For a full-color video on macOS, choose **MP4** and use **MP4 Compression** to set
 the codec (**H.264** or **HEVC**) and target average bitrate (1–240 Mbps,
 default 20 Mbps). Select an `.mp4` file in the save dialog. Custom dimensions
 must be even, and AVFoundation checks the selected size, frame rate and bitrate
 before rendering. The size estimate uses the target bitrate and can differ
 from the final file. On cancellation or failure, an existing destination is
 preserved. Each MP4 export starts from the first frame. When the native encoder
-bridge is unavailable, the format menu explains why MP4 is disabled and PNG
+bridge is unavailable, the format menu explains why MP4 is disabled and GIF
 remains available.
 
 Fast GPU draft is unavailable until the GPU video path is implemented. Histogram coloring is

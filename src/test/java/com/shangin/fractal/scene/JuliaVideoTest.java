@@ -104,33 +104,32 @@ class JuliaVideoTest {
     }
 
     @Test
+    void gifIsLimitedToFrameRatesItsCentisecondDelaysCanPlay() {
+        assertEquals(50, VideoFormat.GIF.maxFramesPerSecond());
+        assertDoesNotThrow(() -> withFps(50, VideoFormat.GIF));
+        assertThrows(IllegalArgumentException.class, () -> withFps(51, VideoFormat.GIF));
+        assertDoesNotThrow(() -> withFps(120, VideoFormat.MP4_HEVC));
+    }
+
+    @Test
     void outputSizeIsBoundedAndMp4NeedsEvenDimensions() {
-        assertThrows(IllegalArgumentException.class, () -> withSize(15, 100, VideoFormat.PNG_SEQUENCE));
-        assertThrows(IllegalArgumentException.class, () -> withSize(100, 8_193, VideoFormat.PNG_SEQUENCE));
-        assertDoesNotThrow(() -> withSize(8_192, 8_192, VideoFormat.PNG_SEQUENCE));
-        assertDoesNotThrow(() -> withSize(1_921, 1_081, VideoFormat.PNG_SEQUENCE));
+        assertThrows(IllegalArgumentException.class, () -> withSize(15, 100, VideoFormat.GIF));
+        assertThrows(IllegalArgumentException.class, () -> withSize(100, 8_193, VideoFormat.GIF));
+        assertDoesNotThrow(() -> withSize(8_192, 8_192, VideoFormat.GIF));
+        assertDoesNotThrow(() -> withSize(1_921, 1_081, VideoFormat.GIF));
         assertThrows(IllegalArgumentException.class, () -> withSize(1_921, 1_080, VideoFormat.MP4_H264));
         assertThrows(IllegalArgumentException.class, () -> withSize(1_920, 1_081, VideoFormat.MP4_HEVC));
         assertDoesNotThrow(() -> withSize(3_840, 2_160, VideoFormat.MP4_HEVC));
     }
 
-    @Test
-    void pngSequenceStorageIsEstimatedConservatively() {
-        JuliaVideo video = withSize(1_920, 1_080, VideoFormat.PNG_SEQUENCE);
-        long frame = 1_920L * 1_080 * 4 + 1_080 + 4_096;
-
-        assertEquals(frame * 150, video.estimatedPngSequenceBytes());
-        assertDoesNotThrow(() -> video.requireStorage(frame * 150));
-        assertThrows(IllegalArgumentException.class, () -> video.requireStorage(frame * 150 - 1));
-
-        JuliaVideo mp4 = withSize(1_920, 1_080, VideoFormat.MP4_H264);
-        assertThrows(IllegalStateException.class, mp4::estimatedPngSequenceBytes);
-        assertDoesNotThrow(() -> mp4.requireStorage(0), "MP4 storage depends on encoder settings");
-    }
-
     private static JuliaVideo withScene(FractalScene scene) {
         return new JuliaVideo(scene, LINE, JuliaVideoTiming.uniform(), BigDecimal.ONE, 30, 640, 360,
-                VideoRenderQuality.BASE, VideoFormat.PNG_SEQUENCE);
+                VideoRenderQuality.BASE, VideoFormat.GIF);
+    }
+
+    private static JuliaVideo withFps(int fps, VideoFormat format) {
+        return new JuliaVideo(JULIA, LINE, JuliaVideoTiming.uniform(), BigDecimal.ONE, fps, 640, 360,
+                VideoRenderQuality.BASE, format);
     }
 
     private static JuliaVideo withSize(int width, int height, VideoFormat format) {

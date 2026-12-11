@@ -63,15 +63,12 @@ class MacModalWindowsFxTest {
         try {
             fx(() -> {
                 var format = AppKitParameterProbe.choice(sheet, 2);
-                var folderUse = AppKitParameterProbe.choice(sheet, 3);
-                var codec = AppKitParameterProbe.choice(sheet, 4);
+                var codec = AppKitParameterProbe.choice(sheet, 3);
                 var bitrate = AppKitParameterProbe.textField(sheet, 4);
-                assertTrue(AppKitParameterProbe.enabled(folderUse));
                 assertFalse(AppKitParameterProbe.enabled(codec));
                 assertFalse(AppKitParameterProbe.enabled(bitrate));
                 AppKitParameterProbe.select(format, 1);
                 AppKitParameterProbe.action(sheet, "choiceChanged");
-                assertFalse(AppKitParameterProbe.enabled(folderUse));
                 assertTrue(AppKitParameterProbe.enabled(codec));
                 assertTrue(AppKitParameterProbe.enabled(bitrate));
                 AppKitParameterProbe.select(codec, 1);
@@ -386,7 +383,7 @@ class MacModalWindowsFxTest {
                 assertTrue(AppKitParameterProbe.text(sheet, "error").contains("duration"));
             }
             AppKitParameterProbe.typeIntoEditor(duration, "1.05");
-            assertTrue(AppKitParameterProbe.text(sheet, "estimate").contains("32 frames · 1.067 seconds"));
+            assertTrue(AppKitParameterProbe.text(sheet, "estimate").contains("32 frames · 1.07 seconds"));
             AppKitParameterProbe.alertKey(sheet, "\r", (short) 36);
             return null;
         });
