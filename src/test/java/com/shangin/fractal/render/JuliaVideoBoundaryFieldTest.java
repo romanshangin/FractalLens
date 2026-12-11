@@ -27,7 +27,7 @@ class JuliaVideoBoundaryFieldTest {
         JuliaVideo video = new JuliaVideo(FractalScene.create(FractalPreset.JULIA, PalettePreset.ICE),
                 new JuliaVideoPath(List.of(new JuliaParameters(-0.25, 0), new JuliaParameters(0.3, 0))),
                 JuliaVideoTiming.boundarySlowdown(SETTINGS), BigDecimal.valueOf(2), 30, 320, 240,
-                VideoRenderQuality.BASE, VideoFormat.PNG_SEQUENCE);
+                VideoRenderQuality.BASE, VideoFormat.GIF);
         JuliaVideoBoundaryField first = JuliaVideoBoundaryField.compute(SETTINGS, () -> false);
         JuliaVideoBoundaryField second = JuliaVideoBoundaryField.compute(SETTINGS, () -> false);
         assertNotNull(first);
@@ -41,7 +41,7 @@ class JuliaVideoBoundaryFieldTest {
 
         JuliaVideoTimeline uniform = JuliaVideoTimeline.of(new JuliaVideo(video.baseScene(), video.path(),
                 JuliaVideoTiming.uniform(), video.durationSeconds(), 30, 320, 240,
-                VideoRenderQuality.BASE, VideoFormat.PNG_SEQUENCE));
+                VideoRenderQuality.BASE, VideoFormat.GIF));
         int middle = a.frameCount() / 2;
         // Slowing near the end leaves more of the duration for the inner part, crossed at full speed.
         assertTrue(a.parameterAt(middle).real() > uniform.parameterAt(middle).real() + 0.05,

@@ -3,9 +3,9 @@
 `ROADMAP.md`, "Julia parameter video from Explore Julia Parameters", owns the
 requirements and acceptance. This document records the implemented model: the
 immutable video description, deterministic timeline, versioned job manifest,
-offline CPU export to a PNG sequence, macOS MP4 and the Fast GPU draft. The
+offline CPU export to an animated GIF, macOS MP4 and the Fast GPU draft. The
 [parameter map and export dialog](../platform/MACOS_UI.md#export-a-julia-parameter-video)
-use this pipeline for PNG and macOS MP4.
+use this pipeline for GIF and macOS MP4.
 
 ## Video description
 
@@ -19,21 +19,23 @@ use this pipeline for PNG and macOS MP4.
   separately (an orbit trap overrides the histogram flag, so it is accepted);
 - the duration is a decimal (more than 0, at most 3600 s, at most 9 decimal
   places), kept exactly as entered after removing trailing zeros; the frame rate is an integer from 1 to
-  120 frames per second;
+  120 frames per second for MP4 and 1 to 50 for GIF, whose frame delays are whole
+  hundredths of a second (players slow down shorter delays);
 - the output size is 16 to 8192 pixels per side; MP4 formats need an even width
   and height. The export memory budget is checked again before rendering;
 - render quality is `FAST_GPU_DRAFT`, `BASE` or `ANTIALIASED`; the format is
-  `PNG_SEQUENCE`, `MP4_H264` or `MP4_HEVC`.
+  `GIF`, `MP4_H264` or `MP4_HEVC`.
 
 The frame count is `round(duration × fps)`, half up on the decimal value, and at
 least 2. Frame `i` has timestamp `i / fps`; the actual duration is
 `frameCount / fps` (5 s at 30 fps gives 150 frames and 5 s; 1.05 s at 30 fps gives
 32 frames and about 1.067 s).
 
-PNG sequence storage is estimated conservatively as uncompressed RGBA pixels plus
-per-row filter bytes and 4 KiB overhead per frame; `requireStorage` rejects a job
-that may not fit. MP4 storage depends on encoder settings and is estimated by the
-MP4 writer.
+`JuliaVideoGifExport.estimatedBytes` bounds GIF storage: at most 12 LZW bits per
+pixel, one length byte per 255-byte data sub-block, 1 KiB per frame for its
+descriptors and local color table, and 2 MiB for the header, trailer and manifest.
+MP4 storage depends on encoder settings and is estimated by the MP4 writer. Both
+exports refuse a job whose estimate exceeds the destination folder's usable space.
 
 ## Path
 
@@ -106,11 +108,11 @@ pass after at most 65,536 neighbor tests (or one search row, if longer).
 ## Job manifest
 
 `scene/JuliaVideoJobManifest` is written with every job as UTF-8 JSON. Schema
-version 1:
+version 3 for a GIF:
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "kind": "juliaParameterVideoJob",
   "timelineAlgorithm": "centripetal-catmull-rom/arc-length-256/ease-0.15/v1",
   "scene": { "schemaVersion": 2, "fractal": "JULIA", "...": "scene format" },
@@ -128,7 +130,7 @@ version 1:
     "height": 1080,
     "renderQuality": "ANTIALIASED",
     "antialiasAlgorithm": "adaptive-regular-2x2-8x8/v1",
-    "format": "PNG_SEQUENCE"
+    "format": "GIF"
   }
 }
 ```
@@ -145,14 +147,13 @@ version 1:
   surrogates), checked when a manifest is created or read;
 - `antialiasAlgorithm` is `AdaptivePngExportService.ALGORITHM_VERSION` for
   `ANTIALIASED` and `null` otherwise;
-- MP4 uses schema version 2. The `format` identifies the codec and the output
-  object also records `averageBitrate` in bits per second. PNG keeps schema
-  version 1 so existing sequences still resume.
-- A scene whose interior color is not black uses schema version 3 for either
-  format (MP4 still records `averageBitrate`). Readers of versions 1 and 2 would
-  render that interior black and mix colors in a resumed sequence, so they must
-  reject the job. Black-interior jobs keep versions 1 and 2, and a reader rejects
-  a manifest whose version does not match its format and interior color.
+- MP4 with the black interior uses schema version 2. The `format` identifies the
+  codec and the output object also records `averageBitrate` in bits per second.
+- GIF, and a scene of either format whose interior color is not black, use schema
+  version 3 (MP4 still records `averageBitrate`). Readers of versions 1 and 2
+  would render that interior black and do not know GIF, so they must reject the
+  job. A reader rejects a manifest whose version does not match its format,
+  quality and interior color.
 - A Fast GPU draft uses schema version 4 for any format and interior color. Its
   output object adds `"gpuDraft": {"algorithm": ..., "brightPointFilter": ...,
   "device": ..., "deviceIdentity": ...}` after `antialiasAlgorithm` (which is
@@ -160,31 +161,26 @@ version 1:
   bright-point filter's `JuliaBrightPointFilter.ALGORITHM` or `null` when
   isolated bright points are kept, the GPU name with its Vulkan version, and
   `vendor=0x…;device=0x…;driver=0x…;vulkan=…` from the Vulkan vendor and device
-  IDs, driver version and API version. Resume compares the identity, so another
-  GPU or driver with the same name starts a new job. The IDs describe a GPU model
-  and driver, not one computer. `renderQuality`
-  `FAST_GPU_DRAFT` labels the frames as approximate. Readers of earlier versions
-  reject the job; version 4 requires the object, and other qualities never
-  carry it.
+  IDs, driver version and API version, so the job records which GPU and driver
+  drew it even when names coincide. The IDs describe a GPU model and driver, not
+  one computer. `renderQuality` `FAST_GPU_DRAFT` labels the frames as
+  approximate. Readers of earlier versions reject the job; version 4 requires
+  the object, and other qualities never carry it.
+- Schema version 1 described PNG sequences. GIF replaced them, and version 1 is
+  no longer written or read.
 
 Readers reject other schema versions and kinds, missing fields, invalid values,
 and manifests over 1 MiB of UTF-8. Unknown fields are ignored. A manifest is refused
 when it is created if its UTF-8 text would be longer than 1 MiB, or if its scene would not read back to
 the same scene text (for example a palette with more stops than the scene reader
-accepts), so every job can resume from its own manifest.
-
-Resume compatibility is strict: a job may keep the frames of an earlier job only
-for a PNG sequence whose canonical manifest is identical, including both algorithm
-identifiers. The existing file is read and written again in canonical form, so its
-formatting and fields the schema version does not define are not compared. Every
+accepts), so every manifest reads back as the job it was written with. Every
 field that can change a frame belongs to the schema; adding one needs a new schema
-version, which older readers reject. Any difference, also a change of frame rate or
-size, means a new job.
-MP4 export always restarts.
+version, which older readers reject. Both formats are written whole and every
+export starts from the first frame; there is no resume.
 
-## Offline CPU export and PNG sequences
+## Offline CPU export and GIF files
 
-`export/JuliaVideoPngExport` consumes a `JuliaVideo` on a background caller.
+`export/JuliaVideoGifExport` consumes a `JuliaVideo` on a background caller.
 One dedicated producer computes CPU frames using the standalone
 [PNG export pipeline](PNG_EXPORT.md#contract). The same scene-to-grid mapping
 keeps the exact center and decimal vertical span, with square pixel spacing.
@@ -192,36 +188,47 @@ The iteration limit follows the captured scene and is constant across the
 sequence. Base colors the completed base pass. Antialiased also applies the
 standalone adaptive 2×2–8×8 pass, regardless of the scene's interactive AA mode.
 
-The caller writes frames in order while the producer can render one frame
+The caller encodes frames in order while the producer can render one frame
 ahead. Admission uses the standalone full-frame memory check with an extra
-four bytes per pixel for that additional ARGB output. Progress counts published
-frames and frames retained on resume. Once a new frame completes, the average
-elapsed time per newly written frame estimates the remaining time. Cancellation
-signals the renderer and encoder and drains active render tasks before releasing
-the destination. A frame already committed by its atomic move remains usable.
+eight bytes per pixel for that additional ARGB output and the encoder's indexed
+copy. Progress counts encoded frames. Once a frame completes, the average
+elapsed time per frame estimates the remaining time. Cancellation signals the
+renderer and encoder and drains active render tasks before discarding the
+staged file.
 
-The destination has a `manifest.json` file and zero-based names
-`frame-000000.png`, `frame-000001.png`, and so on. Frame rate and playback
-duration come from the manifest. A new job requires a directory that is empty
-apart from recognized OS metadata. Use explicit resume with a compatible
-manifest to reuse previous work. Resume checks each expected frame's PNG
-signature, dimensions, chunk checksums and end marker. Missing or damaged
-frames are rendered again. Both new jobs and resume ignore and preserve
-regular metadata files named `.DS_Store`, `._*` (AppleDouble), `Thumbs.db` and
-`desktop.ini`. Other unexpected entries cause the export to fail. Storage
-admission uses the estimate for the remaining frames.
+`export/GifSequenceWriter` encodes with the JDK GIF writer (`java.desktop`), so
+no dependency or native code is needed on any platform. The rendered
+premultiplied ARGB frames are opaque and are passed as RGB without copying. The
+JDK writer reduces each frame to its own local palette of at most 256 colors
+(octree quantization without dithering); a frame with at most 256 colors is
+stored exactly. Every frame covers the full canvas with disposal `none`. Frame
+`i` starts at `round(i × 100 / fps)` hundredths of a second, so each delay is
+the difference of two such starts: rounding never accumulates, the total equals
+the actual duration to the nearest hundredth, and the 50 fps limit keeps every
+delay at least 2. `JuliaVideoGifExport.playbackSeconds` is that total, and the
+export dialog shows it for GIF to hundredths of a second (1.05 s at 30 fps:
+32 frames, 1.07 s, while the timeline lasts about 1.067 s). The first frame
+carries a `NETSCAPE2.0` application extension with loop count 0 (forever) and a
+comment extension holding the UTF-8 manifest.
 
-The writer locks `.fractallens.lock` for the duration of each export. The file
-stays with the manifest so later runs can acquire the same lock. Manifest and
-frames are staged in the destination and published by atomic moves. A file
-system without locking or atomic moves reports an error. Cancellation and
-failure remove the current staging file and keep completed frames. Resume also
-removes recognized staging files left by an interrupted process.
+Cancellation aborts the JDK writer from its progress callbacks and is also
+checked before and after each frame. The JDK writer builds a frame's palette and
+indexed copy before its first callback, which cannot be interrupted, so a
+cancellation during that step takes effect when it completes: about 0.7 s for a
+synthetic 3840×2160 frame and 1.4 s for 4096×4096 on an Apple Silicon Mac
+(review diagnostics, 2026-12-04). Once aborted, the writer adds no bytes for the
+frame. A write failure of a frame or of the trailer ends the job with its
+`IOException`.
+
+A unique staging directory sits beside the chosen destination, which must be a
+regular file or missing, in an existing folder. Failures and cancellation
+discard staging and preserve any existing destination; the atomic move after
+the GIF trailer is the publication point.
 
 ## Fast GPU draft
 
 `export/JuliaVideoGpuDraft` supplies the frames of `FAST_GPU_DRAFT` jobs to the
-same pipeline, PNG sequence and MP4 writers. `JuliaVideoPngExport` and
+same pipeline, GIF and MP4 writers. `JuliaVideoGifExport` and
 `JuliaVideoMp4Export` take it as an extra argument, required exactly for that
 quality. It renders each frame with the
 [approximate Julia GPU kernel](../platform/GPU_RUNTIME.md#julia-gpu-paths) on the
@@ -235,18 +242,16 @@ destination is opened. Orbit traps, smooth gradient palette, at most 10,000
 iterations, the single-precision grid, the kernel's memory budget and the
 device's storage buffer range are the same in every frame and are checked once.
 Then the constant of every frame of the timeline must lie within ±4; the pass
-stops on cancellation. The first unsupported frame refuses the job. For a PNG
-sequence the timeline is built and checked before the writer creates the
-directory or its lock file, so a refused job leaves no trace. The dialog runs the same checks at the keyframes without
+stops on cancellation. The first unsupported frame refuses the job before any
+frame renders, and its staging file is removed. The dialog runs the same checks at the keyframes without
 waiting for GPU work. The draft never falls back to the CPU: an empty kernel
-result stops the job with an error naming the runtime's state. The PNG sequence
-keeps completed frames for resume on the same device and driver with the same filter, and
-MP4 preserves an existing destination. A frame that finishes after
+result stops the job with an error naming the runtime's state, and both GIF and
+MP4 preserve an existing destination. A frame that finishes after
 cancellation is discarded.
 
 ## macOS MP4 encoding
 
-`export/JuliaVideoMp4Export` uses the same bounded CPU producer as PNG.
+`export/JuliaVideoMp4Export` uses the same bounded CPU producer as GIF.
 The separate native bridge uses the system AVFoundation encoder.
 It checks the selected settings and starts the writer before building the
 timeline. A missing or unloadable bridge disables MP4 in the dialog. An

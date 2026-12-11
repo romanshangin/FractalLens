@@ -21,7 +21,6 @@
 @property NSArray<NSString *> *textDefaults;
 @property NSView *firstControl;
 @property NSPopUpButton *videoFormat;
-@property NSPopUpButton *videoFolderUse;
 @property NSPopUpButton *videoCodec;
 @property NSPopUpButton *videoQuality;
 @property NSPopUpButton *videoBrightPoints;
@@ -254,7 +253,6 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
 - (void)updatePreview {
     if (self.videoCodec) {
         BOOL mp4 = self.videoFormat.indexOfSelectedItem == 1;
-        self.videoFolderUse.enabled = !mp4;
         self.videoCodec.enabled = mp4;
         self.videoBitrate.enabled = mp4;
     }
@@ -872,7 +870,6 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
             popup.action = @selector(choiceChanged:);
         }
         if ([ids[i] isEqualToString:@"video-format"]) session.videoFormat = popup;
-        if ([ids[i] isEqualToString:@"video-mode"]) session.videoFolderUse = popup;
         if ([ids[i] isEqualToString:@"video-codec"]) session.videoCodec = popup;
         if ([ids[i] isEqualToString:@"video-quality"]) session.videoQuality = popup;
         if ([ids[i] isEqualToString:@"video-bright-points"]) session.videoBrightPoints = popup;

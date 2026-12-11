@@ -938,8 +938,8 @@ class JuliaGpuModeFxTest {
             var explorer = openExplorer(window);
             var status = fx(() -> {
                 var job = JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform());
-                var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, 0, 0, "32", "24", "0.1", "20", "20");
-                window.view.juliaVideoExport(window.stage).start(job, draft, destination);
+                var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, 0, "32", "24", "0.1", "20", "20");
+                window.view.juliaVideoExport(window.stage).start(job, draft, destination.resolve("Julia.gif"));
                 Label progress = Window.getWindows().stream().filter(Window::isShowing)
                         .map(shown -> shown.getScene().lookup("#video-export-progress-status"))
                         .filter(Label.class::isInstance).map(Label.class::cast)
@@ -953,9 +953,8 @@ class JuliaGpuModeFxTest {
                 assertEquals(Modality.NONE, progressWindow.getModality());
                 return progress;
             });
-            awaitCondition(() -> fx(() -> status.getText().startsWith("2 PNG frames are ready")));
-            assertTrue(Files.isRegularFile(destination.resolve("frame-000000.png")));
-            assertTrue(Files.isRegularFile(destination.resolve("frame-000001.png")));
+            awaitCondition(() -> fx(() -> status.getText().equals("GIF animation saved as Julia.gif.")));
+            assertTrue(Files.size(destination.resolve("Julia.gif")) > 0);
             fx(() -> {
                 var pane = (DialogPane) status.getScene().getRoot();
                 ((Button) pane.lookupButton(ButtonType.CANCEL)).fire();
@@ -1091,7 +1090,7 @@ class JuliaGpuModeFxTest {
             var last = JuliaExplorer.point(224, 86);
             var video = new JuliaVideo(original, new JuliaVideoPath(List.of(first, middle, last)),
                     JuliaVideoTiming.uniform(), BigDecimal.valueOf(5), 30, 16, 16,
-                    VideoRenderQuality.BASE, VideoFormat.PNG_SEQUENCE);
+                    VideoRenderQuality.BASE, VideoFormat.GIF);
             var timeline = JuliaVideoTimeline.of(video);
 
             var preview = fx(() -> {

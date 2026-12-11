@@ -29,7 +29,7 @@ class JuliaVideoInteriorColorTest {
         // Both constants lie in the main cardioid, so every frame has a filled interior.
         var path = new JuliaVideoPath(List.of(new JuliaParameters(-0.1, 0.1), new JuliaParameters(0.2, -0.3)));
         return new JuliaVideo(base, path, JuliaVideoTiming.uniform(), BigDecimal.ONE, 2, 48, 32,
-                VideoRenderQuality.BASE, VideoFormat.PNG_SEQUENCE);
+                VideoRenderQuality.BASE, VideoFormat.GIF);
     }
 
     @Test

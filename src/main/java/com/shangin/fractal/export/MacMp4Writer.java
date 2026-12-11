@@ -61,10 +61,6 @@ final class MacMp4Writer implements JuliaVideoFramePipeline.FrameWriter, AutoClo
         this.cancelled = cancelled;
     }
 
-    @Override public int completedCount() { return 0; }
-    @Override public int nextMissing(int from) { return from; }
-    @Override public void begin() {}
-
     @Override public void writeFrame(int frame, int[] pixels) throws IOException {
         do {
             checkCancelled(cancelled);

@@ -204,7 +204,6 @@ class JuliaVideoMp4ExportTest {
         var manifest = JuliaVideoJobManifest.read(Files.readString(manifestPath));
         assertEquals(video, manifest.video());
         assertEquals(BITRATE, manifest.averageBitrate());
-        assertFalse(manifest.canResume(manifest));
         boolean aa = quality == VideoRenderQuality.ANTIALIASED;
         assertEquals(aa ? AdaptivePngExportService.ALGORITHM_VERSION : null, manifest.antialiasAlgorithm());
 

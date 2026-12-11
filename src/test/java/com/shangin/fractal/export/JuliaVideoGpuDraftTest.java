@@ -27,14 +27,12 @@ import com.shangin.fractal.scene.VideoRenderQuality;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.imageio.ImageIO;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -67,43 +65,34 @@ class JuliaVideoGpuDraftTest {
     };
 
     @Test
-    void aDraftSequenceHoldsGpuFramesInTimelineOrderAndIsLabeledApproximate() throws Exception {
-        var video = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 4, VideoFormat.PNG_SEQUENCE);
-        Path directory = temporary.resolve("draft");
+    void aDraftGifHoldsGpuFramesInTimelineOrderAndIsLabeledApproximate() throws Exception {
+        var video = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 4, VideoFormat.GIF);
+        Path file = temporary.resolve("Julia draft.gif");
 
-        new JuliaVideoPngExport().export(video, new JuliaVideoGpuDraft(gpu, false), directory, false,
-                () -> false, ignored -> {});
+        new JuliaVideoGifExport().export(video, new JuliaVideoGpuDraft(gpu, false), file, () -> false, ignored -> {});
 
         var timeline = JuliaVideoTimeline.of(video);
+        List<int[]> frames = JuliaVideoGifExportTest.decodeFrames(file);
+        assertEquals(video.frameCount(), frames.size());
         for (int frame = 0; frame < video.frameCount(); frame++) {
             int expected = FakeJuliaPreviewRuntime.expectedColor(video.baseScene().coloring(),
                     timeline.sceneAt(frame).juliaParameters().real());
-            int[] pixels = readPixels(frame(directory, frame), video);
-            assertTrue(Arrays.stream(pixels).allMatch(pixel -> pixel == expected), "frame " + frame);
+            assertTrue(Arrays.stream(frames.get(frame)).allMatch(pixel -> pixel == expected), "frame " + frame);
         }
         assertEquals(video.frameCount(), runtime.rendered());
         assertFalse(runtime.lastFilterBrightPoints());
-        var manifest = JuliaVideoJobManifest.read(Files.readString(directory.resolve("manifest.json")));
+        var manifest = JuliaVideoGifExportTest.embeddedManifest(file);
         assertEquals(VideoRenderQuality.FAST_GPU_DRAFT, manifest.video().quality());
         assertEquals(new JuliaVideoJobManifest.GpuDraft(GpuJuliaPreviewRequest.ALGORITHM, null, "fake (Vulkan 1.1)",
                         "vendor=0x0000;device=0x0000;driver=0x00000000;vulkan=1.1"),
                 manifest.gpuDraft());
         assertNull(manifest.antialiasAlgorithm());
-
-        // The same job on the same GPU resumes; complete frames are not rendered again.
-        new JuliaVideoPngExport().export(video, new JuliaVideoGpuDraft(gpu, false), directory, true,
-                () -> false, ignored -> {});
-        assertEquals(video.frameCount(), runtime.rendered());
-        // A changed filter is another job, refused before any frame renders.
-        assertThrows(IOException.class, () -> new JuliaVideoPngExport().export(video,
-                new JuliaVideoGpuDraft(gpu, true), directory, true, () -> false, ignored -> {}));
-        assertEquals(video.frameCount(), runtime.calls());
     }
 
     @Test
     void theBrightPointFilterRunsOnTheGpuOrWithItsEscapeFlagsOnTheCpu() throws Exception {
         runtime.showIsolatedBrightPixel();
-        var video = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 2, VideoFormat.PNG_SEQUENCE);
+        var video = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 2, VideoFormat.GIF);
         int[] raw = new int[video.width() * video.height()];
         Arrays.fill(raw, 0xff202020);
         raw[video.width() + 1] = 0xffffffff;
@@ -113,49 +102,45 @@ class JuliaVideoGpuDraftTest {
 
         for (boolean gpuFilter : new boolean[]{true, false}) {
             runtime.refuseGpuFilter(!gpuFilter);
-            Path directory = temporary.resolve("filtered-" + gpuFilter);
-            new JuliaVideoPngExport().export(video, new JuliaVideoGpuDraft(gpu, true), directory, false,
-                    () -> false, ignored -> {});
+            Path file = temporary.resolve("filtered-" + gpuFilter + ".gif");
+            new JuliaVideoGifExport().export(video, new JuliaVideoGpuDraft(gpu, true), file, () -> false,
+                    ignored -> {});
             assertTrue(runtime.lastFilterBrightPoints());
-            assertArrayEquals(expected, readPixels(frame(directory, 1), video), "GPU filter " + gpuFilter);
-            var manifest = JuliaVideoJobManifest.read(Files.readString(directory.resolve("manifest.json")));
+            // Two colors fit the GIF palette, so the frame is stored exactly.
+            assertArrayEquals(expected, JuliaVideoGifExportTest.decodeFrames(file).get(1), "GPU filter " + gpuFilter);
+            var manifest = JuliaVideoGifExportTest.embeddedManifest(file);
             assertEquals(JuliaBrightPointFilter.ALGORITHM, manifest.gpuDraft().brightPointFilter());
         }
     }
 
     @Test
-    void aGpuThatBecomesUnavailableStopsTheJobKeepingCompletedFramesWithoutCpuFrames() throws Exception {
+    void aGpuThatBecomesUnavailableStopsTheJobKeepingTheExistingFileWithoutCpuFrames() throws Exception {
         availableFrames = 2;
-        var video = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 5, VideoFormat.PNG_SEQUENCE);
-        Path directory = temporary.resolve("lost");
+        var video = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 5, VideoFormat.GIF);
+        Path file = Files.writeString(temporary.resolve("lost.gif"), "earlier");
 
-        var failure = assertThrows(IOException.class, () -> new JuliaVideoPngExport().export(video,
-                new JuliaVideoGpuDraft(gpu, false), directory, false, () -> false, ignored -> {}));
+        var failure = assertThrows(IOException.class, () -> new JuliaVideoGifExport().export(video,
+                new JuliaVideoGpuDraft(gpu, false), file, () -> false, ignored -> {}));
 
         assertTrue(failure.getMessage().contains("not continued on the CPU"), failure.getMessage());
-        assertTrue(Files.isRegularFile(frame(directory, 0)));
-        assertTrue(Files.isRegularFile(frame(directory, 1)));
-        assertFalse(Files.exists(frame(directory, 2)));
-        assertFalse(Files.exists(frame(directory, 3)));
-        try (var files = Files.list(directory)) {
-            assertTrue(files.noneMatch(file -> file.getFileName().toString().endsWith(".tmp")));
-        }
+        assertEquals("earlier", Files.readString(file));
+        assertOnlyFiles(file);
         assertEquals(2, runtime.rendered());
     }
 
     @Test
-    void anUnsupportedFrameIsRefusedBeforeTheDestinationIsPrepared() throws Exception {
-        // The path ends outside the GPU range; the export checks every frame before it opens the sequence.
-        var outside = video(scene(), path(-0.8, 0.156, 4.5, 0.0), 3, VideoFormat.PNG_SEQUENCE);
+    void anUnsupportedFrameIsRefusedBeforeAnyFrameRenders() throws Exception {
+        // The path ends outside the GPU range; the export checks every frame before rendering.
+        var outside = video(scene(), path(-0.8, 0.156, 4.5, 0.0), 3, VideoFormat.GIF);
         var draft = new JuliaVideoGpuDraft(gpu, false);
         assertTrue(draft.unsupportedReason(outside).contains("±4"), draft.unsupportedReason(outside));
-        Path directory = temporary.resolve("outside");
+        Path file = temporary.resolve("outside.gif");
 
-        var refused = assertThrows(IllegalArgumentException.class, () -> new JuliaVideoPngExport().export(
-                outside, draft, directory, false, () -> false, ignored -> {}));
+        var refused = assertThrows(IllegalArgumentException.class, () -> new JuliaVideoGifExport().export(
+                outside, draft, file, () -> false, ignored -> {}));
 
         assertTrue(refused.getMessage().startsWith("Frame 3 of 3 cannot be rendered"), refused.getMessage());
-        assertFalse(Files.exists(directory), "A refused job creates no directory or lock file");
+        assertOnlyFiles();
         assertEquals(0, runtime.calls());
     }
 
@@ -165,7 +150,7 @@ class JuliaVideoGpuDraftTest {
         var path = new JuliaVideoPath(List.of(new JuliaParameters(0, 0), new JuliaParameters(3.9, 0),
                 new JuliaParameters(3.9, 3)));
         var video = new JuliaVideo(scene(), path, JuliaVideoTiming.uniform(), BigDecimal.valueOf(60), 1, 32, 18,
-                VideoRenderQuality.FAST_GPU_DRAFT, VideoFormat.PNG_SEQUENCE);
+                VideoRenderQuality.FAST_GPU_DRAFT, VideoFormat.GIF);
         var draft = new JuliaVideoGpuDraft(gpu, false);
         assertEquals("", draft.unsupportedReason(video));
         var timeline = JuliaVideoTimeline.of(video);
@@ -180,20 +165,20 @@ class JuliaVideoGpuDraftTest {
             assertTrue(refused.getMessage().matches("Frame [1-5][0-9] of 60 cannot be rendered .*±4\\."),
                     refused.getMessage());
         }
-        Path directory = temporary.resolve("overshoot");
-        assertThrows(IllegalArgumentException.class, () -> new JuliaVideoPngExport().export(video, draft,
-                directory, false, () -> false, ignored -> {}));
-        assertFalse(Files.exists(directory));
+        Path file = temporary.resolve("overshoot.gif");
+        assertThrows(IllegalArgumentException.class, () -> new JuliaVideoGifExport().export(video, draft,
+                file, () -> false, ignored -> {}));
+        assertOnlyFiles();
         assertEquals(0, runtime.calls());
     }
 
     @Test
-    void cancellationBeforeOrDuringTheDeviceQueryWinsOverAnUnavailableGpu() {
+    void cancellationBeforeOrDuringTheDeviceQueryWinsOverAnUnavailableGpu() throws IOException {
         runtime.setAvailable(false);
-        var video = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 3, VideoFormat.PNG_SEQUENCE);
-        Path directory = temporary.resolve("cancelled-early");
-        assertThrows(CancellationException.class, () -> new JuliaVideoPngExport().export(video,
-                new JuliaVideoGpuDraft(gpu, false), directory, false, () -> true, ignored -> {}));
+        var video = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 3, VideoFormat.GIF);
+        Path file = temporary.resolve("cancelled-early.gif");
+        assertThrows(CancellationException.class, () -> new JuliaVideoGifExport().export(video,
+                new JuliaVideoGpuDraft(gpu, false), file, () -> true, ignored -> {}));
 
         // Cancelled while the query waits for GPU work, before it reports the GPU unavailable.
         var cancelled = new AtomicBoolean();
@@ -207,22 +192,18 @@ class JuliaVideoGpuDraftTest {
                 throw new AssertionError("No frame renders after cancellation");
             }
         };
-        assertThrows(CancellationException.class, () -> new JuliaVideoPngExport().export(video,
-                new JuliaVideoGpuDraft(waiting, false), directory, false, cancelled::get, ignored -> {}));
-        assertFalse(Files.exists(directory));
+        assertThrows(CancellationException.class, () -> new JuliaVideoGifExport().export(video,
+                new JuliaVideoGpuDraft(waiting, false), file, cancelled::get, ignored -> {}));
+        assertOnlyFiles();
         // Without cancellation the same state is the stated error.
-        var unavailable = assertThrows(IOException.class, () -> new JuliaVideoPngExport().export(video,
-                new JuliaVideoGpuDraft(gpu, false), directory, false, () -> false, ignored -> {}));
+        var unavailable = assertThrows(IOException.class, () -> new JuliaVideoGifExport().export(video,
+                new JuliaVideoGpuDraft(gpu, false), file, () -> false, ignored -> {}));
         assertTrue(unavailable.getMessage().startsWith(JuliaVideoGpuDraft.UNAVAILABLE), unavailable.getMessage());
     }
 
     @Test
-    void aSequenceResumesOnlyOnTheSameDeviceAndDriver() throws Exception {
-        var video = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 3, VideoFormat.PNG_SEQUENCE);
-        Path directory = temporary.resolve("devices");
-        new JuliaVideoPngExport().export(video, new JuliaVideoGpuDraft(gpu, false), directory, false,
-                () -> false, ignored -> {});
-        Files.delete(frame(directory, 2));
+    void theManifestTellsDevicesAndDriversWithTheSameNameApart() throws Exception {
+        var video = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 2, VideoFormat.GIF);
         var report = runtime.capabilityReport();
         GpuDevice first = report.selectedDevice().orElseThrow();
         for (GpuDevice other : List.of(
@@ -243,14 +224,12 @@ class JuliaVideoGpuDraftTest {
                     return gpu.render(request);
                 }
             };
-            assertThrows(IOException.class, () -> new JuliaVideoPngExport().export(video,
-                    new JuliaVideoGpuDraft(otherGpu, false), directory, true, () -> false, ignored -> {}));
-            assertFalse(Files.exists(frame(directory, 2)));
+            Path file = temporary.resolve("device-" + other.deviceId() + "-" + other.driverVersion() + ".gif");
+            new JuliaVideoGifExport().export(video, new JuliaVideoGpuDraft(otherGpu, false), file, () -> false,
+                    ignored -> {});
+            assertEquals(JuliaVideoGpuDraft.manifestEntry(other, false),
+                    JuliaVideoGifExportTest.embeddedManifest(file).gpuDraft());
         }
-        new JuliaVideoPngExport().export(video, new JuliaVideoGpuDraft(gpu, false), directory, true,
-                () -> false, ignored -> {});
-        assertTrue(Files.isRegularFile(frame(directory, 2)));
-        assertEquals(4, runtime.rendered());
     }
 
     private static GpuDevice withIds(GpuDevice device, int deviceId, long driverVersion) {
@@ -268,59 +247,60 @@ class JuliaVideoGpuDraftTest {
         var trap = scene().withColoring(new ColoringSettings(coloring.palette(),
                 coloring.paletteStops(), coloring.colorScale(), coloring.offset(), false, OrbitTrap.values()[1],
                 coloring.interiorColor()));
-        assertTrue(draft.unsupportedReason(video(trap, path, 2, VideoFormat.PNG_SEQUENCE)).contains("Orbit trap"));
+        assertTrue(draft.unsupportedReason(video(trap, path, 2, VideoFormat.GIF)).contains("Orbit trap"));
         var deep = scene().withIterations(new IterationSettings(GpuJuliaPreviewRequest.MAX_ITERATIONS + 1, 0));
-        assertTrue(draft.unsupportedReason(video(deep, path, 2, VideoFormat.PNG_SEQUENCE)).contains("iterations"));
+        assertTrue(draft.unsupportedReason(video(deep, path, 2, VideoFormat.GIF)).contains("iterations"));
         var tiny = scene().withViewport(new Viewport("0.1", "0.1", "1e-12"));
-        assertTrue(draft.unsupportedReason(video(tiny, path, 2, VideoFormat.PNG_SEQUENCE)).contains("precision"));
+        assertTrue(draft.unsupportedReason(video(tiny, path, 2, VideoFormat.GIF)).contains("precision"));
         runtime.setAvailable(false);
         assertEquals(JuliaVideoGpuDraft.UNAVAILABLE, draft.unsupportedReason(video(scene(), path, 2,
-                VideoFormat.PNG_SEQUENCE)));
+                VideoFormat.GIF)));
         assertFalse(draft.isAvailable());
     }
 
     @Test
-    void qualityAndRendererMustAgree() {
-        var base = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 2, VideoFormat.PNG_SEQUENCE);
+    void qualityAndRendererMustAgree() throws IOException {
+        var base = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 2, VideoFormat.GIF);
         var withoutGpu = new JuliaVideo(base.baseScene(), base.path(), base.timing(), base.durationSeconds(),
                 base.framesPerSecond(), base.width(), base.height(), VideoRenderQuality.BASE, base.format());
-        Path directory = temporary.resolve("mismatch");
-        assertThrows(IllegalArgumentException.class, () -> new JuliaVideoPngExport().export(withoutGpu,
-                new JuliaVideoGpuDraft(gpu, false), directory, false, () -> false, ignored -> {}));
-        assertThrows(IllegalArgumentException.class, () -> new JuliaVideoPngExport().export(base, null,
-                directory, false, () -> false, ignored -> {}));
-        assertFalse(Files.exists(directory));
+        Path file = temporary.resolve("mismatch.gif");
+        assertThrows(IllegalArgumentException.class, () -> new JuliaVideoGifExport().export(withoutGpu,
+                new JuliaVideoGpuDraft(gpu, false), file, () -> false, ignored -> {}));
+        assertThrows(IllegalArgumentException.class, () -> new JuliaVideoGifExport().export(base, null,
+                file, () -> false, ignored -> {}));
+        assertOnlyFiles();
     }
 
     @Test
-    void cancellationDuringAGpuFrameDiscardsItAndKeepsEarlierFrames() throws Exception {
-        var video = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 4, VideoFormat.PNG_SEQUENCE);
-        Path directory = temporary.resolve("cancelled");
+    void cancellationDuringAGpuFrameDiscardsItAndKeepsTheExistingFile() throws Exception {
+        var video = video(scene(), path(-0.8, 0.156, 0.285, 0.01), 4, VideoFormat.GIF);
+        Path file = Files.writeString(temporary.resolve("cancelled.gif"), "earlier");
+        var encoded = new AtomicInteger();
         var cancelled = new AtomicBoolean();
         var finished = new CompletableFuture<Throwable>();
         runtime.setGated(true);
         Thread.ofPlatform().start(() -> {
             try {
-                new JuliaVideoPngExport().export(video, new JuliaVideoGpuDraft(gpu, false), directory, false,
-                        cancelled::get, ignored -> {});
+                new JuliaVideoGifExport().export(video, new JuliaVideoGpuDraft(gpu, false), file,
+                        cancelled::get, progress -> encoded.set(progress.completedFrames()));
                 finished.complete(null);
             } catch (Throwable failure) {
                 finished.complete(failure);
             }
         });
         runtime.release();
-        // The first frame is published while the second runs ahead and waits in the GPU.
+        // The first frame is encoded while the second runs ahead and waits in the GPU.
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (!Files.exists(frame(directory, 0)) || runtime.started() < 2) {
-            assertTrue(System.nanoTime() < deadline, "The first frame was not published");
+        while (encoded.get() < 1 || runtime.started() < 2) {
+            assertTrue(System.nanoTime() < deadline, "The first frame was not encoded");
             Thread.onSpinWait();
         }
         cancelled.set(true);
         runtime.release();
 
         assertInstanceOf(CancellationException.class, finished.get(10, TimeUnit.SECONDS));
-        assertTrue(Files.isRegularFile(frame(directory, 0)));
-        assertFalse(Files.exists(frame(directory, 1)));
+        assertEquals("earlier", Files.readString(file));
+        assertOnlyFiles(file);
         assertEquals(2, runtime.calls());
     }
 
@@ -341,14 +321,10 @@ class JuliaVideoGpuDraftTest {
                 VideoRenderQuality.FAST_GPU_DRAFT, format);
     }
 
-    private static int[] readPixels(Path file, JuliaVideo video) throws IOException {
-        var image = ImageIO.read(file.toFile());
-        assertEquals(video.width(), image.getWidth());
-        assertEquals(video.height(), image.getHeight());
-        return image.getRGB(0, 0, video.width(), video.height(), null, 0, video.width());
-    }
-
-    private static Path frame(Path directory, int frame) {
-        return directory.resolve(String.format(Locale.ROOT, "frame-%06d.png", frame));
+    /** The temporary folder holds exactly {@code files}: no staging directory remains. */
+    private void assertOnlyFiles(Path... files) throws IOException {
+        try (var entries = Files.list(temporary)) {
+            assertEquals(java.util.Set.of(files), java.util.Set.copyOf(entries.toList()));
+        }
     }
 }

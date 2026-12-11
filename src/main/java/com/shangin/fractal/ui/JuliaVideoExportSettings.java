@@ -2,7 +2,7 @@ package com.shangin.fractal.ui;
 
 import com.shangin.fractal.export.JuliaVideoGpuDraft;
 import com.shangin.fractal.export.JuliaVideoMp4Export;
-import com.shangin.fractal.export.JuliaVideoPngExport;
+import com.shangin.fractal.export.JuliaVideoGifExport;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.JuliaVideo;
 import com.shangin.fractal.scene.JuliaVideoJobManifest;
@@ -24,7 +24,8 @@ final class JuliaVideoExportSettings {
     static final String HISTOGRAM_ERROR =
             "Histogram coloring is not available for video: each frame would normalize its colors separately.";
     static final String HINT = "The Julia view keeps its center and vertical span. "
-            + "PNG sequences use a folder and can resume matching jobs. MP4 saves a single video file.";
+            + "GIF loops forever with up to 256 colors per frame and at most 50 frames per second. "
+            + "MP4 saves a full-color video file.";
     static final String DRAFT_QUALITY = "Fast GPU draft renders approximate single-precision frames on the GPU "
             + "to check the motion. Details near the set boundary can differ from Base and flicker. "
             + "The job manifest labels the output as an approximate GPU draft.";
@@ -62,21 +63,21 @@ final class JuliaVideoExportSettings {
     }
 
     /** @param brightPoints 1 to dim isolated bright points of a Fast GPU draft, 0 to keep them */
-    record Draft(int size, int quality, int format, int mode, int codec,
+    record Draft(int size, int quality, int format, int codec,
                  String width, String height, String duration, String frameRate, String bitrate,
                  int brightPoints) {
-        static final Draft DEFAULT = new Draft(1, 0, 0, 0, 0, "1920", "1080", "5", "30",
+        static final Draft DEFAULT = new Draft(1, 0, 0, 0, "1920", "1080", "5", "30",
                 Integer.toString(JuliaVideoJobManifest.DEFAULT_MP4_BITRATE / 1_000_000));
 
-        Draft(int size, int quality, int format, int mode, int codec,
+        Draft(int size, int quality, int format, int codec,
               String width, String height, String duration, String frameRate, String bitrate) {
-            this(size, quality, format, mode, codec, width, height, duration, frameRate, bitrate, 0);
+            this(size, quality, format, codec, width, height, duration, frameRate, bitrate, 0);
         }
 
-        /** Choices in {@link #fields} order: size, quality, bright points, format, folder use and codec. */
+        /** Choices in {@link #fields} order: size, quality, bright points, format and codec. */
         static Draft from(List<Integer> choices, List<String> texts) {
-            return new Draft(choices.get(0), choices.get(1), choices.get(3), choices.get(4),
-                    choices.size() > 5 ? choices.get(5) : DEFAULT.codec,
+            return new Draft(choices.get(0), choices.get(1), choices.get(3),
+                    choices.size() > 4 ? choices.get(4) : DEFAULT.codec,
                     texts.get(0), texts.get(1), texts.get(2), texts.get(3),
                     texts.size() > 4 ? texts.get(4) : DEFAULT.bitrate, choices.get(2));
         }
@@ -100,10 +101,8 @@ final class JuliaVideoExportSettings {
                     new SettingsWindow.ChoiceField("Output", "video-bright-points", "Bright points", BRIGHT_POINTS,
                             List.of("Keep", "Dim isolated bright points"), brightPoints),
                     new SettingsWindow.ChoiceField("Output", "video-format", "Format", unavailable,
-                            mp4Available ? List.of("PNG image sequence", "MP4") : List.of("PNG image sequence"),
-                            mp4Available ? format : 0, mp4Available ? List.of() : List.of("MP4")),
-                    new SettingsWindow.ChoiceField("Output", "video-mode", "Folder use", "",
-                            List.of("New sequence", "Resume matching sequence"), mode)));
+                            mp4Available ? List.of("GIF", "MP4") : List.of("GIF"),
+                            mp4Available ? format : 0, mp4Available ? List.of() : List.of("MP4"))));
             if (mp4Available) {
                 fields.add(new SettingsWindow.ChoiceField("MP4 Compression", "video-codec", "Codec", "",
                         List.of("H.264", "HEVC"), codec));
@@ -121,7 +120,6 @@ final class JuliaVideoExportSettings {
         boolean customSize() { return size == CUSTOM; }
         boolean fastGpuDraft() { return quality == FAST_GPU_DRAFT; }
         boolean mp4() { return format == 1; }
-        boolean resume() { return !mp4() && mode == 1; }
 
         int averageBitrate() {
             return integer(bitrate, 1, JuliaVideoJobManifest.MAX_MP4_BITRATE / 1_000_000, Input.BITRATE,
@@ -136,12 +134,13 @@ final class JuliaVideoExportSettings {
                 if (customSize() && h % 2 != 0) throw new InvalidInput(Input.HEIGHT, "Enter an even height for MP4.");
             }
             BigDecimal seconds = seconds(duration);
-            int fps = integer(frameRate, JuliaVideo.MIN_FRAMES_PER_SECOND, JuliaVideo.MAX_FRAMES_PER_SECOND,
-                    Input.FRAME_RATE, "Enter a frame rate from 1 to 120.");
+            VideoFormat format = !mp4() ? VideoFormat.GIF : codec == 0 ? VideoFormat.MP4_H264 : VideoFormat.MP4_HEVC;
+            int maxFps = format.maxFramesPerSecond();
+            int fps = integer(frameRate, JuliaVideo.MIN_FRAMES_PER_SECOND, maxFps, Input.FRAME_RATE,
+                    "Enter a frame rate from 1 to " + maxFps + (mp4() ? "." : " for GIF."));
             return new JuliaVideo(scene, path, timing, seconds, fps, w, h,
                     quality == 0 ? VideoRenderQuality.BASE : fastGpuDraft() ? VideoRenderQuality.FAST_GPU_DRAFT
-                            : VideoRenderQuality.ANTIALIASED,
-                    !mp4() ? VideoFormat.PNG_SEQUENCE : codec == 0 ? VideoFormat.MP4_H264 : VideoFormat.MP4_HEVC);
+                            : VideoRenderQuality.ANTIALIASED, format);
         }
 
         /** The draft renderer for Fast GPU draft quality, otherwise {@code null}. */
@@ -164,7 +163,7 @@ final class JuliaVideoExportSettings {
             }
             try {
                 if (mp4()) JuliaVideoMp4Export.validateSize(video);
-                else JuliaVideoPngExport.validateSize(video);
+                else JuliaVideoGifExport.validateSize(video);
             } catch (IllegalArgumentException invalid) {
                 throw new InvalidInput(customSize() ? Input.HEIGHT : null, invalid.getMessage());
             }
@@ -174,13 +173,15 @@ final class JuliaVideoExportSettings {
 
     static String summary(JuliaVideo video, Draft draft) {
         double bytes = draft.mp4() ? JuliaVideoMp4Export.estimatedBytes(video, draft.averageBitrate())
-                : video.estimatedPngSequenceBytes();
+                : JuliaVideoGifExport.estimatedBytes(video);
         String storage = bytes >= 1024L * 1024 * 1024
                 ? String.format(Locale.ROOT, "%.2f GiB", bytes / (1024L * 1024 * 1024))
                 : String.format(Locale.ROOT, "%.2f MiB", bytes / (1024L * 1024));
-        String estimate = draft.mp4() ? "About " + storage + " for MP4" : "Up to " + storage + " for all PNG frames";
-        return String.format(Locale.ROOT, "%,d frames · %.3f seconds · %s%s",
-                video.frameCount(), video.actualDurationSeconds(), estimate,
+        String estimate = draft.mp4() ? "About " + storage + " for MP4" : "Up to " + storage + " for GIF";
+        // GIF delays are whole hundredths of a second, so its playing time has no finer precision.
+        String duration = draft.mp4() ? String.format(Locale.ROOT, "%.3f", video.actualDurationSeconds())
+                : String.format(Locale.ROOT, "%.2f", JuliaVideoGifExport.playbackSeconds(video));
+        return String.format(Locale.ROOT, "%,d frames · %s seconds · %s%s", video.frameCount(), duration, estimate,
                 draft.fastGpuDraft() ? " · Approximate GPU draft" : "");
     }
 

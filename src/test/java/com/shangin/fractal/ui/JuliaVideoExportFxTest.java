@@ -36,7 +36,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.imageio.ImageIO;
 import java.nio.file.Files;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -105,8 +107,15 @@ class JuliaVideoExportFxTest {
                 assertEquals("0", duration.getSelectedText());
                 assertTrue(error.getText().contains("duration"));
                 duration.setText("1.05");
+                var fps = (TextField) pane.lookup("#video-fps");
+                fps.setText("60");
+                submit.fire();
+                assertTrue(dialog.isShowing());
+                assertEquals("60", fps.getSelectedText());
+                assertTrue(error.getText().contains("1 to 50 for GIF"), error.getText());
+                fps.setText("30");
                 assertFalse(error.isVisible());
-                assertTrue(summary.getText().contains("32 frames · 1.067 seconds"));
+                assertTrue(summary.getText().contains("32 frames · 1.07 seconds"));
                 submit.fire();
                 assertFalse(dialog.isShowing());
                 assertEquals("1.05", dialog.getResult().duration());
@@ -154,11 +163,11 @@ class JuliaVideoExportFxTest {
         assertEquals(1, accepted.brightPoints());
 
         fx(() -> {
-            new JuliaVideoExportWindow(owner).start(job, accepted, destination);
+            new JuliaVideoExportWindow(owner).start(job, accepted, destination.resolve("Julia draft.gif"));
             return null;
         });
-        awaitPane(dialog -> progressText(dialog).startsWith("2 PNG frames"));
-        var manifest = JuliaVideoJobManifest.read(Files.readString(destination.resolve("manifest.json")));
+        awaitPane(dialog -> progressText(dialog).equals("GIF animation saved as Julia draft.gif."));
+        var manifest = gifManifest(destination.resolve("Julia draft.gif"));
         assertEquals(VideoRenderQuality.FAST_GPU_DRAFT, manifest.video().quality());
         assertEquals(JuliaBrightPointFilter.ALGORITHM, manifest.gpuDraft().brightPointFilter());
         assertEquals(2, runtime.rendered());
@@ -174,17 +183,16 @@ class JuliaVideoExportFxTest {
             try {
                 var pane = dialog.getDialogPane();
                 var format = (MenuButton) pane.lookup("#video-format");
-                var use = (MenuButton) pane.lookup("#video-mode");
                 var codec = (MenuButton) pane.lookup("#video-codec");
                 var bitrate = (TextField) pane.lookup("#video-bitrate");
                 var submit = (Button) pane.lookupButton(pane.getButtonTypes().getLast());
                 assertTrue(codec.isDisabled());
                 assertTrue(bitrate.isDisabled());
-                assertFalse(use.isDisabled());
+                assertNull(pane.lookup("#video-mode"), "GIF and MP4 both save a single file");
+                assertTrue(((Label) pane.lookup("#video-export-estimate")).getText().contains("for GIF"));
                 format.getItems().get(1).fire();
                 assertFalse(codec.isDisabled());
                 assertFalse(bitrate.isDisabled());
-                assertTrue(use.isDisabled());
                 codec.getItems().get(1).fire();
                 bitrate.setText("0");
                 submit.fire();
@@ -205,13 +213,20 @@ class JuliaVideoExportFxTest {
 
     @Test void progressFinishesAnActualExport() throws Exception {
         fx(() -> {
-            new JuliaVideoExportWindow(owner).start(job(JuliaVideoTiming.uniform()), shortDraft(), destination);
+            new JuliaVideoExportWindow(owner).start(job(JuliaVideoTiming.uniform()), shortDraft(),
+                    destination.resolve("Julia.gif"));
             return null;
         });
-        var pane = awaitPane(dialog -> progressText(dialog).startsWith("2 PNG frames"));
-        assertTrue(Files.isRegularFile(destination.resolve("frame-000000.png")));
-        assertTrue(Files.isRegularFile(destination.resolve("frame-000001.png")));
-        assertTrue(Files.isRegularFile(destination.resolve("manifest.json")));
+        var pane = awaitPane(dialog -> progressText(dialog).equals("GIF animation saved as Julia.gif."));
+        try (var input = ImageIO.createImageInputStream(destination.resolve("Julia.gif").toFile())) {
+            var reader = ImageIO.getImageReadersByFormatName("gif").next();
+            reader.setInput(input);
+            assertEquals(2, reader.getNumImages(true));
+            reader.dispose();
+        }
+        try (var files = Files.list(destination)) {
+            assertEquals(List.of(destination.resolve("Julia.gif")), files.toList(), "No staging files remain");
+        }
         fx(() -> {
             var close = (Button) pane.lookupButton(ButtonType.CANCEL);
             assertEquals("Close", close.getText());
@@ -225,7 +240,7 @@ class JuliaVideoExportFxTest {
     @Test void mp4ProgressFinishesAfterPublishingTheFile() throws Exception {
         assumeTrue(JuliaVideoMp4Export.unavailableReason().isEmpty());
         Path output = destination.resolve("Julia.mp4");
-        var draft = new JuliaVideoExportSettings.Draft(4, 0, 1, 0, 0, "160", "120", "0.2", "24", "8");
+        var draft = new JuliaVideoExportSettings.Draft(4, 0, 1, 0, "160", "120", "0.2", "24", "8");
         fx(() -> {
             new JuliaVideoExportWindow(owner).start(job(JuliaVideoTiming.uniform()), draft, output);
             return null;
@@ -236,9 +251,10 @@ class JuliaVideoExportFxTest {
 
     @Test void cancelClosesProgressAndLeavesTheOwnerOpen() throws Exception {
         var timing = JuliaVideoTiming.boundarySlowdown(JuliaVideoTiming.BoundaryFieldSettings.DEFAULT);
-        var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, 0, 0, "320", "240", "5", "30", "20");
+        var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, 0, "320", "240", "5", "30", "20");
+        Path output = Files.writeString(destination.resolve("Julia.gif"), "earlier");
         Window progress = fx(() -> {
-            new JuliaVideoExportWindow(owner).start(job(timing), draft, destination);
+            new JuliaVideoExportWindow(owner).start(job(timing), draft, output);
             var pane = findPane(dialog -> !progressText(dialog).isEmpty());
             assertNotNull(pane);
             ((Button) pane.lookupButton(ButtonType.CANCEL)).fire();
@@ -248,14 +264,20 @@ class JuliaVideoExportFxTest {
         });
         await(() -> fx(() -> !progress.isShowing()));
         assertTrue(fx(owner::isShowing));
-        assertFalse(Files.exists(destination.resolve("frame-000149.png")));
+        assertEquals("earlier", Files.readString(output), "Cancellation keeps the existing file");
+        await(() -> {
+            try (var files = Files.list(destination)) {
+                return files.toList().equals(List.of(output));
+            }
+        });
     }
 
     @Test void aRefusedDestinationReopensTheSettingsWithTheSubmittedDraft() throws Exception {
         Path existing = Files.writeString(destination.resolve("keep.txt"), "existing data");
+        Path folder = Files.createDirectory(destination.resolve("Julia.gif"));
         var draft = shortDraft();
         fx(() -> {
-            new JuliaVideoExportWindow(owner).start(job(JuliaVideoTiming.uniform()), draft, destination);
+            new JuliaVideoExportWindow(owner).start(job(JuliaVideoTiming.uniform()), draft, folder);
             return null;
         });
         if (fx(MacParameterSheet::isAvailable)) {
@@ -277,11 +299,14 @@ class JuliaVideoExportFxTest {
             });
         }
         assertEquals("existing data", Files.readString(existing));
-        assertFalse(Files.exists(destination.resolve("manifest.json")));
+        assertTrue(Files.isDirectory(folder));
+        try (var files = Files.list(destination)) {
+            assertEquals(2, files.count(), "The refused export leaves no staging files");
+        }
     }
 
     private static JuliaVideoExportSettings.Draft shortDraft() {
-        return new JuliaVideoExportSettings.Draft(4, 0, 0, 0, 0, "32", "24", "0.1", "20", "20");
+        return new JuliaVideoExportSettings.Draft(4, 0, 0, 0, "32", "24", "0.1", "20", "20");
     }
 
     static JuliaVideoExportWindow.JobSnapshot job(JuliaVideoTiming timing) {
@@ -306,6 +331,22 @@ class JuliaVideoExportFxTest {
                 return runtime.renderJuliaPreview(request);
             }
         };
+    }
+
+    /** The job manifest stored in a GIF's first comment extension. */
+    private static JuliaVideoJobManifest gifManifest(Path file) throws IOException {
+        try (var input = ImageIO.createImageInputStream(file.toFile())) {
+            var reader = ImageIO.getImageReadersByFormatName("gif").next();
+            try {
+                reader.setInput(input);
+                var tree = (org.w3c.dom.Element) reader.getImageMetadata(0).getAsTree("javax_imageio_gif_image_1.0");
+                var comment = (org.w3c.dom.Element) tree.getElementsByTagName("CommentExtension").item(0);
+                return JuliaVideoJobManifest.read(new String(comment.getAttribute("value")
+                        .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1), java.nio.charset.StandardCharsets.UTF_8));
+            } finally {
+                reader.dispose();
+            }
+        }
     }
 
     private static String progressText(DialogPane dialog) {

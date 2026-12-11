@@ -25,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.imageio.ImageIO;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -72,14 +71,17 @@ class JuliaVideoGpuDraftNativeTest {
                 }
             }
             for (boolean filter : new boolean[]{false, true}) {
-                Path directory = temporary.resolve("draft-" + filter);
+                Path file = temporary.resolve("draft-" + filter + ".gif");
+                var draft = new JuliaVideoGpuDraft(gpu, filter);
                 long started = System.nanoTime();
-                new JuliaVideoPngExport().export(video, new JuliaVideoGpuDraft(gpu, filter), directory, false,
-                        () -> false, ignored -> {});
+                new JuliaVideoGifExport().export(video, draft, file, () -> false, ignored -> {});
                 long elapsed = System.nanoTime() - started;
-                var manifest = JuliaVideoJobManifest.read(Files.readString(directory.resolve("manifest.json")));
+                var manifest = JuliaVideoGifExportTest.embeddedManifest(file);
                 assertEquals(VideoRenderQuality.FAST_GPU_DRAFT, manifest.video().quality());
-                Metrics metrics = compare(cpu, directory);
+                assertEquals(FRAMES, JuliaVideoGifExportTest.decodeFrames(file).size());
+                // Compare the draft frames before GIF quantization, which would add its own palette error.
+                Metrics metrics = compare(cpu,
+                        JuliaVideoGifExportTest.renderFrames(video, () -> draft.renderer(video), ignored -> {}));
                 System.out.printf(Locale.ROOT, "Julia GPU draft %dx%d, %d frames, filter=%s, device=%s: "
                                 + "within1=%.4f (min %.4f) over32=%.4f meanAbs=%.3f "
                                 + "flickerExcess=%.3f flashPixels=%.5f (cpu %.5f) export=%.1f ms%n",
@@ -95,14 +97,13 @@ class JuliaVideoGpuDraftNativeTest {
     private record Metrics(double within1, double minWithin1, double over32, double meanAbs,
                            double flickerExcess, double gpuFlashes, double cpuFlashes) {}
 
-    private static Metrics compare(int[][] cpu, Path directory) throws Exception {
+    private static Metrics compare(int[][] cpu, List<int[]> frames) {
         long pixels = (long) WIDTH * HEIGHT;
         long within1 = 0, over32 = 0, absolute = 0, gpuFlashes = 0, cpuFlashes = 0;
         double minWithin1 = 1, excess = 0;
         int[] previous = null;
         for (int frame = 0; frame < FRAMES; frame++) {
-            var image = ImageIO.read(directory.resolve(String.format(Locale.ROOT, "frame-%06d.png", frame)).toFile());
-            int[] gpu = image.getRGB(0, 0, WIDTH, HEIGHT, null, 0, WIDTH);
+            int[] gpu = frames.get(frame);
             long frameWithin1 = 0;
             for (int i = 0; i < gpu.length; i++) {
                 int maximum = maximumChannelError(cpu[frame][i], gpu[i]);
@@ -153,7 +154,7 @@ class JuliaVideoGpuDraftNativeTest {
         var path = new JuliaVideoPath(List.of(new JuliaParameters(-0.8, 0.156), new JuliaParameters(-0.75, 0.05),
                 new JuliaParameters(-0.123, 0.745), new JuliaParameters(0.285, 0.01)));
         return new JuliaVideo(scene, path, JuliaVideoTiming.uniform(), BigDecimal.valueOf(FRAMES), 1,
-                WIDTH, HEIGHT, VideoRenderQuality.FAST_GPU_DRAFT, VideoFormat.PNG_SEQUENCE);
+                WIDTH, HEIGHT, VideoRenderQuality.FAST_GPU_DRAFT, VideoFormat.GIF);
     }
 
     private static JuliaVideoGpuDraft.Gpu gpu(GpuRuntime runtime) {

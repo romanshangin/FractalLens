@@ -39,8 +39,6 @@ public record JuliaVideo(
     public static final int MIN_SIDE = 16;
     /** Largest side; the memory budget of a single frame is checked again before rendering. */
     public static final int MAX_SIDE = 8_192;
-    /** An upper bound for one PNG frame: 4 bytes per pixel, filter bytes and container overhead. */
-    private static final long PNG_FRAME_OVERHEAD_BYTES = 4_096;
 
     public JuliaVideo {
         Objects.requireNonNull(baseScene, "Base scene must not be null");
@@ -60,9 +58,9 @@ public record JuliaVideo(
             throw new IllegalArgumentException("Duration must be greater than 0 and at most "
                     + MAX_DURATION_SECONDS + " seconds");
         }
-        if (framesPerSecond < MIN_FRAMES_PER_SECOND || framesPerSecond > MAX_FRAMES_PER_SECOND) {
+        if (framesPerSecond < MIN_FRAMES_PER_SECOND || framesPerSecond > format.maxFramesPerSecond()) {
             throw new IllegalArgumentException("Frame rate must be " + MIN_FRAMES_PER_SECOND + " to "
-                    + MAX_FRAMES_PER_SECOND + " frames per second");
+                    + format.maxFramesPerSecond() + " frames per second");
         }
         if (width < MIN_SIDE || height < MIN_SIDE || width > MAX_SIDE || height > MAX_SIDE) {
             throw new IllegalArgumentException("Output size must be " + MIN_SIDE + " to " + MAX_SIDE
@@ -101,33 +99,5 @@ public record JuliaVideo(
     /** The base scene with the Julia constant of {@code c}. */
     public FractalScene sceneFor(JuliaParameters c) {
         return baseScene.withJuliaParameters(Objects.requireNonNull(c, "Julia constant must not be null"));
-    }
-
-    /**
-     * A conservative storage estimate for a PNG sequence: uncompressed pixels plus overhead
-     * for every frame. MP4 storage depends on encoder settings and is not estimated here.
-     *
-     * @throws IllegalStateException for MP4 formats
-     */
-    public long estimatedPngSequenceBytes() {
-        if (format != VideoFormat.PNG_SEQUENCE) {
-            throw new IllegalStateException("Only PNG sequence storage is estimated");
-        }
-        long frameBytes = (long) width * height * 4 + height + PNG_FRAME_OVERHEAD_BYTES;
-        return frameBytes * frameCount();
-    }
-
-    /**
-     * Rejects a PNG sequence that may not fit in {@code usableBytes}; MP4 formats are not checked.
-     *
-     * @throws IllegalArgumentException if the estimate exceeds the usable space
-     */
-    public void requireStorage(long usableBytes) {
-        if (format != VideoFormat.PNG_SEQUENCE) return;
-        long required = estimatedPngSequenceBytes();
-        if (required > usableBytes) {
-            throw new IllegalArgumentException("The PNG sequence may need up to " + required
-                    + " bytes, but only " + usableBytes + " bytes are available");
-        }
     }
 }

@@ -1,6 +1,5 @@
 package com.shangin.fractal.export;
 
-import com.shangin.fractal.export.JuliaVideoPngExport.Progress;
 import com.shangin.fractal.render.JuliaVideoBoundaryField;
 import com.shangin.fractal.render.RenderTarget;
 import com.shangin.fractal.scene.FractalScene;
@@ -60,10 +59,8 @@ final class JuliaVideoFramePipeline {
         return () -> FrameRenderer.cpu(rendererFactory.get(), target, antialias);
     }
 
+    /** Receives every frame exactly once, in timeline order, on the coordinating thread. */
     interface FrameWriter {
-        int completedCount();
-        int nextMissing(int from);
-        void begin() throws IOException;
         void writeFrame(int frame, int[] pixels) throws IOException, InterruptedException;
     }
 
@@ -81,7 +78,7 @@ final class JuliaVideoFramePipeline {
     }
 
     static void render(JuliaVideo video, FrameWriter writer, Supplier<FrameRenderer> rendererFactory,
-                       BooleanSupplier cancelled, Consumer<Progress> onProgress)
+                       BooleanSupplier cancelled, Consumer<VideoExportProgress> onProgress)
             throws IOException, InterruptedException {
         render(video, null, writer, rendererFactory, cancelled, onProgress);
     }
@@ -89,18 +86,12 @@ final class JuliaVideoFramePipeline {
     /** @param timeline the video's timeline if the caller already built it, otherwise {@code null} */
     static void render(JuliaVideo video, JuliaVideoTimeline timeline, FrameWriter writer,
                        Supplier<FrameRenderer> rendererFactory, BooleanSupplier cancelled,
-                       Consumer<Progress> onProgress) throws IOException, InterruptedException {
+                       Consumer<VideoExportProgress> onProgress) throws IOException, InterruptedException {
         var stop = new AtomicBoolean();
         Thread coordinator = Thread.currentThread();
         BooleanSupplier shouldStop = () -> stop.get() || coordinator.isInterrupted()
                 || Thread.currentThread().isInterrupted() || cancelled.getAsBoolean();
         int total = video.frameCount();
-        int alreadyComplete = writer.completedCount();
-        if (alreadyComplete == total) {
-            checkCancelled(shouldStop);
-            onProgress.accept(new Progress(total, total, Optional.of(Duration.ZERO)));
-            return;
-        }
 
         if (timeline == null) timeline = timeline(video, shouldStop);
         else if (!timeline.video().equals(video)) throw new IllegalArgumentException("The timeline is another video's");
@@ -109,9 +100,8 @@ final class JuliaVideoFramePipeline {
             try {
                 renderer.prepare(timeline, shouldStop);
                 checkCancelled(shouldStop);
-                writer.begin();
-                onProgress.accept(new Progress(alreadyComplete, total, Optional.empty()));
-                renderSequence(timeline, writer, renderer, worker, alreadyComplete, shouldStop, onProgress);
+                onProgress.accept(new VideoExportProgress(0, total, Optional.empty()));
+                renderSequence(timeline, writer, renderer, worker, shouldStop, onProgress);
             } finally {
                 // Signal the producer before joining it, including when publication or a callback fails.
                 stop.set(true);
@@ -120,28 +110,23 @@ final class JuliaVideoFramePipeline {
     }
 
     private static void renderSequence(JuliaVideoTimeline timeline, FrameWriter writer, FrameRenderer renderer,
-                                       ExecutorService worker, int alreadyComplete, BooleanSupplier cancelled,
-                                       Consumer<Progress> onProgress) throws IOException, InterruptedException {
+                                       ExecutorService worker, BooleanSupplier cancelled,
+                                       Consumer<VideoExportProgress> onProgress) throws IOException, InterruptedException {
         int total = timeline.frameCount();
-        int completed = alreadyComplete;
         long start = System.nanoTime();
         checkCancelled(cancelled);
-        int frame = writer.nextMissing(0);
-        Future<int[]> pending = submit(worker, renderer, timeline, frame, cancelled);
-        while (true) {
+        Future<int[]> pending = submit(worker, renderer, timeline, 0, cancelled);
+        for (int frame = 0; frame < total; frame++) {
             int[] pixels = awaitFrame(pending);
             checkCancelled(cancelled);
-            int next = writer.nextMissing(frame + 1);
             // Submit at most one frame ahead. Render completion can never build up an unbounded queue.
-            if (next < total) pending = submit(worker, renderer, timeline, next, cancelled);
+            if (frame + 1 < total) pending = submit(worker, renderer, timeline, frame + 1, cancelled);
             writer.writeFrame(frame, pixels);
-            completed++;
+            int completed = frame + 1;
             checkCancelled(cancelled);
             long elapsed = System.nanoTime() - start;
-            long remaining = (long) ((double) elapsed / (completed - alreadyComplete) * (total - completed));
-            onProgress.accept(new Progress(completed, total, Optional.of(Duration.ofNanos(remaining))));
-            if (next >= total) return;
-            frame = next;
+            long remaining = (long) ((double) elapsed / completed * (total - completed));
+            onProgress.accept(new VideoExportProgress(completed, total, Optional.of(Duration.ofNanos(remaining))));
         }
     }
 

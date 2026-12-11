@@ -1419,23 +1419,29 @@ actual duration, and estimated storage. The job uses the current Julia scene and
 the map's **Slow near boundary** setting. Base and Antialiased render offline on
 the CPU.
 
-Choose **New sequence** and select an empty folder, or select an existing job
-with **Resume matching sequence**. Resuming requires the same scene, path,
-timing, and output settings. The progress window reports completed frames and
+The default format is **GIF**, available on every platform: select a `.gif`
+file in the save dialog. The animation loops forever, each frame has its own
+palette of up to 256 colors, and the frame rate is limited to 50 frames per
+second because GIF stores frame delays in hundredths of a second. For GIF the
+dialog shows the playing time of the encoded delays, rounded to hundredths of a
+second. The size estimate is an upper bound. The progress window reports completed frames and
 estimates the remaining time. You can keep using the main window, and the export
-continues if the parameter map closes. **Cancel** waits for rendering to stop and
-leaves completed frames available for resume. Closing the main window also
-cancels the job. A failed export returns to the settings in the main window
+continues if the parameter map closes. **Cancel** waits for rendering to stop and for the palette of the frame being
+encoded (up to about a second for a 4K frame);
+the file is written to a staging file beside the destination and replaces it
+only when complete, so cancellation or failure preserves an existing file. Each
+export starts from the first frame. Closing the main window also cancels the
+job. A failed export returns to the settings in the main window
 with the submitted values so you can correct them or choose another destination.
 
-For a single file on macOS, choose **MP4** and use **MP4 Compression** to set
+For a full-color video on macOS, choose **MP4** and use **MP4 Compression** to set
 the codec (**H.264** or **HEVC**) and target average bitrate (1–240 Mbps,
 default 20 Mbps). Select an `.mp4` file in the save dialog. Custom dimensions
 must be even, and AVFoundation checks the selected size, frame rate and bitrate
 before rendering. The size estimate uses the target bitrate and can differ
 from the final file. On cancellation or failure, an existing destination is
 preserved. Each MP4 export starts from the first frame. When the native encoder
-bridge is unavailable, the format menu explains why MP4 is disabled and PNG
+bridge is unavailable, the format menu explains why MP4 is disabled and GIF
 remains available.
 
 **Fast GPU draft** renders approximate single-precision frames with the Julia
@@ -1443,7 +1449,7 @@ GPU kernel to check the motion quickly. It is offered only while the main
 window's GPU runtime is available (otherwise the quality menu shows it disabled
 with the reason); it is never replaced by CPU frames. Boundary details can
 differ from Base and flicker, the estimate ends with "Approximate GPU draft",
-and the job manifest (`manifest.json`, or the MP4 user comment) records the
+and the job manifest (the GIF comment or the MP4 user comment) records the
 draft quality, GPU kernel, bright-point filter and device. **Bright points**
 applies to the draft only: **Dim isolated bright points** runs the bright-point
 filter of Explore Julia Parameters on every frame. The settings are checked at
@@ -1451,9 +1457,8 @@ the keyframes; before rendering, the export checks every frame of the timeline
 (orbit traps, palette, at most 10,000 iterations, the view's single-precision
 limit, `c` within ±4 and the GPU memory budget) and refuses the job with the
 first unsupported frame. If the GPU becomes unavailable during the job, the
-export stops with an error: a PNG sequence keeps its completed frames for resume
-on the same GPU and driver, and MP4 preserves an existing destination. The MP4 save
-dialog suggests `Julia draft.mp4`.
+export stops with an error and preserves an existing destination. The save
+dialog suggests `Julia draft.gif` or `Julia draft.mp4`.
 
 Histogram coloring is unavailable for video because each frame would normalize
 its colors separately.

@@ -751,6 +751,8 @@ Owner decisions (2026-11-28):
   the Mandelbrot boundary is an option.
 - Initial formats: PNG image sequence on every platform; MP4 (H.264, HEVC)
   through AVFoundation on macOS only. No bundled ffmpeg or other encoder.
+  Owner decision (2026-12-04): an animated GIF file through the JDK GIF writer
+  replaces the PNG image sequence on every platform; resume is dropped with it.
 - Fast GPU quality is a labeled draft: its frames need not match PNG export,
   and it is unavailable (not silently replaced by CPU) without GPU support.
 - Histogram coloring is not available for video; the dialog explains why.
@@ -800,7 +802,8 @@ Tasks:
   Implemented (2026-11-28): `JuliaVideoJobManifest` schema version 1 with strict
   resume compatibility (identical manifest, PNG sequence only). Detecting complete
   frames belongs to the PNG sequence writer. MP4 encoder settings are recorded
-  in schema version 2.
+  in schema version 2. Since the GIF replacement (2026-12-04) GIF uses schema
+  version 3, version 1 is no longer read, and no format resumes.
 - [x] **Offline CPU frame rendering:** render frames off the JavaFX thread with a
   bounded render -> encoder queue, frame N of M progress with remaining-time
   estimate, and cancellation that waits for workers to stop. Reuse the PNG
@@ -821,13 +824,21 @@ Tasks:
   frames are removed.
   The offline renderer and sequence writer are documented in
   [Julia video job](docs/architecture/JULIA_VIDEO_JOB.md).
+  Replaced (2026-12-04) by the GIF writer below.
+- [x] **GIF writer:** one looping animated GIF per job through the JDK GIF writer
+  on every platform, with a local palette of at most 256 colors per frame,
+  frame delays in hundredths of a second without accumulated rounding (frame
+  rate at most 50) and the job manifest as a comment. The file is staged beside
+  the destination and published whole; cancellation or failure leaves an
+  existing destination untouched, and every export starts from the first frame.
+  See [GIF files](docs/architecture/JULIA_VIDEO_JOB.md#offline-cpu-export-and-gif-files).
 - [x] **Path editor in Explore Julia Parameters:** add, move and delete points on
   the map, draw the spline, and preview motion along the shared timeline with
   the live renderer. See [the map workflow](docs/platform/MACOS_UI.md#julia-parameter-video-path).
 - [x] **Export dialog and progress:** size presets (720p, 1080p, 1440p, 4K) and a
   custom size, duration, frame rate, render quality, format and destination.
-  The native macOS sheet and JavaFX fallback offer Base and Antialiased PNG
-  sequences. The dialog shows the frame count, rounded duration and storage
+  The native macOS sheet and JavaFX fallback offer Base and Antialiased GIF
+  (PNG sequences until 2026-12-04). The dialog shows the frame count, rounded duration and storage
   estimate. The progress window supports cancellation, and export errors reopen
   the entered settings.
   See [the export workflow](docs/platform/MACOS_UI.md#export-a-julia-parameter-video).
@@ -836,7 +847,7 @@ Tasks:
   quality/bitrate) to the export dialog. Before rendering, check that each
   codec accepts the chosen size and compression settings for the MP4 container (for example
   `AVAssetWriter canApplyOutputSettings:forMediaType:`). Report a missing or
-  failing native bridge (MP4 disabled with a reason, PNG still available,
+  failing native bridge (MP4 disabled with a reason, GIF still available,
   startup on other platforms unaffected) separately from a failure of one job.
   The file is written to a temporary file and published whole only after
   successful completion; cancellation or failure leaves an existing destination
@@ -850,12 +861,12 @@ Tasks:
   for the whole sequence before rendering: output grid, palette and every `c`
   of the timeline, not only the keyframes. Decide whether the bright-point
   filter applies. Define behavior when the device is lost mid-job (stop with a
-  stated error, keep completed PNG frames, no CPU substitution). Compare with
+  stated error, no CPU substitution). Compare with
   the CPU reference to measure spatial differences and temporal flicker on
   motion rather than a single per-pixel tolerance, since boundary pixels may
   differ by the full color range.
   Implemented (2026-11-29): `JuliaVideoGpuDraft` with manifest schema version 4
-  (kernel, filter and device), PNG and MP4, a **Bright points** dialog option,
+  (kernel, filter and device), PNG and MP4 (GIF and MP4 since 2026-12-04), a **Bright points** dialog option,
   and a whole-timeline check that includes the GPU memory budget; see
   [Fast GPU draft](docs/architecture/JULIA_VIDEO_JOB.md#fast-gpu-draft). The
   CPU comparison on Apple M3 Pro is in
@@ -864,21 +875,20 @@ Tasks:
 - [ ] **Acceptance:** deterministic path and timeline fixtures (frame count,
   actual duration after rounding, timestamps, endpoints, coincident points,
   two-point paths, repeatable boundary slowdown); correct frame order and
-  duration. Rendered CPU frames before encoding and PNG sequence frames match
-  standalone export exactly: Base against the export base pass, Antialiased
-  against PNG export with the same adaptive AA algorithm version. Decoded MP4 is checked for dimensions, frame count and order,
-  timestamps and quality against the encoder input, not for exact equality.
-  Cover cancellation during partial work, resume with compatible and changed
-  manifests, a new export into a folder holding a longer earlier sequence
-  (refused, no frames mixed), invalid parameters, encoder/disk failures and
-  destination preservation. Measure time, memory and storage at 1080p and 4K with 300 and
+  duration. Rendered CPU frames before encoding match standalone export
+  exactly: Base against the export base pass, Antialiased against PNG export
+  with the same adaptive AA algorithm version. Decoded GIF and MP4 are checked
+  for dimensions, frame count and order, delays or timestamps and quality
+  against the encoder input, not for exact equality.
+  Cover cancellation during partial work, invalid parameters, encoder/disk
+  failures and destination preservation. Measure time, memory and storage at 1080p and 4K with 300 and
   1000 iterations under sleep inhibition, separately from interactive timings
   (9.9). Verify playback of exported files, dialog behavior (focus, Enter,
-  Escape, Cancel, validation) in light and dark appearance, and PNG-only export
+  Escape, Cancel, validation) in light and dark appearance, and GIF-only export
   on Windows and Linux. Document the workflow in `docs/platform/MACOS_UI.md`
   and the job/manifest format in `docs/architecture/`.
 - [ ] **Deferred:** MP4 on Windows through Media Foundation; an optional
-  user-installed `ffmpeg` for Linux and WebM; GIF/APNG; recording a drag as
+  user-installed `ffmpeg` for Linux and WebM; APNG; recording a drag as
   editable keyframes; Histogram coloring with normalization frozen across the
   video.
 

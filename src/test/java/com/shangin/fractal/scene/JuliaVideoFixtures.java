@@ -26,7 +26,7 @@ final class JuliaVideoFixtures {
 
     static JuliaVideo video(JuliaVideoPath path, JuliaVideoTiming timing, String duration, int fps) {
         return new JuliaVideo(JULIA, path, timing, new BigDecimal(duration), fps, 1920, 1080,
-                VideoRenderQuality.BASE, VideoFormat.PNG_SEQUENCE);
+                VideoRenderQuality.BASE, VideoFormat.MP4_H264);
     }
 
     static JuliaVideo threePointVideo() {

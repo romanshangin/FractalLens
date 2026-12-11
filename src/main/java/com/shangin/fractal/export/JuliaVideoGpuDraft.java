@@ -126,8 +126,8 @@ public final class JuliaVideoGpuDraft {
 
     /**
      * The manifest entry for frames of {@code device}. Its identity holds the vendor and device IDs,
-     * the driver version and the Vulkan version, so another GPU or driver with the same name never
-     * resumes the sequence. These identify a model and driver, not one computer.
+     * the driver version and the Vulkan version, so the job records which GPU and driver drew its
+     * frames even when names coincide. These identify a model and driver, not one computer.
      */
     static JuliaVideoJobManifest.GpuDraft manifestEntry(GpuDevice device, boolean filterBrightPoints) {
         String identity = String.format(java.util.Locale.ROOT, "vendor=0x%04x;device=0x%04x;driver=0x%08x;vulkan=%s",

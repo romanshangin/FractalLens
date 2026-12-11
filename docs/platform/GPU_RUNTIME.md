@@ -218,12 +218,12 @@ Empty results request the caller's CPU path.
 Julia parameter video with `renderJuliaPreview` on the main window's runtime,
 serialized with the interactive Julia GPU frames (their buffers are reallocated
 when the sizes alternate). This changes the contract above only for that
-export: the frames are written to a PNG sequence or MP4 whose job manifest has
+export: the frames are written to a GIF or MP4 whose job manifest has
 `renderQuality` `FAST_GPU_DRAFT` and a `gpuDraft` object with
 `GpuJuliaPreviewRequest.ALGORITHM`, the bright-point filter identifier
 (`JuliaBrightPointFilter.ALGORITHM`, or `null`), the device name and its
 identity (Vulkan vendor and device IDs, driver version and API version), so
-resume never mixes frames of another kernel, filter, GPU or driver. The export
+the file names the kernel, filter, GPU and driver that drew it. The export
 reaches the runtime through `FractalRenderController`, which counts its calls:
 closing the main window returns at once, and the render service and runtime
 close after both the Julia GPU renderer and any draft frame in progress have
@@ -237,8 +237,8 @@ below and the device's storage buffer range), because a buffer allocation the
 budget refuses would disable the runtime. With the filter on, a frame whose
 filtered output does not fit is filtered by the bit-exact CPU reference from the
 kernel's escape flags. An empty result (the runtime disabled itself, a lost
-device or a closed runtime) stops the job with an error; completed PNG frames
-stay for resume. The CPU reference comparison is the opt-in
+device or a closed runtime) stops the job with an error and preserves an
+existing destination file. The CPU reference comparison is the opt-in
 `JuliaVideoGpuDraftNativeTest` in the `gpu-smoke` profile
 ([results](../../benchmarks/GPU_JULIA_RESULTS.md#fast-gpu-draft-video-2026-11-29)).
 
