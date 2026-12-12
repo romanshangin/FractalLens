@@ -1,0 +1,92 @@
+package com.shangin.fractal.ui;
+
+import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.JuliaVideoPath;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class JuliaVideoPathDraftTest {
+    private static final JuliaParameters A = new JuliaParameters(-0.8, 0.156);
+    private static final JuliaParameters B = new JuliaParameters(0.285, 0.01);
+    private static final JuliaParameters C = new JuliaParameters(-0.4, 0.6);
+
+    @Test
+    void keepsOrderedPointsSelectionAndMotionOptions() {
+        var draft = new JuliaVideoPathDraft();
+        assertTrue(draft.isEmpty());
+        assertEquals(-1, draft.selected());
+        assertNull(draft.path());
+
+        draft.add(A);
+        assertEquals(0, draft.selected(), "An added point is selected");
+        assertNull(draft.path(), "One point is not a path");
+        draft.add(B);
+        draft.add(C);
+        draft.select(1);
+        draft.set(1, new JuliaParameters(0.3, 0.02));
+        draft.setBoundarySlowdown(true);
+
+        assertEquals(List.of(A, new JuliaParameters(0.3, 0.02), C), draft.points());
+        assertEquals(1, draft.selected());
+        assertTrue(draft.boundarySlowdown());
+        assertEquals(draft.points(), draft.path().points());
+    }
+
+    @Test
+    void coincidentPointsAreNotYetAPath() {
+        var draft = new JuliaVideoPathDraft();
+        draft.add(A);
+        draft.add(A);
+        assertNull(draft.path());
+        draft.add(B);
+        assertEquals(List.of(A, B), draft.path().points());
+    }
+
+    @Test
+    void removingAndClearingDropTheSelectionButKeepMotionOptions() {
+        var draft = new JuliaVideoPathDraft();
+        draft.add(A);
+        draft.add(B);
+        draft.add(C);
+        draft.select(0);
+        draft.removeSelected();
+        assertEquals(List.of(B, C), draft.points());
+        assertEquals(-1, draft.selected());
+        draft.removeSelected();
+        assertEquals(2, draft.size(), "Without a selection nothing is removed");
+
+        draft.setBoundarySlowdown(true);
+        draft.clearPoints();
+        assertTrue(draft.isEmpty());
+        assertEquals(-1, draft.selected());
+        assertTrue(draft.boundarySlowdown());
+    }
+
+    @Test
+    void anExportedPathIsASnapshotThatLaterEditsDoNotChange() {
+        var draft = new JuliaVideoPathDraft();
+        draft.add(A);
+        draft.add(B);
+        JuliaVideoPath exported = draft.path();
+        List<JuliaParameters> points = draft.points();
+
+        draft.set(0, C);
+        draft.clearPoints();
+
+        assertEquals(List.of(A, B), exported.points());
+        assertEquals(List.of(A, B), points, "Returned points are a copy");
+    }
+
+    @Test
+    void rejectsInvalidSelectionAndPointsBeyondTheLimit() {
+        var draft = new JuliaVideoPathDraft();
+        assertThrows(IndexOutOfBoundsException.class, () -> draft.select(0));
+        assertThrows(NullPointerException.class, () -> draft.add(null));
+        for (int index = 0; index < JuliaVideoPath.MAX_POINTS; index++) draft.add(new JuliaParameters(index, 0));
+        assertThrows(IllegalStateException.class, () -> draft.add(A));
+        assertEquals(JuliaVideoPath.MAX_POINTS, draft.size());
+    }
+}

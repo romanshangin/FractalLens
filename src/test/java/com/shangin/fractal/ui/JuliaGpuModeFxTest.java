@@ -991,6 +991,214 @@ class JuliaGpuModeFxTest {
     }
 
     @Test
+    void videoPathDraftSurvivesClosingTheMapAndSwitchingAwayFromJulia() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
+                clickMap(explorer.map(), 45, 40);
+                clickMap(explorer.map(), 230, 110);
+                clickMap(explorer.map(), 120, 150);
+                clickMap(explorer.map(), 230, 110);
+                ((CheckBox) scene.lookup("#julia-video-boundary-slowdown")).setSelected(true);
+                explorer.close();
+                return null;
+            });
+            assertRestoredDraft(openExplorer(window), explorer);
+
+            var reopened = openExplorer(window);
+            fx(() -> {
+                window.item("Fractal", "Mandelbrot").fire();
+                assertFalse(reopened.isShowing(), "Leaving Julia must close the map");
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.hasExportableFrame()));
+            fx(() -> { window.item("Fractal", "Julia").fire(); return null; });
+            // The map turned the Julia GPU mode on, so the returning Julia frame is not exportable.
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle()
+                    && window.view.sceneSnapshot().fractal() == FractalPreset.JULIA));
+            assertTrue(fx(window.view::showsJuliaGpuFrame));
+            assertRestoredDraft(openExplorer(window), reopened);
+        }
+    }
+
+    @Test
+    void lastExportSettingsSurviveClosingTheMapAndSwitchingAwayFromJulia(@TempDir Path destination)
+            throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            var status = fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-video-edit-path")).fire();
+                clickMap(explorer.map(), 45, 40);
+                clickMap(explorer.map(), 230, 110);
+                var job = new JuliaVideoExportWindow.JobSnapshot(window.view.sceneSnapshot(),
+                        window.view.juliaVideoPathDraft().path(), JuliaVideoTiming.uniform());
+                var custom = new JuliaVideoExportSettings.Draft(4, 0, 0, 0, "40", "30", "0.3", "20", "20");
+                window.view.juliaVideoExport(window.stage).start(job, custom, destination.resolve("Julia.gif"));
+                return Window.getWindows().stream().filter(Window::isShowing)
+                        .map(shown -> shown.getScene().lookup("#video-export-progress-status"))
+                        .filter(Label.class::isInstance).map(Label.class::cast)
+                        .findFirst().orElseThrow();
+            });
+            awaitCondition(() -> fx(() -> status.getText().equals("GIF animation saved as Julia.gif.")));
+            fx(() -> {
+                ((Button) ((DialogPane) status.getScene().getRoot()).lookupButton(ButtonType.CANCEL)).fire();
+                explorer.close();
+                window.item("Fractal", "Mandelbrot").fire();
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.hasExportableFrame()));
+            fx(() -> { window.item("Fractal", "Julia").fire(); return null; });
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle()
+                    && window.view.sceneSnapshot().fractal() == FractalPreset.JULIA));
+
+            var reopened = openExplorer(window);
+            fx(() -> {
+                assertNotSame(explorer, reopened);
+                var scene = reopened.getScene();
+                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
+                ((Button) scene.lookup("#julia-video-export")).fire();
+                if (MacParameterSheet.isAvailable()) {
+                    var sheet = assertInstanceOf(MacJuliaVideoSheet.class, AppKitParameterProbe.activeSheet(window.stage));
+                    assertEquals("40", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 0)));
+                    assertEquals("30", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 1)));
+                    assertEquals("0.3", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 2)));
+                    assertEquals("20", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 3)));
+                    AppKitParameterProbe.action(sheet, "cancel");
+                } else {
+                    var pane = Window.getWindows().stream().filter(Window::isShowing)
+                            .map(shown -> shown.getScene().getRoot())
+                            .filter(DialogPane.class::isInstance).map(DialogPane.class::cast)
+                            .filter(dialog -> dialog.lookup("#video-duration") != null)
+                            .findFirst().orElseThrow();
+                    assertEquals("40", ((javafx.scene.control.TextField) pane.lookup("#video-width")).getText());
+                    assertEquals("30", ((javafx.scene.control.TextField) pane.lookup("#video-height")).getText());
+                    assertEquals("0.3", ((javafx.scene.control.TextField) pane.lookup("#video-duration")).getText());
+                    assertEquals("20", ((javafx.scene.control.TextField) pane.lookup("#video-fps")).getText());
+                    ((Button) pane.lookupButton(ButtonType.CANCEL)).fire();
+                }
+                return null;
+            });
+            awaitCondition(() -> fx(() -> !MacParameterSheet.hasOpenSheet(window.stage)));
+        }
+    }
+
+    /** The map is a new window that shows the earlier draft: three points, the second selected. */
+    private static void assertRestoredDraft(JuliaExplorer explorer, JuliaExplorer closed) throws Exception {
+        fx(() -> {
+            assertNotSame(closed, explorer);
+            var scene = explorer.getScene();
+            var edit = (ToggleButton) scene.lookup("#julia-video-edit-path");
+            if (!edit.isSelected()) edit.fire();
+            assertTrue(((CheckBox) scene.lookup("#julia-video-boundary-slowdown")).isSelected());
+            assertEquals("Point 2 of 3", ((Label) scene.lookup("#julia-video-path-status")).getText());
+            assertFalse(scene.lookup("#julia-video-export").isDisabled());
+            var overlay = ((Canvas) scene.lookup("#julia-video-path")).snapshot(null, null).getPixelReader();
+            assertEquals(Color.GOLD, overlay.getColor(230, 110));
+            assertEquals(Color.WHITE, overlay.getColor(45, 40));
+            assertEquals(Color.WHITE, overlay.getColor(120, 150));
+            explorer.close();
+            return null;
+        });
+    }
+
+    @Test
+    void clearPathAsksFirstAndCancellingKeepsEveryEdit() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
+                var clear = (Button) scene.lookup("#julia-video-clear-path");
+                assertTrue(clear.isDisabled(), "An empty path has nothing to clear");
+                clickMap(explorer.map(), 45, 40);
+                assertFalse(clear.isDisabled(), "A single keyframe is already a nonempty path");
+                clickMap(explorer.map(), 230, 110);
+                var slowdown = (CheckBox) scene.lookup("#julia-video-boundary-slowdown");
+                slowdown.setSelected(true);
+                var status = (Label) scene.lookup("#julia-video-path-status");
+
+                clear.fire();
+                var cancel = clearDialog(explorer);
+                assertTrue(cancel.isDefaultButton(), "Return must keep the path");
+                cancel.fire();
+                assertEquals("Point 2 of 2", status.getText());
+                assertFalse(scene.lookup("#julia-video-export").isDisabled());
+                var overlay = ((Canvas) scene.lookup("#julia-video-path")).snapshot(null, null).getPixelReader();
+                assertEquals(Color.GOLD, overlay.getColor(230, 110));
+                assertEquals(Color.WHITE, overlay.getColor(45, 40));
+
+                clear.fire();
+                confirmClear(clearDialog(explorer));
+                assertEquals("Click the map to add at least two distinct points.", status.getText());
+                assertTrue(scene.lookup("#julia-video-export").isDisabled());
+                assertTrue(clear.isDisabled());
+                assertTrue(slowdown.isSelected(), "Clearing the keyframes keeps the motion options");
+                assertEquals(0, window.view.juliaVideoPathDraft().size());
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void clearingThePathKeepsARunningExportSnapshot(@TempDir Path destination) throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            var status = fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
+                clickMap(explorer.map(), 45, 40);
+                clickMap(explorer.map(), 230, 110);
+                var path = window.view.juliaVideoPathDraft().path();
+                var points = path.points();
+                var job = new JuliaVideoExportWindow.JobSnapshot(window.view.sceneSnapshot(), path,
+                        JuliaVideoTiming.uniform());
+                var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, 0, "32", "24", "0.5", "20", "20");
+                window.view.juliaVideoExport(window.stage).start(job, draft, destination.resolve("Julia.gif"));
+                ((Button) scene.lookup("#julia-video-clear-path")).fire();
+                confirmClear(clearDialog(explorer));
+                assertEquals(0, window.view.juliaVideoPathDraft().size());
+                assertEquals(points, job.path().points(), "Clearing the draft must not change the export's path");
+                return Window.getWindows().stream().filter(Window::isShowing)
+                        .map(shown -> shown.getScene().lookup("#video-export-progress-status"))
+                        .filter(Label.class::isInstance).map(Label.class::cast)
+                        .findFirst().orElseThrow();
+            });
+            awaitCondition(() -> fx(() -> status.getText().equals("GIF animation saved as Julia.gif.")));
+            var reader = javax.imageio.ImageIO.getImageReadersByFormatName("gif").next();
+            try (var input = javax.imageio.ImageIO.createImageInputStream(destination.resolve("Julia.gif").toFile())) {
+                reader.setInput(input);
+                assertEquals(10, reader.getNumImages(true), "The export renders its whole snapshot timeline");
+            } finally {
+                reader.dispose();
+            }
+            fx(() -> {
+                ((Button) ((DialogPane) status.getScene().getRoot()).lookupButton(ButtonType.CANCEL)).fire();
+                return null;
+            });
+        }
+    }
+
+    /** The Cancel button of the Clear Path confirmation the map shows. */
+    private static Button clearDialog(JuliaExplorer explorer) {
+        var pane = Window.getWindows().stream().filter(Window::isShowing)
+                .filter(shown -> shown instanceof Stage stage && stage.getOwner() == explorer)
+                .map(shown -> shown.getScene().getRoot())
+                .filter(DialogPane.class::isInstance).map(DialogPane.class::cast)
+                .filter(dialog -> "Clear Path?".equals(dialog.getHeaderText()))
+                .findFirst().orElseThrow();
+        return pane.getButtonTypes().stream().filter(type -> type.getText().equals("Cancel"))
+                .map(type -> (Button) pane.lookupButton(type)).findFirst().orElseThrow();
+    }
+
+    private static void confirmClear(Button cancel) {
+        var pane = (DialogPane) cancel.getScene().getRoot();
+        pane.getButtonTypes().stream().filter(type -> type.getText().equals("Clear Path"))
+                .map(type -> (Button) pane.lookupButton(type)).findFirst().orElseThrow().fire();
+    }
+
+    @Test
     void videoPathEditorHighlightsTheSelectedPointAroundTheLiveJuliaMarker() throws Exception {
         try (var window = new MainWindow()) {
             var explorer = openExplorer(window);

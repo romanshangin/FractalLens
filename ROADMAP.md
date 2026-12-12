@@ -922,6 +922,13 @@ macOS and the JavaFX fallback.
   from Julia and back, or recovering from a render failure. Confirm **Clear
   Path** for a nonempty path. Cancelling must preserve all edits. Clearing
   the draft must leave a running export's snapshot intact.
+  Implemented (2026-12-11): `JuliaVideoPathDraft`, owned by each main
+  window's `FractalView`, holds keyframes, selection and boundary slowdown;
+  duration and other export settings stay in the window's
+  `JuliaVideoExportWindow`. **Clear Path** uses a JavaFX confirmation owned by
+  the map, which is itself JavaFX until UX-3. Manual light/dark, keyboard and
+  fallback checks belong to acceptance; see
+  [Julia parameter video path](docs/platform/MACOS_UI.md#julia-parameter-video-path).
 - [ ] **UX-3. Separate Explore and Path.** Open **Explore Julia…** with an
   **Explore / Path** segmented control and a stable window width. Try a
   360 × 247 logical-point map. Use native macOS controls, spacing, accent

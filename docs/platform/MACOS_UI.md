@@ -1400,8 +1400,17 @@ part of the map to add a keyframe to the end of the path. Select and drag a
 keyframe to move it, or use **Remove point**, Delete, or Backspace to remove it.
 Clicking near multiple keyframes selects the nearest one. A gold outline marks
 the selected keyframe, even when it overlaps the live Julia marker. The line
-follows the spline through the keyframes in the order they were added. Turning
-off **Edit path** keeps the draft until the map closes.
+follows the spline through the keyframes in the order they were added.
+
+The main window keeps the draft for the session, independently of the map:
+the keyframes, the selected keyframe and **Slow near boundary**. Turning off
+**Edit path**, closing and reopening the map, switching to another fractal and
+back to Julia, or recovering from a render failure keeps it. The last accepted
+export settings, including the duration, are kept by the same window. **Clear
+Path** removes every keyframe after a confirmation; Cancel, the default button,
+and Escape keep the draft unchanged, while **Slow near boundary** stays set.
+The draft ends with its main window. An export already in progress renders the
+path it started with, so editing or clearing the draft does not affect it.
 
 **Preview** plays the draft in the main Julia view using a five-second timeline
 sampled at 30 fps. **Move speed** scales how quickly playback moves through
