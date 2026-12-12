@@ -474,9 +474,10 @@ final class JuliaVideoPathEditor {
         // The export's duration, frame rate and timing give the same frames and timestamps; the
         // live view supplies its own render size. Size, quality and format do not affect the
         // timeline, and MP4 admits every frame rate the export settings accept for any format.
+        // Preview is enabled only while the shared frame rate is valid.
         JuliaVideo video = new JuliaVideo(view.sceneSnapshot(), path, timing(), previewSeconds(),
-                previewFramesPerSecond(), JuliaVideo.MIN_SIDE, JuliaVideo.MIN_SIDE, VideoRenderQuality.BASE,
-                VideoFormat.MP4_H264);
+                JuliaVideoExportSettings.previewFramesPerSecond(draft.frameRate()), JuliaVideo.MIN_SIDE,
+                JuliaVideo.MIN_SIDE, VideoRenderQuality.BASE, VideoFormat.MP4_H264);
         preparation = Thread.ofVirtual().unstarted(() -> buildTimeline(video));
         view.pauseColorCycleForJuliaVideoPreview();
         updateControls();
