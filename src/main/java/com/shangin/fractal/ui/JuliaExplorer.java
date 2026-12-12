@@ -126,7 +126,8 @@ final class JuliaExplorer extends Stage {
         speedChoice.getItems().setAll(JuliaClickSpeed.values());
         speedChoice.setValue(clickSpeed);
         speedChoice.setOnAction(event -> onClickSpeedChanged.accept(speedChoice.getValue()));
-        pathEditor = new JuliaVideoPathEditor(view, view.juliaVideoExport(owner), speedChoice::getValue);
+        pathEditor = new JuliaVideoPathEditor(view, view.juliaVideoPathDraft(), view.juliaVideoExport(owner),
+                speedChoice::getValue);
         FractalScene initialScene = view.sceneSnapshot();
         committed = submitted = desired = initialScene.juliaParameters();
         thumbnailColoring = thumbnailColoring(initialScene.coloring());

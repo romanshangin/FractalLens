@@ -1,0 +1,88 @@
+package com.shangin.fractal.ui;
+
+import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.JuliaVideoPath;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * The Julia video path a main window keeps for its session, independently of the parameter
+ * map: the ordered keyframes, the selected keyframe and the motion options. Closing and
+ * reopening the map, switching away from Julia and back, or recovering from a render failure
+ * therefore keeps the draft. Export settings, including the duration, belong to the window's
+ * {@link JuliaVideoExportWindow}, which outlives the map in the same way. Exports copy the path
+ * into an immutable {@link JuliaVideoPath}, so later edits never reach a running export.
+ * FX thread only.
+ */
+final class JuliaVideoPathDraft {
+    private final List<JuliaParameters> points = new ArrayList<>();
+    private int selected = -1;
+    private boolean boundarySlowdown;
+
+    List<JuliaParameters> points() {
+        return List.copyOf(points);
+    }
+
+    int size() {
+        return points.size();
+    }
+
+    boolean isEmpty() {
+        return points.isEmpty();
+    }
+
+    JuliaParameters point(int index) {
+        return points.get(index);
+    }
+
+    /** Appends a keyframe and selects it. */
+    void add(JuliaParameters point) {
+        if (points.size() >= JuliaVideoPath.MAX_POINTS) {
+            throw new IllegalStateException("A path holds at most " + JuliaVideoPath.MAX_POINTS + " points");
+        }
+        points.add(Objects.requireNonNull(point));
+        selected = points.size() - 1;
+    }
+
+    void set(int index, JuliaParameters point) {
+        points.set(index, Objects.requireNonNull(point));
+    }
+
+    /** Removes the selected keyframe, if any, and clears the selection. */
+    void removeSelected() {
+        if (selected < 0) return;
+        points.remove(selected);
+        selected = -1;
+    }
+
+    /** Removes every keyframe. The motion options stay for the next path. */
+    void clearPoints() {
+        points.clear();
+        selected = -1;
+    }
+
+    int selected() {
+        return selected;
+    }
+
+    void select(int index) {
+        if (index < -1 || index >= points.size()) throw new IndexOutOfBoundsException(index);
+        selected = index;
+    }
+
+    boolean boundarySlowdown() {
+        return boundarySlowdown;
+    }
+
+    void setBoundarySlowdown(boolean enabled) {
+        boundarySlowdown = enabled;
+    }
+
+    /** The path through the keyframes, or {@code null} until two distinct points exist. */
+    JuliaVideoPath path() {
+        if (points.size() < 2 || points.stream().allMatch(point -> point.equals(points.getFirst()))) return null;
+        return new JuliaVideoPath(points);
+    }
+}
