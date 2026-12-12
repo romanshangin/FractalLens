@@ -33,8 +33,8 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * The map's Path mode: edits keyframes and plays a transient preview without changing the
- * committed scene.
+ * The map's Path mode: edits keyframes, shows the selected or edited keyframe in the main view
+ * and plays a transient preview, all without changing the committed scene.
  */
 final class JuliaVideoPathEditor {
     private static final int PREVIEW_FPS = 30;
@@ -77,9 +77,15 @@ final class JuliaVideoPathEditor {
     private double elapsedTimelineNanos;
     private long lastFrameVisibleNanos;
 
+    /** The dragged keyframe position waiting to replace the main view's frame. */
+    private JuliaParameters keyframe;
+    /** Whether the main view may show a keyframe or preview frame instead of the committed scene. */
+    private boolean transientFrame;
+
     private final AnimationTimer timer = new AnimationTimer() {
         @Override public void handle(long now) {
-            advance(now);
+            if (timeline != null) advance(now);
+            else showKeyframe();
         }
     };
 
@@ -114,9 +120,13 @@ final class JuliaVideoPathEditor {
             dragging = false;
             draft.add(view.sceneSnapshot().juliaParameters());
             refresh();
+            requestKeyframe(true);
         });
         remove.setAccessibleText("Remove point");
-        coordinates = new JuliaKeyframeFields(draft, this::updateControls, this::refresh);
+        coordinates = new JuliaKeyframeFields(draft, this::updateControls, () -> {
+            refresh();
+            requestKeyframe(true);
+        });
         guidance.setId("julia-video-guidance");
         guidance.getStyleClass().add("path-status");
         guidance.setWrapText(true);
@@ -177,7 +187,13 @@ final class JuliaVideoPathEditor {
     boolean isActive() { return active; }
     boolean isPreviewing() { return preparation != null || timeline != null; }
 
-    /** Switches between Path mode and Explore mode. Leaving Path stops a preview and keeps the draft. */
+    /** Whether the main view shows, or is about to show, a frame of the draft instead of the committed scene. */
+    boolean showsTransientFrame() { return transientFrame || keyframe != null || isPreviewing(); }
+
+    /**
+     * Switches between Path mode and Explore mode. Leaving Path stops a preview, restores the
+     * committed view and keeps the draft.
+     */
     void setActive(boolean active) {
         if (this.active == active) return;
         this.active = active;
@@ -204,6 +220,7 @@ final class JuliaVideoPathEditor {
         dragging = false;
         draft.select(index);
         refresh();
+        requestKeyframe(true);
     }
 
     void press(double x, double y) {
@@ -213,6 +230,7 @@ final class JuliaVideoPathEditor {
         else if (draft.size() < JuliaVideoPath.MAX_POINTS) draft.add(JuliaExplorer.point(x, y));
         else return;
         refresh();
+        requestKeyframe(true);
         dragging = true;
         anchor = draft.point(draft.selected());
         pressX = x;
@@ -228,6 +246,7 @@ final class JuliaVideoPathEditor {
         draft.set(draft.selected(), new JuliaParameters(x == pressX ? anchor.real() : moved.real(),
                 y == pressY ? anchor.imaginary() : moved.imaginary()));
         refresh();
+        requestKeyframe(false);
     }
 
     void release() {
@@ -241,6 +260,7 @@ final class JuliaVideoPathEditor {
         draft.select(Math.min(index, draft.size() - 1));
         dragging = false;
         refresh();
+        requestKeyframe(true);
     }
 
     /** Asks before clearing a nonempty path; cancelling keeps every keyframe and the selection. */
@@ -275,6 +295,7 @@ final class JuliaVideoPathEditor {
         draft.clearPoints();
         dragging = false;
         refresh();
+        requestKeyframe(true);
     }
 
     private int hit(double x, double y) {
@@ -425,6 +446,14 @@ final class JuliaVideoPathEditor {
 
     private void preparePreview() {
         dragging = false;
+        // A keyframe not yet submitted would follow the preview's first frame. Replace a keyframe
+        // frame in flight with that first frame now, so it cannot appear once playback starts.
+        keyframe = null;
+        timer.stop();
+        if (transientFrame && !view.isLatencyIdle()) {
+            if (view.hasPendingMainViewRender()) view.cancelExplorerPointForPendingMainViewRender();
+            else view.renderExplorerPoint(path.first());
+        }
         // The live view supplies its own render size. Output settings do not affect the timeline.
         JuliaVideo video = new JuliaVideo(view.sceneSnapshot(), path, timing(), previewSeconds(), PREVIEW_FPS, JuliaVideo.MIN_SIDE, JuliaVideo.MIN_SIDE, VideoRenderQuality.BASE,
                 VideoFormat.GIF);
@@ -454,7 +483,7 @@ final class JuliaVideoPathEditor {
         } catch (RuntimeException failure) {
             Platform.runLater(() -> {
                 if (preparation != worker) return;
-                stop(false);
+                stop(true);
                 status.setText("Could not prepare the path preview.");
             });
         }
@@ -481,23 +510,74 @@ final class JuliaVideoPathEditor {
         if (frame <= submittedFrame) return;
         submittedFrame = frame;
         JuliaParameters point = timeline.parameterAt(frame);
+        transientFrame = true;
         if (!view.showsExplorerPoint(point)) view.renderExplorerPoint(point);
     }
 
-    /** Returns whether playback sent a frame and the live view may need restoration. */
-    boolean stop(boolean restore) {
-        if (!isPreviewing()) return false;
-        if (preparation != null) preparation.interrupt();
-        preparation = null;
-        timeline = null;
+    /**
+     * Shows the selected keyframe in the main view, or the committed scene once nothing is
+     * selected. With {@code replace}, as for a new selection, the keyframe renders at once and
+     * cancels the frame in flight, so a frame of an earlier selection is never published after it.
+     * Without it, as during a drag, a frame of the same keyframe in flight finishes first and the
+     * latest position follows on a later pulse. While a main-window render waits to start, an
+     * earlier keyframe frame in flight is cancelled and nothing is sent: that render goes first and
+     * supersedes the keyframe.
+     */
+    private void requestKeyframe(boolean replace) {
+        if (!active || isPreviewing()) return;
+        if (draft.selected() < 0) {
+            stop(true);
+            return;
+        }
+        keyframe = draft.point(draft.selected());
+        if (view.hasPendingMainViewRender()) {
+            view.cancelExplorerPointForPendingMainViewRender();
+            timer.start();
+        } else if (replace) submitKeyframe();
+        else timer.start();
+    }
+
+    private void showKeyframe() {
+        if (keyframe == null) {
+            timer.stop();
+            return;
+        }
+        // A pending main-window render goes first; once started, it supersedes the keyframe.
+        if (view.hasPendingMainViewRender() || !view.isLatencyIdle()) return;
+        submitKeyframe();
+    }
+
+    private void submitKeyframe() {
+        JuliaParameters point = keyframe;
+        keyframe = null;
         timer.stop();
-        boolean sentFrame = submittedFrame >= 0;
-        submittedFrame = -1;
-        lastPlaybackPulseNanos = lastFrameVisibleNanos = 0;
-        elapsedTimelineNanos = 0;
-        updateControls();
-        showEditingStatus();
-        if (restore && sentFrame) view.restoreAfterJuliaVideoPreview();
-        return sentFrame;
+        if (view.isLatencyIdle() && view.showsExplorerPoint(point)) return;
+        view.pauseColorCycleForJuliaVideoPreview();
+        transientFrame = true;
+        // Rendering cancels a frame in flight, even one of the same point.
+        view.renderExplorerPoint(point);
+    }
+
+    /**
+     * Ends keyframe display and playback. Returns whether the main view may show a frame of the
+     * draft and need restoration; with {@code restore}, restores the committed scene itself.
+     */
+    boolean stop(boolean restore) {
+        boolean shown = transientFrame;
+        keyframe = null;
+        transientFrame = false;
+        timer.stop();
+        if (isPreviewing()) {
+            if (preparation != null) preparation.interrupt();
+            preparation = null;
+            timeline = null;
+            submittedFrame = -1;
+            lastPlaybackPulseNanos = lastFrameVisibleNanos = 0;
+            elapsedTimelineNanos = 0;
+            updateControls();
+            showEditingStatus();
+        }
+        if (restore && shown) view.restoreAfterJuliaVideoPreview();
+        return shown;
     }
 }

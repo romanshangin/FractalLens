@@ -960,6 +960,17 @@ macOS and the JavaFX fallback.
   history. Reject stale frames on rapid selection, drag or preview start.
   Restore the committed view on exit unless a newer main-window action
   supersedes it. Test CPU and GPU paths and cancellation during rendering.
+  Implemented (2026-12-12): `JuliaVideoPathEditor` shows the keyframe through
+  the map's transient point render on each selection, drag or applied edit; a
+  new selection renders at once and cancels the frame in flight, a drag lets
+  it finish, and Preview replaces a keyframe frame in flight with its first
+  frame. Leaving Path, closing the map or
+  deselecting the last point restores the committed view; a main-window
+  render, including one still waiting after a resize or navigation,
+  supersedes the display. FX tests cover CPU and GPU, cancellation
+  during rendering and history. Manual light/dark, CPU keyframe quality and
+  fallback checks belong to acceptance; see
+  [Julia parameter video path](docs/platform/MACOS_UI.md#julia-parameter-video-path).
 - [ ] **UX-6. Share timing between Preview and Export.** Use one duration
   (initially 5 seconds), target fps, boundary slowdown and timeline. Keep
   **Move speed** exclusive to Explore. Reflect export edits back in Path.
