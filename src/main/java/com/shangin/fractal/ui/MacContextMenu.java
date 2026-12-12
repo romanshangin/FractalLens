@@ -36,6 +36,20 @@ final class MacContextMenu implements AutoCloseable {
 
     static boolean isAvailable() { return Library.AVAILABLE; }
 
+    static boolean configureUtilityWindow(Window window, Window owner) {
+        if (!isAvailable()) return false;
+        try {
+            configureUtilityWindow(windowHandle(window), windowHandle(owner));
+            return true;
+        } catch (LinkageError | RuntimeException error) {
+            System.getLogger(MacContextMenu.class.getName()).log(System.Logger.Level.WARNING,
+                    "Using JavaFX utility window defaults", error);
+            return false;
+        }
+    }
+
+    private static native void configureUtilityWindow(long handle, long owner);
+
     static long windowHandle(Window window) {
         requireFxThread();
         if (!isAvailable()) throw new IllegalStateException("Native window bridge is unavailable");

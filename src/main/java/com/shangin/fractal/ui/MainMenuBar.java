@@ -152,11 +152,6 @@ final class MainMenuBar extends MenuBar {
                 new SeparatorMenuItem(), trap, histogram, animation,
                 new SeparatorMenuItem(), command("Reset Colors to Defaults", null, this::resetColors));
         juliaGpu.setOnAction(event -> {
-            // A GPU map needs the mode; a CPU map does not use it.
-            if (!juliaGpu.isSelected() && explorer != null && explorer.isShowing()
-                    && !fractalView.explorerOnCpu()) {
-                explorer.close();
-            }
             fractalView.setJuliaGpu(juliaGpu.isSelected());
             updateAvailability();
         });
@@ -168,6 +163,8 @@ final class MainMenuBar extends MenuBar {
                 command(JuliaExplorer.TITLE, null, () -> {
                     if (explorer != null && explorer.isShowing()) {
                         explorer.toFront();
+                        explorer.requestFocus();
+                        if (explorer.isPaused()) fractalView.retryJuliaExplorer();
                         return;
                     }
                     if (currentFractal == FractalPreset.JULIA && !parameterSheetOpen()) {

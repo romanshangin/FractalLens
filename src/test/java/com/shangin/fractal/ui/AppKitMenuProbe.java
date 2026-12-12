@@ -23,6 +23,30 @@ final class AppKitMenuProbe {
         }
     }
 
+    /** Inspect actual stacking even when the production AppKit bridge is absent. */
+    static boolean visibleAboveOwner(String title, String ownerTitle) {
+        var type = objcClass("NSWindow");
+        // NSApplication.orderedWindows excludes utility panels.
+        var numbers = (MemorySegment) message(type, "windowNumbersWithOptions:", ADDRESS,
+                new MemoryLayout[]{JAVA_LONG}, 0L);
+        var app = (MemorySegment) message(objcClass("NSApplication"), "sharedApplication", ADDRESS);
+        long count = (long) message(numbers, "count", JAVA_LONG);
+        boolean found = false;
+        for (long i = 0; i < count; i++) {
+            var number = (MemorySegment) message(numbers, "objectAtIndex:", ADDRESS, new MemoryLayout[]{JAVA_LONG}, i);
+            var window = (MemorySegment) message(app, "windowWithWindowNumber:", ADDRESS,
+                    new MemoryLayout[]{JAVA_LONG}, message(number, "longValue", JAVA_LONG));
+            if (window.equals(MemorySegment.NULL)) continue;
+            String name = string(window, "title");
+            if (ownerTitle.equals(name)) return found;
+            if (title.equals(name)) {
+                long state = (long) message(window, "occlusionState", JAVA_LONG);
+                found = (state & 2) != 0; // NSWindowOcclusionStateVisible
+            }
+        }
+        return false;
+    }
+
     static List<String> mainMenuTitles() throws Throwable {
         var menu = mainMenu();
         long count = (long) message(menu, "numberOfItems", JAVA_LONG);

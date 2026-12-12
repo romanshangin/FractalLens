@@ -1314,6 +1314,15 @@ on the GPU and automatically enables **Render > Julia GPU**; otherwise it render
 on the CPU (see [CPU parameter map](#cpu-parameter-map)). The map needs palette
 coloring without Histogram Coloring or an orbit trap, outside deep zoom; in other
 views the command explains this instead of opening the map.
+The map is a single owned JavaFX utility window. Selecting Explore again
+brings that window forward. The owner remains interactive. AppKit attaches
+the map as a child window above its owner. Dragging the main window moves
+the map with it (checked manually only). Minimizing the owner hides the map
+with it. AppKit marks the map as a full-screen auxiliary window and hides it
+on app deactivation.
+On macOS without the bridge, JavaFX raises the panel only while the owner
+has keyboard focus. It clears the floating level on focus loss and close.
+Other platforms use standard JavaFX ownership.
 The main window can close with the map open. While the map is open, the lower-left
 badge shows only a dot and Standard. The mode stays selected after the map closes. Drag to vary the Julia constant at the current camera position,
 Shift-drag for one-tenth sensitivity, or click to move to a new point.
@@ -1372,18 +1381,16 @@ the kernel is ready waits for the rest of that work.
 The Julia GPU kernel renders at full canvas resolution. A local filter, a
 second GPU pass, dims isolated near-white pixels before publication. Pointer updates coalesce while a
 frame is rendering. The last GPU frame stays on the canvas when the target is
-reached, and the selected point contributes one history entry. If GPU rendering
-fails while rendering a map frame, exploration closes and leaves the last
-displayed image on screen. A main-window edit that the GPU cannot render, such
-as enabling histogram coloring, closes the map and renders the updated scene
-at the last visible Julia point on the CPU. PNG export calculates the committed
+reached, and the selected point contributes one history entry. Turning off Julia GPU, a kernel refusal or a GPU
+error during exploration stops the gesture at the last published point and
+keeps the same map and path draft. Exploration continues on CPU when supported.
+A transient path preview returns to the committed scene. Fast GPU draft
+exports still report GPU loss as an error. PNG export calculates the committed
 scene on demand. Resizing or editing the main view with the map open keeps the
 visible Julia point and the bright-point filter while the GPU can render.
-If the CPU takes over, the map closes and the last visible point is saved.
 Closing the map while a resize, zoom, or pan is queued or rendering keeps that render and the selected point.
 Restoring a saved scene or using Undo/Redo cancels any active map gesture.
-The restored scene uses its saved Julia constant, and the map stays open
-when the restored Julia view supports GPU rendering.
+Restoring Julia keeps the map open at the saved constant, paused if needed.
 Escape or closing the map during a click or drag commits the last visible point.
 
 #### Julia parameter video path
@@ -1491,7 +1498,10 @@ keeps the map open. While a CPU map is open, for its final point, and for a
 resize or navigation requested while it was open that renders after it closes,
 the main view renders on the CPU even if **Render > Julia GPU** is turned on (for example
 after zooming back into the kernel's range); the mode applies once the map
-closes, and turning it off does not close a CPU map. A main-window edit that the CPU preview cannot render
-(Histogram Coloring, an orbit trap or deep zoom) closes the map as above. If
-the GPU refuses a GPU map's frame, the map closes as described above; opened
-again, it uses the CPU.
+closes, and turning it off keeps the CPU map open.
+Histogram Coloring, an orbit trap or deep zoom pauses the map with an
+explanation. Returning to a supported view resumes exploration automatically.
+If a CPU path preview fails after submitting a frame, playback stops and the
+canvas returns to the committed scene while the map stays paused.
+If rendering fails on CPU, choose **Render > Explore Julia Parameters…**
+to retry in the same panel. The path draft survives the pause.

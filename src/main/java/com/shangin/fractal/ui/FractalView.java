@@ -37,6 +37,7 @@ import javafx.util.Duration;
 import java.nio.file.Path;
 import java.math.BigDecimal;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -152,8 +153,9 @@ public class FractalView extends StackPane {
 
     FractalView(FractalScene initialScene, boolean restored, FractalRenderService renderService,
                 FractalRenderController.RecolorOperation recolorOperation) {
-        this(initialScene, true,
-                restored, renderService, recolorOperation);
+        this(initialScene, true, restored, surface -> recolorOperation == null
+                ? new FractalRenderController(surface, renderService)
+                : new FractalRenderController(surface, renderService, recolorOperation));
     }
 
     private FractalView(
@@ -170,19 +172,12 @@ public class FractalView extends StackPane {
             boolean restored,
             FractalRenderService renderService
     ) {
-        this(initialScene, loadingScreenEnabled, restored, renderService, null);
+        this(initialScene, loadingScreenEnabled, restored, surface -> new FractalRenderController(surface, renderService));
     }
 
-    private FractalView(
-            FractalScene initialScene,
-            boolean loadingScreenEnabled,
-            boolean restored,
-            FractalRenderService renderService,
-            FractalRenderController.RecolorOperation recolorOperation
-    ) {
-        renderController = recolorOperation == null
-                ? new FractalRenderController(fractalSurface, renderService)
-                : new FractalRenderController(fractalSurface, renderService, recolorOperation);
+    FractalView(FractalScene initialScene, boolean loadingScreenEnabled, boolean restored,
+                Function<FractalSurface, FractalRenderController> controllerFactory) {
+        renderController = controllerFactory.apply(fractalSurface);
         this.loadingScreenEnabled = loadingScreenEnabled;
         scene = java.util.Objects.requireNonNull(initialScene, "Initial scene must not be null");
         history = new SceneHistory(scene);
@@ -225,7 +220,7 @@ public class FractalView extends StackPane {
         renderController.setOnRenderStatusChanged(status -> {
             modeIndicator.setRenderStatus(status);
             if (status.state() == RenderStatus.State.FAILED && juliaExplorer != null) {
-                juliaExplorer.closeAfterRenderFailure();
+                juliaExplorer.pauseAfterRenderFailure();
             }
             // A failed frame, including a failed Julia GPU palette frame, ends palette animation
             // instead of retrying every tick.
@@ -600,7 +595,24 @@ public class FractalView extends StackPane {
             navigationKeepsExplorerFrame |= hasDeferredNavigationRender();
         }
         juliaExplorer = explorer;
+        renderController.setExplorerRecovery(explorer == null ? null : this::recoverExplorerOnCpu);
         modeIndicator.setJuliaExplorerOpen(explorer != null);
+    }
+
+    private void recoverExplorerOnCpu() {
+        switchExplorerToCpu();
+        retryJuliaExplorer();
+    }
+
+    private void switchExplorerToCpu() {
+        explorerOnCpu = true;
+        JuliaParameters point = juliaExplorer.stopAtVisiblePoint();
+        if (!scene.juliaParameters().equals(point)) commitExplorerPoint(point);
+    }
+
+    void retryJuliaExplorer() {
+        renderController.cancelCurrent();
+        recalculate(true);
     }
 
     /** Whether the parameter map can open for the current scene, on the GPU or on the CPU. */
@@ -900,7 +912,7 @@ public class FractalView extends StackPane {
             colorCyclePaused = false;
             // An ordinary GPU render can complete on the CPU if the runtime refuses the job.
             if (juliaExplorer != null && !explorerOnCpu && !renderController.juliaGpu()) {
-                juliaExplorer.closeWithoutCommit();
+                explorerOnCpu = true;
             }
         }
         renderingChangedHandler.accept(active);
@@ -1310,9 +1322,15 @@ public class FractalView extends StackPane {
 
         RenderTarget target = new RenderTarget(renderWidth, renderHeight, renderPriority);
         scene = scene.withViewport(camera.viewport());
-        if (!resizingScene && juliaExplorer != null && scene.fractal() == FractalPreset.JULIA
-                && !supportsJuliaExplorer(scene, target, defaultViewport, preserveIterationLimit, explorerOnCpu)) {
-            scene = scene.withJuliaParameters(juliaExplorer.closeForMainViewRender());
+        if (juliaExplorer != null && scene.fractal() == FractalPreset.JULIA) {
+            boolean supported = supportsJuliaExplorer(scene, target, defaultViewport, preserveIterationLimit, explorerOnCpu);
+            if (!supported && !explorerOnCpu) {
+                supported = supportsJuliaExplorer(scene, target, defaultViewport, preserveIterationLimit, true);
+                if (supported) explorerOnCpu = true;
+            }
+            if (!supported) scene = scene.withJuliaParameters(juliaExplorer.stopAtVisiblePoint());
+            // Replacing a failed preview with its exact frame is not a retry of playback.
+            if (!settlingCpuExplorer || !juliaExplorer.isPaused()) juliaExplorer.setPreviewSupported(supported);
         }
         if (resizingScene) history.replaceCurrent(scene);
         else if (!restoringScene && !continuousGesture) history.record(scene);
@@ -1333,9 +1351,8 @@ public class FractalView extends StackPane {
             JuliaParameters point = explorer != null ? explorer.prepareForMainViewRender() : scene.juliaParameters();
             renderController.renderJuliaExplorerMainView(scene.withJuliaParameters(point), target, defaultViewport,
                     preserveIterationLimit, () -> {
-                        if (explorer != null) {
-                            explorer.closeWithoutCommit();
-                            commitExplorerPoint(point);
+                        if (explorer != null && explorer == juliaExplorer && !explorer.isPaused()) {
+                            switchExplorerToCpu();
                         }
                     });
         } else {
@@ -1357,7 +1374,7 @@ public class FractalView extends StackPane {
         if (juliaExplorer != null && juliaExplorer.isEditing()
                 && next.juliaParameters().equals(previous.juliaParameters())
                 && !supportsJuliaExplorer(next)) {
-            next = next.withJuliaParameters(juliaExplorer.closeForMainViewRender());
+            next = next.withJuliaParameters(juliaExplorer.stopAtVisiblePoint());
         }
         scene = next;
         recordScene();
@@ -1514,6 +1531,9 @@ public class FractalView extends StackPane {
         stopColorCyclingForSceneChange();
         renderController.setJuliaGpu(enabled);
         if (!enabled) {
+            if (juliaExplorer != null && !explorerOnCpu) {
+                switchExplorerToCpu();
+            }
             resizeKeepsExplorerFrame = false;
             navigationKeepsExplorerFrame = false;
         }

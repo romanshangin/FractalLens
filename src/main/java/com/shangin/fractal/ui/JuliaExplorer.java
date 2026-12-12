@@ -17,6 +17,7 @@ import javafx.animation.AnimationTimer;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
+import javafx.beans.value.ChangeListener;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -35,6 +36,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.stage.Stage;
+import javafx.stage.StageStyle;
 
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
@@ -80,6 +82,7 @@ final class JuliaExplorer extends Stage {
     private boolean editing;
     private boolean finish;
     private JuliaParameters committed;
+    private final Label pauseReason = new Label();
 
     private final AnimationTimer timer = new AnimationTimer() {
         @Override public void handle(long now) {
@@ -106,8 +109,9 @@ final class JuliaExplorer extends Stage {
         JuliaParameters next = dragged ? nextDragPoint(now) : nextClickPoint(now, idle);
         if (next.equals(submitted)) return;
         replacePrevious = false;
-        view.renderExplorerPoint(next);
+        // A synchronous GPU refusal can reset the gesture inside renderExplorerPoint.
         submitted = next;
+        view.renderExplorerPoint(next);
     }
 
     JuliaExplorer(Stage owner, FractalView view) {
@@ -126,6 +130,7 @@ final class JuliaExplorer extends Stage {
         FractalScene initialScene = view.sceneSnapshot();
         committed = submitted = desired = initialScene.juliaParameters();
         thumbnailColoring = thumbnailColoring(initialScene.coloring());
+        initStyle(StageStyle.UTILITY);
         initOwner(owner);
         setResizable(false);
         setTitle("Julia Parameter Map");
@@ -153,7 +158,11 @@ final class JuliaExplorer extends Stage {
         var controls = new HBox(8, speedLabel, speedChoice, pathEditor.modeButton());
         controls.setAlignment(Pos.CENTER_RIGHT);
 
-        var root = new VBox(8, coordinates, framedMap, controls, pathEditor.controls());
+        pauseReason.setId("julia-map-pause");
+        pauseReason.getStyleClass().add("speed-label");
+        pauseReason.setVisible(false);
+        controls.visibleProperty().bind(pauseReason.visibleProperty().not());
+        var root = new VBox(8, coordinates, framedMap, new StackPane(controls, pauseReason), pathEditor.controls());
         root.getStyleClass().add("julia-parameter-map");
         var scene = new Scene(root);
         scene.getStylesheets().add(Objects.requireNonNull(
@@ -238,18 +247,27 @@ final class JuliaExplorer extends Stage {
                 if (pathEditor.isPreviewing()) pathEditor.stop(true);
                 else close();
                 e.consume();
-            } else if (pathEditor.isActive() && (e.getCode() == KeyCode.DELETE || e.getCode() == KeyCode.BACK_SPACE)) {
+            } else if (!isPaused() && pathEditor.isActive()
+                    && (e.getCode() == KeyCode.DELETE || e.getCode() == KeyCode.BACK_SPACE)) {
                 pathEditor.removeSelected();
                 e.consume();
             }
         });
         Thread thumbnailLoader = Thread.ofVirtual().unstarted(this::loadThumbnail);
+        // Glass on macOS can order the owner above its utility window. Without the bridge,
+        // keep it raised only while the owner has focus. toFront() steals keyboard focus.
+        ChangeListener<Boolean> raisePanel = (obs, old, focused) -> setAlwaysOnTop(focused);
         setOnShown(e -> {
+            if (!MacContextMenu.configureUtilityWindow(this, owner) && System.getProperty("os.name").startsWith("Mac")) {
+                owner.focusedProperty().addListener(raisePanel);
+            }
             root.requestFocus();
             view.setJuliaExplorer(this);
             thumbnailLoader.start();
         });
         setOnHidden(e -> {
+            owner.focusedProperty().removeListener(raisePanel);
+            setAlwaysOnTop(false);
             thumbnailLoader.interrupt();
             timer.stop();
             boolean restorePreview = pathEditor.stop(false);
@@ -330,31 +348,54 @@ final class JuliaExplorer extends Stage {
         return thumbnail.getPixelReader().getArgb(x, y);
     }
 
-    void resetToParameters(JuliaParameters parameters) {
-        pathEditor.stop(false);
+    boolean resetToParameters(JuliaParameters parameters) {
+        boolean restorePreview = pathEditor.stop(false);
         timer.stop();
         editing = finish = false;
         pressedPoint = null;
         committed = submitted = desired = parameters;
+        return restorePreview;
     }
 
-    void closeAfterRenderFailure() {
-        boolean restorePreview = pathEditor.stop(false);
+    void pauseAfterRenderFailure() {
+        if (editing && view.showsApproximateJuliaPoint(displayed)) {
+            desired = displayed;
+            commit(false);
+        }
+        FractalScene original = view.sceneSnapshot();
+        boolean restorePreview = resetToParameters(original.juliaParameters());
+        setPauseReason("Render failed. Retry via Render > Explore…");
         if (restorePreview) {
-            FractalScene original = view.sceneSnapshot();
-            // Let the failed render finish unwinding before requesting the original scene.
+            // FAILED is published before the controller clears its busy state.
             Platform.runLater(() -> {
-                if (getOwner().isShowing() && view.isLatencyIdle() && original.equals(view.sceneSnapshot())) {
+                if (getOwner().isShowing() && isPaused() && view.isLatencyIdle()
+                        && original.equals(view.sceneSnapshot())) {
                     view.restoreAfterJuliaVideoPreview();
                 }
             });
         }
-        if (editing && view.showsApproximateJuliaPoint(displayed)) {
-            desired = displayed;
-            // Inside the failure report: record the point without rendering again.
-            commit(false);
-        }
-        closeWithoutCommit();
+    }
+
+    void setPreviewSupported(boolean supported) {
+        var coloring = view.sceneSnapshot().coloring();
+        if (supported) setPauseReason(null);
+        else if (coloring.histogramColoring()) setPauseReason("Paused. Turn off Histogram Coloring.");
+        else if (coloring.orbitTrap() != OrbitTrap.NONE) setPauseReason("Paused. Turn off the orbit trap.");
+        else setPauseReason("Paused. Zoom out to resume.");
+    }
+
+    private void setPauseReason(String reason) {
+        boolean paused = reason != null;
+        if (paused) pauseReason.setText(reason);
+        if (paused == pauseReason.isVisible()) return;
+        pauseReason.setVisible(paused);
+        map.setDisable(paused);
+        pathEditor.modeButton().setDisable(paused);
+        pathEditor.controls().setDisable(paused);
+    }
+
+    boolean isPaused() {
+        return pauseReason.isVisible();
     }
 
     boolean isEditing() {
@@ -365,9 +406,9 @@ final class JuliaExplorer extends Stage {
         return pathEditor.isPreviewing();
     }
 
-    JuliaParameters closeForMainViewRender() {
+    JuliaParameters stopAtVisiblePoint() {
         JuliaParameters point = editing ? displayed : committed;
-        closeWithoutCommit();
+        resetToParameters(point);
         return point;
     }
 
