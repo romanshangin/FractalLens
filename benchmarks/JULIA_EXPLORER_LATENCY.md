@@ -16,10 +16,22 @@ Results are in [the measurement report](JULIA_EXPLORER_LATENCY_RESULTS.md).
   part of the main window, as in the application.
 - Iteration limits 300 and 1000 (`fractal.juliaLatency.iterations`), with the
   default 50 iterations per zoom level, which adds nothing at the initial view.
-- Trial endpoints alternate between map points (135, 83) and (190, 36), about
-  72 logical map points apart: c ≈ −0.8065+0.1571i (dendrite) and
-  c ≈ −0.1154+0.7476i (near the rabbit). The exact constants are saved in each
-  CSV `# config` line.
+- Trial endpoints alternate between map points (135, 83) and (190, 36) of the
+  original 280 × 192 map, about 72 of its points apart: c ≈ −0.8065+0.1571i
+  (dendrite) and c ≈ −0.1154+0.7476i (near the rabbit). Since the map grew
+  to 360 × 247 points (UX-3), the driver presses at the same constants on the
+  larger map; click pacing keeps its parameter-plane speed, but pointer events
+  of a drag cover about 1.29 times as many map points. Results recorded before
+  that change used the smaller map.
+- On the larger map these endpoints have fractional map coordinates, which
+  JavaFX rounds to `float` when it delivers the events, so a gesture reaches a
+  constant that differs from the nominal one in the last digits. Each CSV
+  `# config` line saves the nominal constants (`nominalFirst`,
+  `nominalSecond`; recordings before UX-3 named them `first` and `second`
+  and reached them exactly), and a `# target=<size>,<limit>,<gesture>,<kind>,<iteration>,<constant>`
+  line before each trial's rows saves the exact constant that trial reached
+  and was checked against. Opening without a drag keeps the nominal start
+  constant.
 - `click`: press at the target, release 80 ms later.
 - `drag`: press at the current point, 48 drag events every 16 ms (the first
   5 map points along the path, beyond the 4-point click threshold, then evenly

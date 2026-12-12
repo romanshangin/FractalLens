@@ -200,7 +200,8 @@ final class JuliaVideoExportSettings {
         throw new InvalidInput(input, message);
     }
 
-    private static BigDecimal seconds(String value) {
+    /** Parses a video duration in seconds as the export dialog accepts it. */
+    static BigDecimal seconds(String value) {
         String text = value.strip();
         if (text.length() <= 32 && text.matches("[0-9]*([.][0-9]*)?")) {
             try {

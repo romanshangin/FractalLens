@@ -27,6 +27,7 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -676,9 +677,13 @@ class JuliaGpuModeFxTest {
                     var mapBounds = explorer.map().localToScene(explorer.map().getLayoutBounds());
                     assertEquals(JuliaExplorer.WIDTH, mapBounds.getWidth());
                     assertTrue(mapBounds.getMinX() > 0 && mapBounds.getMaxX() < scene.getWidth());
-                    assertTrue(real.localToScene(real.getBoundsInLocal()).getMaxY() < mapBounds.getMinY());
-                    assertTrue(imaginary.localToScene(imaginary.getBoundsInLocal()).getMaxY() < mapBounds.getMinY());
-                    assertTrue(speed.localToScene(speed.getBoundsInLocal()).getMinY() > mapBounds.getMaxY());
+                    var modeBar = scene.lookup("#julia-mode");
+                    assertTrue(modeBar.localToScene(modeBar.getBoundsInLocal()).getMaxY() < mapBounds.getMinY());
+                    assertTrue(((ToggleButton) scene.lookup("#julia-mode-explore")).isSelected());
+                    var realBounds = real.localToScene(real.getBoundsInLocal());
+                    assertTrue(realBounds.getMinY() > mapBounds.getMaxY());
+                    assertTrue(imaginary.localToScene(imaginary.getBoundsInLocal()).getMinY() > mapBounds.getMaxY());
+                    assertTrue(speed.localToScene(speed.getBoundsInLocal()).getMinY() > realBounds.getMaxY());
                     var panel = (VBox) scene.getRoot();
                     var panelColor = (Color) panel.getBackground().getFills().getFirst().getFill();
                     var numberColor = (Color) real.getTextFill();
@@ -731,6 +736,21 @@ class JuliaGpuModeFxTest {
                 var keyboardFocus = scene.getFocusOwner();
                 keyboardFocus.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.TAB,
                         false, false, false, false));
+                var explore = (ToggleButton) scene.lookup("#julia-mode-explore");
+                var path = (ToggleButton) scene.lookup("#julia-mode-path");
+                assertSame(explore, scene.getFocusOwner(), "Tab must reach the selected mode segment first");
+                // The segments are one Tab stop: arrow keys switch between them.
+                explore.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.RIGHT,
+                        false, false, false, false));
+                assertSame(path, scene.getFocusOwner(), "Right must move to the Path segment");
+                assertTrue(path.isSelected(), "Right must choose Path");
+                path.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.LEFT,
+                        false, false, false, false));
+                assertSame(explore, scene.getFocusOwner(), "Left must move back to the Explore segment");
+                assertTrue(explore.isSelected(), "Left must choose Explore");
+                keyboardFocus = explore;
+                keyboardFocus.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.TAB,
+                        false, false, false, false));
                 assertSame(speed, scene.getFocusOwner(), "Tab must reach the speed control");
                 panel.applyCss();
                 var strokes = speed.getBorder().getStrokes();
@@ -765,8 +785,8 @@ class JuliaGpuModeFxTest {
                 speed.requestFocus();
                 speed.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.TAB,
                         false, false, false, false));
-                assertSame(scene.lookup("#julia-video-edit-path"), scene.getFocusOwner(),
-                        "The path editor must also be reachable with Tab");
+                assertSame(scene.lookup("#julia-mode-explore"), scene.getFocusOwner(),
+                        "Tab must wrap from the speed control to the mode segments");
                 return null;
             });
         }
@@ -906,7 +926,7 @@ class JuliaGpuModeFxTest {
             var explorer = openExplorer(window);
             fx(() -> {
                 var scene = explorer.getScene();
-                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
                 var export = (Button) scene.lookup("#julia-video-export");
                 assertTrue(export.isDisabled());
                 clickMap(explorer.map(), 55, 75);
@@ -969,7 +989,7 @@ class JuliaGpuModeFxTest {
             var explorer = openExplorer(window);
             fx(() -> {
                 var scene = explorer.getScene();
-                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
                 var map = explorer.map();
                 clickMap(map, 55, 50);
                 clickMap(map, 90, 50);
@@ -996,12 +1016,13 @@ class JuliaGpuModeFxTest {
             var explorer = openExplorer(window);
             fx(() -> {
                 var scene = explorer.getScene();
-                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
                 clickMap(explorer.map(), 45, 40);
                 clickMap(explorer.map(), 230, 110);
                 clickMap(explorer.map(), 120, 150);
                 clickMap(explorer.map(), 230, 110);
                 ((CheckBox) scene.lookup("#julia-video-boundary-slowdown")).setSelected(true);
+                ((TextField) scene.lookup("#julia-video-duration")).setText("7.25");
                 explorer.close();
                 return null;
             });
@@ -1029,7 +1050,7 @@ class JuliaGpuModeFxTest {
         try (var window = new MainWindow()) {
             var explorer = openExplorer(window);
             var status = fx(() -> {
-                ((ToggleButton) explorer.getScene().lookup("#julia-video-edit-path")).fire();
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
                 clickMap(explorer.map(), 45, 40);
                 clickMap(explorer.map(), 230, 110);
                 var job = new JuliaVideoExportWindow.JobSnapshot(window.view.sceneSnapshot(),
@@ -1057,7 +1078,7 @@ class JuliaGpuModeFxTest {
             fx(() -> {
                 assertNotSame(explorer, reopened);
                 var scene = reopened.getScene();
-                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
                 ((Button) scene.lookup("#julia-video-export")).fire();
                 if (MacParameterSheet.isAvailable()) {
                     var sheet = assertInstanceOf(MacJuliaVideoSheet.class, AppKitParameterProbe.activeSheet(window.stage));
@@ -1089,9 +1110,11 @@ class JuliaGpuModeFxTest {
         fx(() -> {
             assertNotSame(closed, explorer);
             var scene = explorer.getScene();
-            var edit = (ToggleButton) scene.lookup("#julia-video-edit-path");
+            var edit = (ToggleButton) scene.lookup("#julia-mode-path");
             if (!edit.isSelected()) edit.fire();
             assertTrue(((CheckBox) scene.lookup("#julia-video-boundary-slowdown")).isSelected());
+            assertEquals("7.25", ((TextField) scene.lookup("#julia-video-duration")).getText(),
+                    "The preview duration belongs to the session draft");
             assertEquals("Point 2 of 3", ((Label) scene.lookup("#julia-video-path-status")).getText());
             assertFalse(scene.lookup("#julia-video-export").isDisabled());
             var overlay = ((Canvas) scene.lookup("#julia-video-path")).snapshot(null, null).getPixelReader();
@@ -1109,7 +1132,7 @@ class JuliaGpuModeFxTest {
             var explorer = openExplorer(window);
             fx(() -> {
                 var scene = explorer.getScene();
-                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
                 var clear = (Button) scene.lookup("#julia-video-clear-path");
                 assertTrue(clear.isDisabled(), "An empty path has nothing to clear");
                 clickMap(explorer.map(), 45, 40);
@@ -1117,6 +1140,8 @@ class JuliaGpuModeFxTest {
                 clickMap(explorer.map(), 230, 110);
                 var slowdown = (CheckBox) scene.lookup("#julia-video-boundary-slowdown");
                 slowdown.setSelected(true);
+                var duration = (TextField) scene.lookup("#julia-video-duration");
+                duration.setText("3");
                 var status = (Label) scene.lookup("#julia-video-path-status");
 
                 clear.fire();
@@ -1135,6 +1160,7 @@ class JuliaGpuModeFxTest {
                 assertTrue(scene.lookup("#julia-video-export").isDisabled());
                 assertTrue(clear.isDisabled());
                 assertTrue(slowdown.isSelected(), "Clearing the keyframes keeps the motion options");
+                assertEquals("3", duration.getText(), "Clearing the keyframes keeps the preview duration");
                 assertEquals(0, window.view.juliaVideoPathDraft().size());
                 return null;
             });
@@ -1147,7 +1173,7 @@ class JuliaGpuModeFxTest {
             var explorer = openExplorer(window);
             var status = fx(() -> {
                 var scene = explorer.getScene();
-                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
                 clickMap(explorer.map(), 45, 40);
                 clickMap(explorer.map(), 230, 110);
                 var path = window.view.juliaVideoPathDraft().path();
@@ -1208,7 +1234,7 @@ class JuliaGpuModeFxTest {
                 var map = explorer.map();
                 double x = JuliaExplorer.mapX(current);
                 double y = JuliaExplorer.mapY(current);
-                ((ToggleButton) explorer.getScene().lookup("#julia-video-edit-path")).fire();
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
                 clickMap(map, x, y);
                 var pixels = map.snapshot(null, null).getPixelReader();
                 assertEquals(Color.ORANGERED, pixels.getColor((int) x, (int) y));
@@ -1230,7 +1256,7 @@ class JuliaGpuModeFxTest {
             var animation = (CheckMenuItem) fx(() -> window.item("Color", "Animate Palette"));
             var surface = fx(() -> (FractalSurface) window.view.getChildrenUnmodifiable().getFirst());
             Button play = fx(() -> {
-                ((ToggleButton) explorer.getScene().lookup("#julia-video-edit-path")).fire();
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
                 clickMap(explorer.map(), 55, 75);
                 clickMap(explorer.map(), 185, 115);
                 ((CheckBox) explorer.getScene().lookup("#julia-video-boundary-slowdown")).setSelected(true);
@@ -1303,7 +1329,7 @@ class JuliaGpuModeFxTest {
 
             var preview = fx(() -> {
                 var scene = explorer.getScene();
-                var edit = (ToggleButton) scene.lookup("#julia-video-edit-path");
+                var edit = (ToggleButton) scene.lookup("#julia-mode-path");
                 edit.fire();
                 var play = (Button) scene.lookup("#julia-video-preview");
                 assertTrue(play.isDisabled());
@@ -1353,39 +1379,186 @@ class JuliaGpuModeFxTest {
     }
 
     @Test
-    void moveSpeedCanAccelerateAnInProgressPathPreview() throws Exception {
+    void pathDurationSetsThePreviewLengthWhateverTheMoveSpeed() throws Exception {
         try (var window = new MainWindow()) {
             var explorer = openExplorer(window);
             awaitCondition(() -> fx(window.view::isLatencyIdle));
-            var original = fx(window.view::displayedJuliaPoint);
-            var first = JuliaExplorer.point(55, 50);
             var last = JuliaExplorer.point(224, 86);
             var reachedEnd = new java.util.concurrent.CompletableFuture<Void>();
-            var speed = fx(() -> {
+            var started = fx(() -> {
                 var scene = explorer.getScene();
                 var choice = (ChoiceBox<?>) scene.lookup("#julia-click-speed");
-                ((ToggleButton) scene.lookup("#julia-video-edit-path")).fire();
-                assertFalse(choice.isDisabled(), "Move speed stays available in Edit path");
+                // At Very slow the former speed-scaled preview took about 20 seconds.
                 choice.getSelectionModel().select(choice.getItems().indexOf(JuliaClickSpeed.VERY_SLOW));
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                var duration = (TextField) scene.lookup("#julia-video-duration");
+                assertEquals(JuliaVideoPathDraft.DEFAULT_PREVIEW_DURATION, duration.getText());
+                duration.setText("0.5");
                 clickMap(explorer.map(), 55, 50);
                 clickMap(explorer.map(), 224, 86);
                 window.view.setOnRenderingChanged(active -> {
                     if (!active && last.equals(window.view.displayedJuliaPoint())) reachedEnd.complete(null);
                 });
                 ((Button) scene.lookup("#julia-video-preview")).fire();
-                return choice;
-            });
-            awaitCondition(() -> fx(() -> {
-                var point = window.view.displayedJuliaPoint();
-                return point != null && !point.equals(original) && !point.equals(first) && !point.equals(last);
-            }));
-            fx(() -> {
-                assertFalse(speed.isDisabled(), "Move speed can change while the preview is playing");
-                speed.getSelectionModel().select(speed.getItems().indexOf(JuliaClickSpeed.VERY_FAST));
-                return null;
+                assertTrue(duration.isDisabled(), "The duration is fixed while the preview plays");
+                return System.nanoTime();
             });
             reachedEnd.get(4, TimeUnit.SECONDS);
             awaitCondition(() -> fx(() -> !explorer.isPreviewingVideo()));
+            // 15 frames at 30 fps: the last frame is due after 14/30 s and stays for one frame.
+            // Very slow (0.25×) would stretch the playback to about 2 s.
+            double seconds = (System.nanoTime() - started) * 1e-9;
+            assertTrue(seconds >= 0.45, "The preview ended early: " + seconds + " s");
+            assertTrue(seconds < 1.5, "The preview followed Move speed: " + seconds + " s");
+            assertFalse(fx(() -> explorer.getScene().lookup("#julia-video-duration").isDisabled()));
+        }
+    }
+
+    @Test
+    void exploreAndPathModesSwapTheirControlsAndKeepTheDraft() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            var original = fx(window.view::sceneSnapshot);
+            fx(() -> {
+                var scene = explorer.getScene();
+                var explore = (ToggleButton) scene.lookup("#julia-mode-explore");
+                var path = (ToggleButton) scene.lookup("#julia-mode-path");
+                var speed = scene.lookup("#julia-click-speed");
+                var real = scene.lookup("#julia-coordinate-real");
+                var preview = (Button) scene.lookup("#julia-video-preview");
+                var export = (Button) scene.lookup("#julia-video-export");
+                var duration = (TextField) scene.lookup("#julia-video-duration");
+                var slowdown = scene.lookup("#julia-video-boundary-slowdown");
+                var status = (Label) scene.lookup("#julia-video-path-status");
+                var overlay = (Canvas) scene.lookup("#julia-video-path");
+                double width = explorer.getWidth();
+                double rootWidth = scene.getRoot().prefWidth(-1);
+                assertTrue(explore.isSelected());
+                assertTrue(treeVisible(speed) && treeVisible(real));
+                for (var node : List.of(preview, export, duration, slowdown, status, overlay)) {
+                    assertFalse(treeVisible(node), node.getId() + " belongs to Path");
+                }
+                explore.fire();
+                assertTrue(explore.isSelected(), "Choosing the selected segment keeps it selected");
+
+                path.fire();
+                assertTrue(path.isSelected() && !explore.isSelected());
+                assertEquals(width, explorer.getWidth(), "Switching modes keeps the panel width");
+                assertEquals(rootWidth, scene.getRoot().prefWidth(-1), "Path rows do not widen the panel");
+                assertFalse(treeVisible(speed) || treeVisible(real), "Path replaces Re/Im and Move speed");
+                for (var node : List.of(preview, export, duration, slowdown, status, overlay)) {
+                    assertTrue(treeVisible(node), node.getId() + " is shown in Path");
+                }
+                assertTrue(export.getStyleClass().contains("primary"));
+                assertFalse(preview.getStyleClass().contains("primary"));
+                var guidance = "Click the map to add at least two distinct points.";
+                assertEquals(guidance, status.getText());
+                clickMap(explorer.map(), 55, 50);
+                assertEquals(guidance, status.getText());
+                clickMap(explorer.map(), 55, 50);
+                assertEquals(guidance, status.getText(), "Clicking the only point selects it");
+                clickMap(explorer.map(), 224, 86);
+                assertEquals("Point 2 of 2", status.getText());
+                assertFalse(preview.isDisabled() || export.isDisabled());
+
+                duration.setText("0");
+                var error = (Label) scene.lookup("#julia-video-duration-error");
+                assertTrue(treeVisible(error));
+                assertTrue(error.getText().startsWith("Enter a duration"));
+                assertTrue(preview.isDisabled(), "An invalid duration cannot be previewed");
+                assertEquals(width, explorer.getWidth(), "The error wraps within the panel width");
+                return null;
+            });
+            awaitCondition(() -> fx(() -> {
+                var scene = explorer.getScene();
+                double rows = scene.getRoot().prefHeight(scene.getWidth());
+                return scene.getHeight() >= rows - 0.5 && scene.getHeight() < rows + 1
+                        && scene.lookup("#julia-video-duration-error").localToScene(
+                                scene.lookup("#julia-video-duration-error").getLayoutBounds()).getMaxY() <= scene.getHeight();
+            }));
+            fx(() -> {
+                var scene = explorer.getScene();
+                var explore = (ToggleButton) scene.lookup("#julia-mode-explore");
+                var path = (ToggleButton) scene.lookup("#julia-mode-path");
+                var speed = scene.lookup("#julia-click-speed");
+                var real = scene.lookup("#julia-coordinate-real");
+                var preview = (Button) scene.lookup("#julia-video-preview");
+                var duration = (TextField) scene.lookup("#julia-video-duration");
+                var status = (Label) scene.lookup("#julia-video-path-status");
+                var overlay = (Canvas) scene.lookup("#julia-video-path");
+                var error = (Label) scene.lookup("#julia-video-duration-error");
+                double width = explorer.getWidth();
+                explore.fire();
+                assertEquals(width, explorer.getWidth());
+                assertTrue(treeVisible(speed) && treeVisible(real));
+                assertFalse(treeVisible(overlay));
+                path.fire();
+                assertEquals("0", duration.getText(), "Switching modes keeps the duration draft");
+                assertEquals("Point 2 of 2", status.getText(), "Switching modes keeps the path and selection");
+                assertEquals(Color.GOLD, overlay.snapshot(null, null).getPixelReader().getColor(224, 86));
+                duration.setText("2.5");
+                assertFalse(treeVisible(error));
+                assertFalse(preview.isDisabled());
+                assertEquals(original, window.view.sceneSnapshot(), "Editing the path leaves the scene unchanged");
+                return null;
+            });
+        }
+    }
+
+    private static boolean treeVisible(javafx.scene.Node node) {
+        for (var current = node; current != null; current = current.getParent()) {
+            if (!current.isVisible()) return false;
+        }
+        return true;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void switchingToExploreDuringPlaybackRestoresTheCommittedFrameAndKeepsTheDraft(boolean gpu) throws Exception {
+        try (var window = new MainWindow()) {
+            window.runtime.setAvailable(gpu);
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            boolean couldUndo = fx(window.view::canUndo);
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                clickMap(explorer.map(), 45, 40);
+                clickMap(explorer.map(), 230, 110);
+                ((TextField) scene.lookup("#julia-video-duration")).setText("20");
+                ((Button) scene.lookup("#julia-video-preview")).fire();
+                return null;
+            });
+            // Switch only after playback has published a frame away from the committed point.
+            awaitCondition(() -> fx(() -> explorer.isPreviewingVideo()
+                    && !original.juliaParameters().equals(window.view.displayedJuliaPoint())));
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-explore")).fire();
+                assertFalse(explorer.isPreviewingVideo(), "Leaving Path must stop playback");
+                assertTrue(explorer.isShowing());
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle()
+                    && original.juliaParameters().equals(window.view.displayedJuliaPoint())));
+            assertEquals(gpu, fx(window.view::showsJuliaGpuFrame));
+            assertTrue(fx(window.view::canExportPng));
+            if (!gpu) assertTrue(fx(window.view::hasExportableFrame));
+            fx(() -> {
+                assertEquals(original, window.view.sceneSnapshot(), "Playback must not change the scene");
+                assertEquals(couldUndo, window.view.canUndo(), "Playback must not create history");
+                assertMapCoordinates(explorer.map(), original.juliaParameters());
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                assertEquals("Point 2 of 2", ((Label) scene.lookup("#julia-video-path-status")).getText());
+                assertEquals("20", ((TextField) scene.lookup("#julia-video-duration")).getText());
+                assertEquals("Preview", ((Button) scene.lookup("#julia-video-preview")).getText());
+                assertFalse(scene.lookup("#julia-video-preview").isDisabled());
+                assertEquals(2, window.view.juliaVideoPathDraft().size());
+                return null;
+            });
         }
     }
 
@@ -1398,7 +1571,7 @@ class JuliaGpuModeFxTest {
             var explorer = openExplorer(window);
             awaitCondition(() -> fx(window.view::isLatencyIdle));
             fx(() -> {
-                ((ToggleButton) explorer.getScene().lookup("#julia-video-edit-path")).fire();
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
                 clickMap(explorer.map(), 45, 40);
                 clickMap(explorer.map(), 230, 110);
                 ((CheckBox) explorer.getScene().lookup("#julia-video-boundary-slowdown")).setSelected(true);
@@ -1433,7 +1606,7 @@ class JuliaGpuModeFxTest {
             var map = openExplorer(window);
             fx(() -> {
                 window.view.setOnRenderError(error::set);
-                ((ToggleButton) map.getScene().lookup("#julia-video-edit-path")).fire();
+                ((ToggleButton) map.getScene().lookup("#julia-mode-path")).fire();
                 clickMap(map.map(), 45, 40);
                 clickMap(map.map(), 230, 110);
                 window.view.setOnRenderingChanged(active -> {
@@ -1512,7 +1685,7 @@ class JuliaGpuModeFxTest {
             var explorer = openExplorer(window);
             awaitCondition(() -> fx(window.view::isLatencyIdle));
             var preview = fx(() -> {
-                ((ToggleButton) explorer.getScene().lookup("#julia-video-edit-path")).fire();
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
                 clickMap(explorer.map(), 55, 75);
                 clickMap(explorer.map(), 185, 115);
                 var play = (Button) explorer.getScene().lookup("#julia-video-preview");
@@ -1664,7 +1837,8 @@ class JuliaGpuModeFxTest {
             // the pacing from the previous one, which never covers more than the boundary speed
             // over the longest counted frame, however long the real frame took.
             fx(() -> {
-                double length = Math.hypot(80, 35) / 80; // Map points per point along x on this line.
+                // Pacing points per map point along x on this line.
+                double length = Math.hypot(80, 35) / 80 * JuliaExplorer.PACING_POINTS_PER_MAP_POINT;
                 int nearBoundary = 0;
                 double previous = 90;
                 for (double x : positions) {
@@ -1804,7 +1978,8 @@ class JuliaGpuModeFxTest {
             var map = openExplorer(window).map();
             awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.showsJuliaGpuFrame()));
             JuliaParameters initial = JULIA.juliaParameters();
-            var expected = JuliaExplorer.interpolate(initial, JuliaExplorer.point(220, 90), 0.05);
+            // The first drag frame closes one step's fraction, computed as the explorer does.
+            var expected = JuliaExplorer.interpolate(initial, JuliaExplorer.point(220, 90), JuliaExplorer.dragFraction(1));
             int started = window.runtime.started();
             window.runtime.setGated(true);
             try {
@@ -1870,7 +2045,8 @@ class JuliaGpuModeFxTest {
     }
 
     private static void assertPublishedMapPoint(MainWindow window, Pane map, JuliaParameters expected) {
-        assertTrue(window.view.showsApproximateJuliaPoint(expected), "The canvas must show the expected Julia point");
+        assertTrue(window.view.showsApproximateJuliaPoint(expected), "The canvas must show the expected Julia point " + expected
+                + ": " + expected + ", shown " + window.view.displayedJuliaPoint());
         var marker = (javafx.scene.shape.Circle) map.getChildrenUnmodifiable().get(1);
         assertTrue(marker.isVisible());
         var marked = JuliaExplorer.point(marker.getCenterX(), marker.getCenterY());
@@ -1973,11 +2149,10 @@ class JuliaGpuModeFxTest {
             var errors = new AtomicReference<Throwable>();
             fx(() -> {
                 window.view.setOnRenderError(errors::set);
-                var mode = (ToggleButton) map.getScene().lookup("#julia-video-edit-path");
-                mode.fire();
+                ((ToggleButton) map.getScene().lookup("#julia-mode-path")).fire();
                 clickMap(map.map(), 50, 60);
                 clickMap(map.map(), 120, 80);
-                mode.fire();
+                ((ToggleButton) map.getScene().lookup("#julia-mode-explore")).fire();
                 if (cause.equals("disable")) {
                     var gpu = (CheckMenuItem) window.item("Render", MainMenuBar.JULIA_GPU_TITLE);
                     gpu.setSelected(false);
@@ -1997,10 +2172,9 @@ class JuliaGpuModeFxTest {
                 assertFalse(window.view.juliaGpu());
                 assertEquals(initial, window.view.sceneSnapshot());
                 assertMapCoordinates(map.map(), initial.juliaParameters());
-                var mode = (ToggleButton) map.getScene().lookup("#julia-video-edit-path");
-                mode.fire();
+                ((ToggleButton) map.getScene().lookup("#julia-mode-path")).fire();
                 assertFalse(map.getScene().lookup("#julia-video-export").isDisabled());
-                mode.fire();
+                ((ToggleButton) map.getScene().lookup("#julia-mode-explore")).fire();
                 clickMap(map.map(), 160, 110);
                 return null;
             });

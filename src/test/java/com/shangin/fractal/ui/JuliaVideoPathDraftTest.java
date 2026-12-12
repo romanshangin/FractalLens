@@ -89,4 +89,16 @@ class JuliaVideoPathDraftTest {
         assertThrows(IllegalStateException.class, () -> draft.add(A));
         assertEquals(JuliaVideoPath.MAX_POINTS, draft.size());
     }
+
+    @Test
+    void keepsThePreviewDurationTextAcrossClearing() {
+        var draft = new JuliaVideoPathDraft();
+        assertEquals(JuliaVideoPathDraft.DEFAULT_PREVIEW_DURATION, draft.previewDuration());
+        draft.add(A);
+        // An invalid entry is kept as typed so it stays correctable.
+        draft.setPreviewDuration("0.");
+        draft.clearPoints();
+        assertEquals("0.", draft.previewDuration());
+        assertThrows(NullPointerException.class, () -> draft.setPreviewDuration(null));
+    }
 }

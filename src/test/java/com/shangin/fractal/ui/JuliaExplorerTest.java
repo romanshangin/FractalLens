@@ -280,4 +280,25 @@ class JuliaExplorerTest {
         assertEquals(0, middle.imaginary(), 1e-12);
         assertEquals(bottomRight, JuliaExplorer.interpolate(topLeft, bottomRight, 1));
     }
+
+    @Test void largerMapKeepsTheMandelbrotViewAndParameterPlaneSpeed() {
+        assertEquals(360, JuliaExplorer.WIDTH);
+        assertEquals(247, JuliaExplorer.HEIGHT);
+        // The default Mandelbrot view: center -0.75 and a vertical span of 2.4 across the map's rows.
+        var top = JuliaExplorer.point((JuliaExplorer.WIDTH - 1) / 2.0, 0);
+        var bottom = JuliaExplorer.point((JuliaExplorer.WIDTH - 1) / 2.0, JuliaExplorer.HEIGHT - 1);
+        assertEquals(-0.75, top.real(), 1e-15);
+        assertEquals(1.2, top.imaginary(), 1e-15);
+        assertEquals(-1.2, bottom.imaginary(), 1e-15);
+        assertEquals(0, JuliaExplorer.point(0, (JuliaExplorer.HEIGHT - 1) / 2.0).imaginary(), 1e-15);
+        for (double[] xy : new double[][] {{0, 0}, {17.25, 203.5}, {359, 246}, {180, 123}}) {
+            var c = JuliaExplorer.point(xy[0], xy[1]);
+            assertEquals(xy[0], JuliaExplorer.mapX(c), 1e-9);
+            assertEquals(xy[1], JuliaExplorer.mapY(c), 1e-9);
+        }
+        // Pacing points are points of the original 280 × 192 map: 2.4 / 191 units each.
+        double mapStep = 2.4 / 246;
+        assertEquals(mapStep, JuliaExplorer.point(1, 0).real() - JuliaExplorer.point(0, 0).real(), 1e-15);
+        assertEquals(mapStep / (2.4 / 191), JuliaExplorer.PACING_POINTS_PER_MAP_POINT, 1e-12);
+    }
 }

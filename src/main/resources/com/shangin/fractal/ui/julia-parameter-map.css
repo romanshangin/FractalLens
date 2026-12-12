@@ -6,6 +6,10 @@
     -map-button: #ffffff;
     -map-button-hover: #eeeeee;
     -map-button-border: #bdbdbf;
+    -map-segment-track: #e3e3e5;
+    -map-segment-hover: #d6d6d8;
+    -map-segment-selected: #ffffff;
+    -map-error-text: #c4271c;
     -fx-font-family: "System";
     -fx-font-size: 13px;
     -fx-background-color: -map-window;
@@ -26,6 +30,10 @@
     -map-button: #414143;
     -map-button-hover: #505052;
     -map-button-border: #6a6a6e;
+    -map-segment-track: #1f1f21;
+    -map-segment-hover: #353537;
+    -map-segment-selected: #5d5d60;
+    -map-error-text: #ff6961;
 }
 
 .julia-parameter-map .speed-label,
@@ -80,4 +88,58 @@
     -fx-effect: null;
     -fx-padding: 5 3;
     -fx-shape: "M 0 3 L 3 0 L 6 3 L 5 4 L 3 2 L 1 4 Z M 0 7 L 1 6 L 3 8 L 5 6 L 6 7 L 3 10 Z";
+}
+
+/* Explore / Path: a macOS-style segmented control with one selected segment. */
+.julia-parameter-map .segmented-control {
+    -fx-background-color: -map-segment-track;
+    -fx-background-radius: 7;
+    -fx-padding: 2;
+    -fx-spacing: 2;
+}
+
+.julia-parameter-map .segmented-control > .segment {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 5;
+    -fx-border-color: transparent;
+    -fx-border-radius: 5;
+    -fx-text-fill: -map-text;
+    -fx-padding: 2 18;
+    -fx-min-width: 84;
+}
+
+.julia-parameter-map .segmented-control > .segment:hover {
+    -fx-background-color: -map-segment-hover;
+}
+
+.julia-parameter-map .segmented-control > .segment:selected {
+    -fx-background-color: -map-segment-selected;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.18), 2, 0, 0, 0.5);
+}
+
+.julia-parameter-map .segmented-control > .segment:focused {
+    -fx-border-color: -fx-focus-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+    -fx-border-radius: 6;
+}
+
+.julia-parameter-map .path-status,
+.julia-parameter-map .check-box {
+    -fx-text-fill: -map-text;
+}
+
+.julia-parameter-map .field-error {
+    -fx-text-fill: -map-error-text;
+}
+
+.julia-parameter-map .text-field:invalid {
+    -fx-border-color: -map-error-text;
+    -fx-border-radius: 3;
+}
+
+.julia-parameter-map .button.primary {
+    -fx-base: -fx-accent;
+    -fx-text-fill: -fx-focused-text-base-color;
 }
