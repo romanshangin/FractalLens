@@ -36,6 +36,25 @@ class JuliaVideoPathDraftTest {
     }
 
     @Test
+    void signedZerosCoincideButAdjacentDoublesSurviveEditing() {
+        var draft = new JuliaVideoPathDraft();
+        draft.add(new JuliaParameters(-0.0, 0.0));
+        draft.add(new JuliaParameters(0.0, -0.0));
+        assertNull(draft.path());
+        var adjacent = new JuliaParameters(Double.MIN_VALUE, -0.0);
+        draft.set(1, adjacent);
+        assertEquals(Double.MIN_VALUE, draft.path().last().real());
+        var text = JuliaVideoPathDraft.CoordinateEdit.of(adjacent);
+        assertEquals(adjacent, JuliaParameterInput.parse(text.real(), text.imaginary()));
+        draft.editCoordinates("bad", "-0");
+        assertEquals("bad", draft.edit().real());
+        assertEquals(adjacent, draft.point(1));
+        draft.set(1, draft.point(0));
+        assertNull(draft.edit());
+        assertNull(draft.path());
+    }
+
+    @Test
     void coincidentPointsAreNotYetAPath() {
         var draft = new JuliaVideoPathDraft();
         draft.add(A);

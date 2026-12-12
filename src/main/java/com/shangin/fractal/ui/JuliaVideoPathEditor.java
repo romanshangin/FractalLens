@@ -49,7 +49,12 @@ final class JuliaVideoPathEditor {
     private final Label durationError = new Label();
     private final Button preview = new Button("Preview");
     private final Button export = new Button("Export…");
-    private final Button remove = new Button("Remove point");
+    private final Button previous = new Button("‹");
+    private final Button next = new Button("›");
+    private final Button add = new Button("Add current");
+    private final Button remove = new Button("Remove");
+    private final JuliaKeyframeFields coordinates;
+    private final Label guidance = new Label();
     private final Button clear = new Button("Clear Path");
     private final CheckBox slowdown = new CheckBox("Slow near boundary");
     private final Label status = new Label();
@@ -60,8 +65,10 @@ final class JuliaVideoPathEditor {
     private Runnable contentChanged = () -> {};
     private JuliaVideoPath path;
     private boolean dragging;
-    private double grabX;
-    private double grabY;
+    private double pressX;
+    private double pressY;
+    private JuliaParameters anchor;
+    private String curveError;
 
     private Thread preparation;
     private JuliaVideoTimeline timeline;
@@ -95,7 +102,26 @@ final class JuliaVideoPathEditor {
         status.getStyleClass().add("path-status");
         HBox.setHgrow(status, Priority.ALWAYS);
         status.setMaxWidth(Double.MAX_VALUE);
-        var selection = new HBox(8, status, remove);
+        previous.setId("julia-video-previous");
+        previous.setAccessibleText("Previous point");
+        previous.setOnAction(event -> select(draft.selected() - 1));
+        next.setId("julia-video-next");
+        next.setAccessibleText("Next point");
+        next.setOnAction(event -> select(draft.selected() + 1));
+        add.setId("julia-video-add-current");
+        add.setTooltip(new Tooltip("Append the current Julia parameters."));
+        add.setOnAction(event -> {
+            dragging = false;
+            draft.add(view.sceneSnapshot().juliaParameters());
+            refresh();
+        });
+        remove.setAccessibleText("Remove point");
+        coordinates = new JuliaKeyframeFields(draft, this::updateControls, this::refresh);
+        guidance.setId("julia-video-guidance");
+        guidance.getStyleClass().add("path-status");
+        guidance.setWrapText(true);
+        guidance.setMinHeight(Region.USE_PREF_SIZE);
+        var selection = new HBox(6, previous, status, next, add, remove);
         selection.setAlignment(Pos.CENTER_LEFT);
 
         var durationLabel = new Label("Duration");
@@ -125,7 +151,7 @@ final class JuliaVideoPathEditor {
         export.getStyleClass().add("primary");
         actions = new HBox(8, preview, export);
         actions.setAlignment(Pos.CENTER_RIGHT);
-        details = new VBox(6, selection, timing, durationError, options);
+        details = new VBox(6, selection, coordinates, guidance, timing, durationError, options);
         show(false);
         status.textProperty().addListener((observable, before, after) -> contentChanged.run());
         preview.setOnAction(event -> {
@@ -166,24 +192,41 @@ final class JuliaVideoPathEditor {
         details.setManaged(visible);
     }
 
-    void press(double x, double y) {
-        if (isPreviewing()) return;
-        int hit = hit(x, y);
-        if (hit >= 0) draft.select(hit);
-        else if (draft.size() < JuliaVideoPath.MAX_POINTS) draft.add(JuliaExplorer.point(x, y));
-        else draft.select(-1);
-        dragging = draft.selected() >= 0;
-        if (dragging) {
-            JuliaParameters point = draft.point(draft.selected());
-            grabX = JuliaExplorer.mapX(point) - x;
-            grabY = JuliaExplorer.mapY(point) - y;
-        }
+    boolean revertPendingEdit() {
+        if (!active || draft.edit() == null) return false;
+        draft.revertEdit();
+        coordinates.load();
+        updateControls();
+        return true;
+    }
+
+    private void select(int index) {
+        dragging = false;
+        draft.select(index);
         refresh();
     }
 
-    void drag(double x, double y) {
-        if (!dragging) return;
-        draft.set(draft.selected(), JuliaExplorer.point(x + grabX, y + grabY));
+    void press(double x, double y) {
+        if (isPreviewing() || draft.edit() != null) return;
+        int hit = hit(x, y);
+        if (hit >= 0) draft.select(hit);
+        else if (draft.size() < JuliaVideoPath.MAX_POINTS) draft.add(JuliaExplorer.point(x, y));
+        else return;
+        refresh();
+        dragging = true;
+        anchor = draft.point(draft.selected());
+        pressX = x;
+        pressY = y;
+    }
+
+    void drag(double x, double y, boolean fine) {
+        if (!dragging || draft.edit() != null) return;
+        double scale = fine ? 0.1 : 1;
+        var moved = JuliaExplorer.point(JuliaExplorer.mapX(anchor) + (x - pressX) * scale,
+                JuliaExplorer.mapY(anchor) + (y - pressY) * scale);
+        // Do not round-trip an untouched component through canvas coordinates.
+        draft.set(draft.selected(), new JuliaParameters(x == pressX ? anchor.real() : moved.real(),
+                y == pressY ? anchor.imaginary() : moved.imaginary()));
         refresh();
     }
 
@@ -192,8 +235,10 @@ final class JuliaVideoPathEditor {
     }
 
     void removeSelected() {
-        if (draft.selected() < 0 || isPreviewing()) return;
+        if (draft.selected() < 0 || isPreviewing() || draft.edit() != null) return;
+        int index = draft.selected();
         draft.removeSelected();
+        draft.select(Math.min(index, draft.size() - 1));
         dragging = false;
         refresh();
     }
@@ -247,31 +292,49 @@ final class JuliaVideoPathEditor {
     }
 
     private void refresh() {
+        coordinates.load();
         path = draft.path();
-        drawOverlay();
-        updateControls();
+        curveError = null;
+        List<JuliaParameters> outline = List.of();
+        if (path != null) {
+            try {
+                outline = path.outline();
+            } catch (IllegalArgumentException invalidCurve) {
+                // Finite keyframes can still produce a spline outside the finite range.
+                path = null;
+                curveError = invalidCurve.getMessage();
+            }
+        }
+        drawOverlay(outline);
         showEditingStatus();
+        updateControls();
     }
 
     private void showEditingStatus() {
-        if (path == null) status.setText("Click the map to add at least two distinct points.");
-        else if (draft.selected() >= 0) {
-            status.setText("Point " + (draft.selected() + 1) + " of " + draft.size());
-        }
-        else status.setText(draft.size() + " points");
+        status.setText(draft.selected() < 0 ? draft.size() + " points"
+                : "Point " + (draft.selected() + 1) + " of " + draft.size());
+        guidance.setText(curveError == null ? "Click the map to add at least two distinct points." : curveError);
+        guidance.setVisible(path == null);
+        guidance.setManaged(path == null);
     }
 
-    private void drawOverlay() {
+    private void drawOverlay(List<JuliaParameters> outline) {
         GraphicsContext graphics = overlay.getGraphicsContext2D();
         graphics.clearRect(0, 0, overlay.getWidth(), overlay.getHeight());
-        if (path != null) {
-            List<JuliaParameters> outline = path.outline();
-            JuliaParameters first = outline.getFirst();
+        if (!outline.isEmpty()) {
+            // Canvas stores path coordinates as floats. Break the stroke at unprojectable samples.
+            boolean connected = false;
             graphics.beginPath();
-            graphics.moveTo(JuliaExplorer.mapX(first), JuliaExplorer.mapY(first));
-            for (int index = 1; index < outline.size(); index++) {
-                JuliaParameters point = outline.get(index);
-                graphics.lineTo(JuliaExplorer.mapX(point), JuliaExplorer.mapY(point));
+            for (JuliaParameters point : outline) {
+                double x = JuliaExplorer.mapX(point);
+                double y = JuliaExplorer.mapY(point);
+                if (!Float.isFinite((float) x) || !Float.isFinite((float) y)) {
+                    connected = false;
+                    continue;
+                }
+                if (connected) graphics.lineTo(x, y);
+                else graphics.moveTo(x, y);
+                connected = true;
             }
             graphics.setStroke(Color.BLACK);
             graphics.setLineWidth(4);
@@ -283,15 +346,23 @@ final class JuliaVideoPathEditor {
         graphics.setStroke(Color.BLACK);
         graphics.setLineWidth(1);
         int selected = draft.selected();
+        boolean selectedVisible = false;
         for (int index = 0; index < draft.size(); index++) {
             JuliaParameters point = draft.point(index);
-            double left = JuliaExplorer.mapX(point) - POINT_RADIUS;
-            double top = JuliaExplorer.mapY(point) - POINT_RADIUS;
+            double x = JuliaExplorer.mapX(point);
+            double y = JuliaExplorer.mapY(point);
+            double margin = SELECTION_RING_RADIUS + 2;
+            if (x < -margin || x > overlay.getWidth() + margin || y < -margin || y > overlay.getHeight() + margin) {
+                continue;
+            }
+            double left = x - POINT_RADIUS;
+            double top = y - POINT_RADIUS;
             graphics.setFill(index == selected ? Color.GOLD : Color.WHITE);
             graphics.fillOval(left, top, POINT_RADIUS * 2, POINT_RADIUS * 2);
             graphics.strokeOval(left, top, POINT_RADIUS * 2, POINT_RADIUS * 2);
+            if (index == selected) selectedVisible = true;
         }
-        if (selected >= 0) drawSelectionRing(graphics, draft.point(selected));
+        if (selectedVisible) drawSelectionRing(graphics, draft.point(selected));
     }
 
     // Stays visible around the live Julia marker when both share the same center.
@@ -312,13 +383,19 @@ final class JuliaVideoPathEditor {
         durationError.setVisible(invalidDuration != null);
         durationError.setManaged(invalidDuration != null);
         duration.pseudoClassStateChanged(INVALID, invalidDuration != null);
-        preview.setDisable(path == null || !isPreviewing() && invalidDuration != null);
+        if (draft.edit() != null) dragging = false;
+        boolean locked = isPreviewing() || draft.edit() != null;
+        coordinates.setDisable(isPreviewing() || draft.selected() < 0);
+        previous.setDisable(locked || draft.selected() <= 0);
+        next.setDisable(locked || draft.selected() + 1 >= draft.size());
+        add.setDisable(locked || draft.size() >= JuliaVideoPath.MAX_POINTS);
+        preview.setDisable(!isPreviewing() && (locked || path == null || invalidDuration != null));
         preview.setText(isPreviewing() ? "Stop" : "Preview");
-        export.setDisable(path == null || isPreviewing());
+        export.setDisable(path == null || locked);
         slowdown.setDisable(isPreviewing());
         duration.setDisable(isPreviewing());
-        remove.setDisable(draft.selected() < 0 || isPreviewing());
-        clear.setDisable(draft.isEmpty() || isPreviewing());
+        remove.setDisable(draft.selected() < 0 || locked);
+        clear.setDisable(draft.isEmpty() || locked);
         contentChanged.run();
     }
 

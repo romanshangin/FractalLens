@@ -18,8 +18,13 @@ import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.value.ChangeListener;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
+import javafx.scene.AccessibleAttribute;
+import javafx.scene.AccessibleRole;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
@@ -207,7 +212,23 @@ final class JuliaExplorer extends Stage {
         pauseReason.setVisible(false);
         var footer = new StackPane(speedRow, pathEditor.actions(), pauseReason);
         StackPane.setAlignment(pauseReason, Pos.CENTER_LEFT);
-        var root = new VBox(8, modeRow, framedMap, exploreDetails, pathEditor.details(), footer);
+        boolean mac = System.getProperty("os.name", "").startsWith("Mac");
+        var root = new VBox(8, modeRow, framedMap, exploreDetails, pathEditor.details(), footer) {
+            @Override public Object queryAccessibleAttribute(AccessibleAttribute attribute, Object... parameters) {
+                if (mac && attribute == AccessibleAttribute.CHILDREN) {
+                    ObservableList<Node> children = FXCollections.observableArrayList();
+                    collectAccessibleChildren(this, children);
+                    return children;
+                }
+                return super.queryAccessibleAttribute(attribute, parameters);
+            }
+        };
+        if (mac) {
+            // Glass ignores ordinary layout parents. Give the floating tools a real AX
+            // ancestor so resolving AXParent stops here instead of re-entering the view.
+            root.setAccessibleRole(AccessibleRole.TOOL_BAR);
+            root.setAccessibleText(getTitle());
+        }
         // Only the map sets the panel's width, so switching modes keeps it.
         for (Region row : List.of(modeRow, exploreDetails, pathEditor.details(), footer)) {
             row.setMinWidth(0);
@@ -270,7 +291,7 @@ final class JuliaExplorer extends Stage {
         map.setOnMouseDragged(e -> {
             if (!e.isPrimaryButtonDown()) return;
             if (pathEditor.isActive()) {
-                pathEditor.drag(e.getX(), e.getY());
+                pathEditor.drag(e.getX(), e.getY(), e.isShiftDown());
                 return;
             }
             if (pressedPoint == null) return;
@@ -298,7 +319,7 @@ final class JuliaExplorer extends Stage {
         getScene().setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
                 if (pathEditor.isPreviewing()) pathEditor.stop(true);
-                else close();
+                else if (!pathEditor.revertPendingEdit()) close();
                 e.consume();
             } else if (!isPaused() && pathEditor.isActive()
                     && !(getScene().getFocusOwner() instanceof javafx.scene.control.TextInputControl)
@@ -335,8 +356,19 @@ final class JuliaExplorer extends Stage {
         });
     }
 
+    // AppKit can re-enter Glass recursively while flattening ignored parents. Expose the
+    // same visible controls directly, leaving each control in charge of its own subtree.
+    private static void collectAccessibleChildren(Pane parent, ObservableList<Node> children) {
+        for (Node child : parent.getChildren()) {
+            if (!child.isVisible()) continue;
+            var role = child.getAccessibleRole();
+            if (role != AccessibleRole.PARENT && role != AccessibleRole.NODE) children.add(child);
+            else if (child instanceof Pane layout) collectAccessibleChildren(layout, children);
+        }
+    }
+
     private static final String EXPLORE_HELP = "Click to move, drag to explore, or Shift-drag for fine adjustment.";
-    private static final String PATH_HELP = "Click to add a keyframe. Drag to move it.";
+    private static final String PATH_HELP = "Click to add or select. Shift-drag for fine adjustment.";
 
     /** Shows the rows of the selected mode; a pause reason replaces the mode's bottom row. */
     private void updateLayout() {

@@ -1343,6 +1343,19 @@ AppKit control or SF Symbol inside the JavaFX window) and is the same on other
 platforms; this is an accepted deviation from native controls (see UX-3 in
 [`ROADMAP.md`](../../ROADMAP.md)). Switching modes keeps the path draft, its selection, duration and
 **Slow near boundary**; leaving Path stops a running preview.
+
+On macOS the floating map exposes a single accessibility toolbar in both
+modes. Its children are the visible controls in scene order. Their parent
+lookup stops at the toolbar, so AppKit can skip layout containers without
+re-entering the window's child lookup. Each control retains its own subtree.
+The role does not change the visual layout or keyboard focus order.
+
+Run `scripts/ci/run-fx-tests JuliaGpuModeFxTest#pathExposesTheThreeInputFieldsToAppKit`
+repeatedly in fresh JVMs. The test checks the native hierarchy in Explore
+and Path, including the parent of each text field before and after adding a
+point. Also check a fresh launch with an accessibility client and inspect
+the JavaFX thread log. A populated tree can mask a callback stack overflow.
+
 In **Explore**, below the map, **Re** and **Im** show the Mandelbrot marker's current coordinates
 to three decimal places. The marker and coordinates follow the visible Julia
 frame, including while a click, drag, undo, or redo is waiting for rendering.
@@ -1409,16 +1422,25 @@ Escape or closing the map during a click or drag commits the last visible point.
 
 #### Julia parameter video path
 
-Choose **Path** to draft a Julia video path on this map. Re/Im and **Move
-speed** give way to the path controls. Until the path has two distinct
-keyframes, a hint asks for them; then the row shows **Point i of n** for the
-selected keyframe (or the number of points) beside **Remove point**. Click an empty
-part of the map to add a keyframe to the end of the path. Select and drag a
-keyframe to move it, or use **Remove point**, Delete, or Backspace (outside the
-duration field) to remove it.
-Clicking near multiple keyframes selects the nearest one. A gold outline marks
-the selected keyframe, even when it overlaps the live Julia marker. The line
-follows the spline through the keyframes in the order they were added.
+Choose **Path** to draft a Julia video path. Click empty map space to append a
+keyframe, or use **Add current** to append the main window's Julia constant.
+Click near a keyframe to select the nearest one. The arrows beside **Point i
+of n** reach even coincident or off-map points in insertion order. A gold
+outline marks the selection. Drag a point to move it, or Shift-drag at
+one-tenth sensitivity. Both coordinates and the spline update during the drag.
+**Remove** selects the following point or, at the end, the preceding one.
+Delete and Backspace also remove a point outside text fields.
+
+Type or paste finite Julia coordinates into **Re** and **Im**. Negative values,
+exponents and points outside the map are allowed. The fields show round-trip
+binary64 text. Enter applies both values together. Escape reverts a pending
+edit in both fields. With no pending edit or preview, Escape closes the map
+even when a coordinate field has focus.
+Until applied or reverted, edits stay in the session draft with inline feedback
+and block point changes, **Clear Path**, **Preview** and **Export…**. The
+draft retains duplicate points and signed zeros. Preview and export require
+two distinct points (opposite zeros coincide) and a representable spline.
+A hint explains a missing or invalid path.
 
 The main window keeps the draft for the session, independently of the map:
 the keyframes, the selected keyframe, **Slow near boundary** and the
