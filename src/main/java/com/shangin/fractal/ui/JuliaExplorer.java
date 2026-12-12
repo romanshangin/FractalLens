@@ -23,6 +23,8 @@ import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
@@ -31,6 +33,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
@@ -40,6 +43,7 @@ import javafx.stage.StageStyle;
 
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -47,9 +51,21 @@ import java.util.function.Consumer;
 /** A floating parameter map. All gesture and publication decisions run on the FX thread. */
 final class JuliaExplorer extends Stage {
     static final String TITLE = "Explore Julia Parameters…";
-    static final int WIDTH = 280;
-    static final int HEIGHT = 192;
+    static final int WIDTH = 360;
+    static final int HEIGHT = 247;
     private static final RenderGrid GRID = RenderGrid.from(FractalPreset.MANDELBROT.defaultViewport(), WIDTH, HEIGHT);
+    /**
+     * Click pacing, boundary slowdown and the reach of off-map constants are tuned in points of
+     * the original 280-point-wide map. Measuring them in that unit keeps the speed in the
+     * parameter plane when the map is drawn at another size.
+     */
+    private static final int PACING_WIDTH = 280;
+    private static final double PACING_UNIT = RenderGrid.from(
+            FractalPreset.MANDELBROT.defaultViewport(), PACING_WIDTH, 192).realStep();
+    /** Pacing points per point of this map. */
+    static final double PACING_POINTS_PER_MAP_POINT = GRID.realStep() / PACING_UNIT;
+    private static final int BOUNDARY_FIELD_RANGE =
+            (int) Math.ceil(JuliaFramePacing.BOUNDARY_RANGE / PACING_POINTS_PER_MAP_POINT);
     private final FractalView view;
     private final Pane map;
     private final JuliaVideoPathEditor pathEditor;
@@ -83,6 +99,12 @@ final class JuliaExplorer extends Stage {
     private boolean finish;
     private JuliaParameters committed;
     private final Label pauseReason = new Label();
+    private final ToggleButton exploreMode = new ToggleButton("Explore");
+    private final ToggleButton pathMode = new ToggleButton("Path");
+    private final HBox modeBar = new HBox(exploreMode, pathMode);
+    private final VBox exploreDetails;
+    private double titleBarHeight = Double.NaN;
+    private final HBox speedRow;
 
     private final AnimationTimer timer = new AnimationTimer() {
         @Override public void handle(long now) {
@@ -126,8 +148,7 @@ final class JuliaExplorer extends Stage {
         speedChoice.getItems().setAll(JuliaClickSpeed.values());
         speedChoice.setValue(clickSpeed);
         speedChoice.setOnAction(event -> onClickSpeedChanged.accept(speedChoice.getValue()));
-        pathEditor = new JuliaVideoPathEditor(view, view.juliaVideoPathDraft(), view.juliaVideoExport(owner),
-                speedChoice::getValue);
+        pathEditor = new JuliaVideoPathEditor(view, view.juliaVideoPathDraft(), view.juliaVideoExport(owner));
         FractalScene initialScene = view.sceneSnapshot();
         committed = submitted = desired = initialScene.juliaParameters();
         thumbnailColoring = thumbnailColoring(initialScene.coloring());
@@ -144,7 +165,7 @@ final class JuliaExplorer extends Stage {
         map.setPrefSize(WIDTH, HEIGHT);
         map.setPickOnBounds(true);
         map.setAccessibleText("Mandelbrot parameter map");
-        var mapHelp = new Tooltip("Click to move, drag to explore, or Shift-drag for fine adjustment.");
+        var mapHelp = new Tooltip(EXPLORE_HELP);
         Tooltip.install(map, mapHelp);
         var coordinates = new HBox(coordinate("Re", "Real coordinate", "julia-coordinate-real", realCoordinate),
                 coordinate("Im", "Imaginary coordinate", "julia-coordinate-imaginary", imaginaryCoordinate));
@@ -152,18 +173,46 @@ final class JuliaExplorer extends Stage {
         framedMap.getStyleClass().add("map-frame");
         showPublishedPoint(Objects.requireNonNullElse(view.displayedJuliaPoint(), submitted));
 
+        var modes = new ToggleGroup();
+        exploreMode.setId("julia-mode-explore");
+        pathMode.setId("julia-mode-path");
+        exploreMode.setAccessibleHelp("Move the Julia constant on the map.");
+        pathMode.setAccessibleHelp("Edit the keyframes of a Julia animation path.");
+        exploreMode.getStyleClass().addAll("segment", "first");
+        pathMode.getStyleClass().addAll("segment", "last");
+        exploreMode.setToggleGroup(modes);
+        pathMode.setToggleGroup(modes);
+        exploreMode.setSelected(true);
+        // A segmented control always has one selected segment.
+        modes.selectedToggleProperty().addListener((observable, before, after) -> {
+            if (after == null) before.setSelected(true);
+        });
+        modeBar.setId("julia-mode");
+        modeBar.getStyleClass().add("segmented-control");
+        modeBar.setAccessibleText("Mode");
+        modeBar.setMaxWidth(Region.USE_PREF_SIZE);
+        var modeRow = new StackPane(modeBar);
+
         var speedLabel = new Label("Move speed");
         speedLabel.getStyleClass().add("speed-label");
         speedLabel.setLabelFor(speedChoice);
         speedChoice.setAccessibleText(speedLabel.getText());
-        var controls = new HBox(8, speedLabel, speedChoice, pathEditor.modeButton());
-        controls.setAlignment(Pos.CENTER_RIGHT);
+        speedRow = new HBox(8, speedLabel, speedChoice);
+        speedRow.setAlignment(Pos.CENTER_RIGHT);
+        exploreDetails = new VBox(6, coordinates);
 
         pauseReason.setId("julia-map-pause");
         pauseReason.getStyleClass().add("speed-label");
+        pauseReason.setWrapText(true);
         pauseReason.setVisible(false);
-        controls.visibleProperty().bind(pauseReason.visibleProperty().not());
-        var root = new VBox(8, coordinates, framedMap, new StackPane(controls, pauseReason), pathEditor.controls());
+        var footer = new StackPane(speedRow, pathEditor.actions(), pauseReason);
+        StackPane.setAlignment(pauseReason, Pos.CENTER_LEFT);
+        var root = new VBox(8, modeRow, framedMap, exploreDetails, pathEditor.details(), footer);
+        // Only the map sets the panel's width, so switching modes keeps it.
+        for (Region row : List.of(modeRow, exploreDetails, pathEditor.details(), footer)) {
+            row.setMinWidth(0);
+            row.setPrefWidth(0);
+        }
         root.getStyleClass().add("julia-parameter-map");
         var scene = new Scene(root);
         scene.getStylesheets().add(Objects.requireNonNull(
@@ -179,8 +228,11 @@ final class JuliaExplorer extends Stage {
         setScene(scene);
         setX(owner.getX() + 20);
         setY(owner.getY() + 60);
-        pathEditor.modeButton().setOnAction(event -> {
-            if (pathEditor.isActive()) {
+        updateLayout();
+        pathEditor.setOnContentChanged(this::fitHeight);
+        modes.selectedToggleProperty().addListener((observable, before, after) -> {
+            if (after == null || pathMode.isSelected() == pathEditor.isActive()) return;
+            if (pathMode.isSelected()) {
                 pressedPoint = null;
                 if (editing) {
                     desired = displayed;
@@ -188,10 +240,10 @@ final class JuliaExplorer extends Stage {
                     commit();
                 }
             }
-            pathEditor.modeChanged();
-            mapHelp.setText(pathEditor.isActive() ? "Click to add a keyframe. Drag to move it."
-                    : "Click to move, drag to explore, or Shift-drag for fine adjustment.");
-            sizeToScene();
+            pathEditor.setActive(pathMode.isSelected());
+            mapHelp.setText(pathEditor.isActive() ? PATH_HELP : EXPLORE_HELP);
+            updateLayout();
+            fitHeight();
         });
         map.setOnMousePressed(e -> {
             if (e.getButton() != MouseButton.PRIMARY) return;
@@ -205,8 +257,8 @@ final class JuliaExplorer extends Stage {
             previousFrameTime = 0;
             pacing.reset(speedChoice.getValue());
             // Keep even a user-entered constant far outside the map reachable.
-            unitsPerPoint = Math.max(GRID.realStep(),
-                    Math.max(Math.abs(displayed.real()), Math.abs(displayed.imaginary())) / WIDTH);
+            unitsPerPoint = Math.max(PACING_UNIT,
+                    Math.max(Math.abs(displayed.real()), Math.abs(displayed.imaginary())) / PACING_WIDTH);
             finish = false;
             pressedPoint = displayed;
             desired = displayed;
@@ -249,6 +301,7 @@ final class JuliaExplorer extends Stage {
                 else close();
                 e.consume();
             } else if (!isPaused() && pathEditor.isActive()
+                    && !(getScene().getFocusOwner() instanceof javafx.scene.control.TextInputControl)
                     && (e.getCode() == KeyCode.DELETE || e.getCode() == KeyCode.BACK_SPACE)) {
                 pathEditor.removeSelected();
                 e.consume();
@@ -280,6 +333,34 @@ final class JuliaExplorer extends Stage {
                 commit();
             }
         });
+    }
+
+    private static final String EXPLORE_HELP = "Click to move, drag to explore, or Shift-drag for fine adjustment.";
+    private static final String PATH_HELP = "Click to add a keyframe. Drag to move it.";
+
+    /** Shows the rows of the selected mode; a pause reason replaces the mode's bottom row. */
+    private void updateLayout() {
+        boolean path = pathEditor.isActive();
+        boolean paused = isPaused();
+        exploreDetails.setVisible(!path);
+        exploreDetails.setManaged(!path);
+        speedRow.setVisible(!path && !paused);
+        pathEditor.actions().setVisible(path && !paused);
+    }
+
+    /**
+     * Grows or shrinks the panel to the rows of the selected mode, keeping its width. The window
+     * is not user-resizable, and sizeToScene() does not resize the shown panel on macOS.
+     */
+    private void fitHeight() {
+        var scene = getScene();
+        if (scene == null || !isShowing()) return;
+        if (Double.isNaN(titleBarHeight)) titleBarHeight = getHeight() - scene.getHeight();
+        // Styles such as an invalid field's border change the rows' height.
+        scene.getRoot().applyCss();
+        // The scene's height follows the window asynchronously, so aim at an absolute height.
+        double height = Math.ceil(scene.getRoot().prefHeight(scene.getWidth())) + titleBarHeight;
+        if (Math.abs(height - getHeight()) >= 0.5) setHeight(height);
     }
 
     static String accentStyle(Color accent) {
@@ -391,8 +472,9 @@ final class JuliaExplorer extends Stage {
         if (paused == pauseReason.isVisible()) return;
         pauseReason.setVisible(paused);
         map.setDisable(paused);
-        pathEditor.modeButton().setDisable(paused);
-        pathEditor.controls().setDisable(paused);
+        modeBar.setDisable(paused);
+        pathEditor.details().setDisable(paused);
+        updateLayout();
     }
 
     boolean isPaused() {
@@ -442,7 +524,7 @@ final class JuliaExplorer extends Stage {
             SamplePlane boundarySamples = renderer.renderSamples(
                     scene.withIterations(new IterationSettings(BOUNDARY_ITERATIONS, 0)), WIDTH, HEIGHT, worker::isInterrupted);
             if (boundarySamples == null) return;
-            var field = MandelbrotBoundaryDistance.of(boundarySamples, GRID, JuliaFramePacing.BOUNDARY_RANGE);
+            var field = MandelbrotBoundaryDistance.of(boundarySamples, GRID, BOUNDARY_FIELD_RANGE);
             javafx.application.Platform.runLater(() -> {
                 if (!isShowing()) return;
                 thumbnailSamples = samples;
@@ -457,12 +539,14 @@ final class JuliaExplorer extends Stage {
     }
 
     /**
-     * Distance from the Mandelbrot set's boundary in map points, whatever the gesture's scale;
-     * unknown, so not limiting, until the thumbnail has loaded.
+     * Distance from the Mandelbrot set's boundary in pacing points, at most
+     * {@link JuliaFramePacing#BOUNDARY_RANGE}, whatever the gesture's scale; unknown, so not
+     * limiting, until the thumbnail has loaded.
      */
     double boundaryDistance(JuliaParameters c) {
         if (boundary == null) return Double.POSITIVE_INFINITY;
-        return boundary.pixels(c.real(), c.imaginary());
+        return Math.min(JuliaFramePacing.BOUNDARY_RANGE,
+                boundary.pixels(c.real(), c.imaginary()) * PACING_POINTS_PER_MAP_POINT);
     }
 
     private void colorThumbnail() {
@@ -510,7 +594,7 @@ final class JuliaExplorer extends Stage {
         }
         long elapsed = now - previousFrameTime;
         previousFrameTime = now;
-        double distance = distanceInMapPoints(submitted, desired, unitsPerPoint);
+        double distance = distanceInPacingPoints(submitted, desired, unitsPerPoint);
         double advance = pacing.advance(distance, elapsed, boundaryDistance(submitted));
         if (advance == 0 && distance > 0) return submitted;
         return advance >= distance ? desired : interpolate(submitted, desired, advance / distance);
@@ -532,7 +616,7 @@ final class JuliaExplorer extends Stage {
     static JuliaParameters nextFramePoint(JuliaParameters start, JuliaParameters target, double unitsPerPoint,
                                           long elapsedNanos) {
         // Finish at the exact target once the remaining distance is subpixel on the map.
-        if (distanceInMapPoints(start, target, unitsPerPoint) <= JuliaFramePacing.SNAP_DISTANCE) return target;
+        if (distanceInPacingPoints(start, target, unitsPerPoint) <= JuliaFramePacing.SNAP_DISTANCE) return target;
         double steps = Math.min(Math.max(0, elapsedNanos) * 1e-9, JuliaFramePacing.MAX_FRAME_SECONDS)
                 / (DRAG_STEP_NANOS * 1e-9);
         return interpolate(start, target, dragFraction(steps));
@@ -543,7 +627,7 @@ final class JuliaExplorer extends Stage {
         return 1 - Math.pow(1 - DRAG_FRACTION, steps);
     }
 
-    private static double distanceInMapPoints(JuliaParameters start, JuliaParameters target, double unitsPerPoint) {
+    private static double distanceInPacingPoints(JuliaParameters start, JuliaParameters target, double unitsPerPoint) {
         return Math.hypot((target.real() - start.real()) / unitsPerPoint,
                 (target.imaginary() - start.imaginary()) / unitsPerPoint);
     }

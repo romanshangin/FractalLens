@@ -47,10 +47,21 @@ public final class JuliaExplorerLatencyBenchmark {
     private static final int BITS = 12;
     private static final int STRIP_HEIGHT = 16;
     private static final int STEP_NANOS = 16_000_000;
-    /** Alternating trial endpoints in logical map points: c near -0.8+0.156i (dendrite) and -0.12+0.74i (rabbit). */
-    private static final Point2D FIRST = new Point2D(135, 83);
-    private static final Point2D SECOND = new Point2D(190, 36);
+    /**
+     * Alternating trial endpoints, c near -0.8+0.156i (dendrite) and -0.12+0.74i (rabbit): points
+     * (135, 83) and (190, 36) of the original 280 × 192 map, at the same constants on the current map.
+     */
+    private static final Point2D FIRST = originalMapPoint(135, 83);
+    private static final Point2D SECOND = originalMapPoint(190, 36);
+
+    private static Point2D originalMapPoint(double x, double y) {
+        var grid = com.shangin.fractal.render.RenderGrid.from(FractalPreset.MANDELBROT.defaultViewport(), 280, 192);
+        var c = new JuliaParameters(grid.originReal() + grid.realStep() * x, grid.originImaginary() - grid.imaginaryStep() * y);
+        return new Point2D(JuliaExplorer.mapX(c), JuliaExplorer.mapY(c));
+    }
     private final Rectangle[] markers = new Rectangle[BITS];
+    /** Map-local position of the gesture's release as the map received it; FX thread only. */
+    private Point2D released;
     private final Map<Integer, InteractionLatency.Event> markerEvents = new HashMap<>();
     private final Set<Integer> observedCodes = new HashSet<>();
     private final List<String> rows = new ArrayList<>();
@@ -221,8 +232,8 @@ public final class JuliaExplorerLatencyBenchmark {
                             + "; physical=" + Math.round(view.getWidth() * stage.getOutputScaleX()) + "x"
                             + Math.round(view.getHeight() * stage.getOutputScaleY())
                             + "; iterations=" + view.sceneSnapshot().iterations()
-                            + "; first=" + JuliaExplorer.point(FIRST.getX(), FIRST.getY())
-                            + "; second=" + JuliaExplorer.point(SECOND.getX(), SECOND.getY())));
+                            + "; nominalFirst=" + JuliaExplorer.point(FIRST.getX(), FIRST.getY())
+                            + "; nominalSecond=" + JuliaExplorer.point(SECOND.getX(), SECOND.getY())));
                     boolean coldDrag = firstOpen && cold.equals("drag");
                     String openGesture = coldDrag ? "open-drag" : "open";
                     trial(config + openGesture + "," + (firstOpen ? "cold" : "open") + ",0,",
@@ -275,8 +286,12 @@ public final class JuliaExplorerLatencyBenchmark {
             awaitPulse(() -> screenBlack, 3, "Black marker reset was not observed; refusing stale screen timestamps");
         }
         fx(() -> { view.latency().arm(this::published); recording = true; return null; });
+        fx(() -> { released = null; return null; });
         gesture.perform();
-        JuliaParameters expected = JuliaExplorer.point(target.getX(), target.getY());
+        // Scene transforms round event coordinates to float precision: expect the point the map
+        // received. Opening without a drag keeps the start constant, set from the target itself.
+        JuliaParameters expected = fx(() -> released == null ? JuliaExplorer.point(target.getX(), target.getY())
+                : JuliaExplorer.point(released.getX(), released.getY()));
         Thread.sleep(50);
         // A GPU map keeps its last frame; a CPU map settles on the exact frame of the target.
         awaitPulse(() -> explorer.isShowing() && !explorer.isEditing() && view.isLatencyIdle()
@@ -300,6 +315,8 @@ public final class JuliaExplorerLatencyBenchmark {
         if (!opening && events.stream().noneMatch(e -> e.stage().equals("map_committed"))) {
             throw new IllegalStateException("Gesture did not commit");
         }
+        // The exact constant this trial reached; each '# target=' line precedes its trial's rows.
+        rows.add("# target=" + prefix + expected);
         for (var event : events) {
             rows.add(prefix + event.input() + "," + event.render() + "," + event.stage() + "," + event.nanos() + "," + event.durationNanos());
         }
@@ -354,8 +371,14 @@ public final class JuliaExplorerLatencyBenchmark {
         double screenX = screenPoint == null ? 0 : screenPoint.getX();
         double screenY = screenPoint == null ? 0 : screenPoint.getY();
         Point2D scenePoint = map.localToScene(point);
-        Event.fireEvent(map, new MouseEvent(type, scenePoint.getX(), scenePoint.getY(), screenX, screenY,
-                MouseButton.PRIMARY, 1, false, false, false, false, down, false, false, false, false, true, null));
+        javafx.event.EventHandler<MouseEvent> record = event -> released = new Point2D(event.getX(), event.getY());
+        if (type == MouseEvent.MOUSE_RELEASED) map.addEventFilter(type, record);
+        try {
+            Event.fireEvent(map, new MouseEvent(type, scenePoint.getX(), scenePoint.getY(), screenX, screenY,
+                    MouseButton.PRIMARY, 1, false, false, false, false, down, false, false, false, false, true, null));
+        } finally {
+            map.removeEventFilter(type, record);
+        }
     }
 
     private void awaitIdle() throws Exception {

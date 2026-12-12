@@ -5,16 +5,17 @@ import com.shangin.fractal.config.JuliaClickSpeed;
 /**
  * Moves the map point toward a clicked target with a smooth start and finish.
  * Cruise speed depends on changes in the published Julia frames and proximity to the
- * Mandelbrot set's boundary.
+ * Mandelbrot set's boundary. Distances and speeds are in pacing points: points of the
+ * original 280-point-wide parameter map, whatever size the map is drawn at.
  */
 final class JuliaFramePacing {
-    /** Cruise speed in quiet areas, in logical map points per second. */
+    /** Cruise speed in quiet areas, in pacing points per second. */
     static final double SPEED = 40;
-    /** Lowest cruise speed, where the frames change most, in logical map points per second. */
+    /** Lowest cruise speed, where the frames change most, in pacing points per second. */
     static final double MIN_SPEED = 10;
-    /** Speed on the Mandelbrot set's boundary, in logical map points per second. */
+    /** Speed on the Mandelbrot set's boundary, in pacing points per second. */
     static final double BOUNDARY_SPEED = 3;
-    /** Distance from the boundary, in logical map points, at which the boundary stops slowing the point. */
+    /** Distance from the boundary, in pacing points, at which the boundary stops slowing the point. */
     static final int BOUNDARY_RANGE = 8;
     static final double START_SECONDS = 0.14;
     static final double BRAKING_DISTANCE = 1.5;
@@ -101,9 +102,9 @@ final class JuliaFramePacing {
 
     /**
      * Returns how far to move this frame, never more than the remaining distance.
-     * {@code boundaryDistance} is the point's distance from the Mandelbrot set's boundary in map
+     * {@code boundaryDistance} is the point's distance from the Mandelbrot set's boundary in pacing
      * points, even when {@code remaining} uses a coarser gesture scale: within
-     * {@link #BOUNDARY_RANGE} map points it scales the cruise speed down to the boundary speed.
+     * {@link #BOUNDARY_RANGE} pacing points it scales the cruise speed down to the boundary speed.
      */
     double advance(double remaining, long elapsedNanos, double boundaryDistance) {
         if (remaining <= 0 || elapsedNanos <= 0) return 0;

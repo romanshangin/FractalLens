@@ -939,6 +939,13 @@ macOS and the JavaFX fallback.
   **Preview** and primary **Export…**. Show contextual guidance until two
   distinct points exist. Verify switching modes keeps the draft and that
   map scaling preserves coordinate mapping and movement speed.
+  Accepted deviation (owner decision, 2026-12-11): the map stays one JavaFX
+  window, so its controls, including the **Explore / Path** segmented
+  control, are JavaFX controls styled after macOS (system accent, spacing)
+  on every platform, with no AppKit control or SF Symbol. Acceptance checks
+  this styled control instead of a native one. A native `NSSegmentedControl`
+  over the JavaFX window, with its Tab-focus hand-off and JavaFX fallback, is
+  deferred.
 - [ ] **UX-4. Edit precise keyframe coordinates.** Show **Point i of n**,
   previous/next, add from current Julia and remove controls. Keep click to
   append or select, drag to move and Shift-drag at one-tenth sensitivity.

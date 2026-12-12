@@ -1,6 +1,5 @@
 package com.shangin.fractal.ui;
 
-import com.shangin.fractal.config.JuliaClickSpeed;
 import com.shangin.fractal.render.JuliaVideoBoundaryField;
 import com.shangin.fractal.scene.JuliaParameters;
 import com.shangin.fractal.scene.JuliaVideo;
@@ -11,6 +10,7 @@ import com.shangin.fractal.scene.VideoFormat;
 import com.shangin.fractal.scene.VideoRenderQuality;
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
@@ -20,7 +20,7 @@ import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.ToggleButton;
+import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -31,28 +31,33 @@ import javafx.stage.Window;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.function.Supplier;
 
-/** Edits map keyframes and plays a transient preview without changing the committed scene. */
+/**
+ * The map's Path mode: edits keyframes and plays a transient preview without changing the
+ * committed scene.
+ */
 final class JuliaVideoPathEditor {
-    private static final int PREVIEW_SECONDS = 5;
     private static final int PREVIEW_FPS = 30;
     private static final int POINT_RADIUS = 5;
     private static final int HIT_RADIUS = 8;
     private static final double SELECTION_RING_RADIUS = 7.5;
+    private static final PseudoClass INVALID = PseudoClass.getPseudoClass("invalid");
 
     private final FractalView view;
-    private final Supplier<JuliaClickSpeed> moveSpeed;
     private final Canvas overlay = new Canvas(JuliaExplorer.WIDTH, JuliaExplorer.HEIGHT);
-    private final ToggleButton mode = new ToggleButton("Edit path");
+    private final TextField duration = new TextField();
+    private final Label durationError = new Label();
     private final Button preview = new Button("Preview");
     private final Button export = new Button("Export…");
     private final Button remove = new Button("Remove point");
     private final Button clear = new Button("Clear Path");
     private final CheckBox slowdown = new CheckBox("Slow near boundary");
     private final Label status = new Label();
-    private final VBox controls;
+    private final VBox details;
+    private final HBox actions;
     private final JuliaVideoPathDraft draft;
+    private boolean active;
+    private Runnable contentChanged = () -> {};
     private JuliaVideoPath path;
     private boolean dragging;
     private double grabX;
@@ -71,15 +76,12 @@ final class JuliaVideoPathEditor {
         }
     };
 
-    JuliaVideoPathEditor(FractalView view, JuliaVideoPathDraft draft, JuliaVideoExportWindow exportWindow,
-                         Supplier<JuliaClickSpeed> moveSpeed) {
+    JuliaVideoPathEditor(FractalView view, JuliaVideoPathDraft draft, JuliaVideoExportWindow exportWindow) {
         this.view = view;
         this.draft = draft;
-        this.moveSpeed = moveSpeed;
         overlay.setId("julia-video-path");
         overlay.setMouseTransparent(true);
         overlay.setVisible(false);
-        mode.setId("julia-video-edit-path");
         preview.setId("julia-video-preview");
         export.setId("julia-video-export");
         remove.setId("julia-video-remove-point");
@@ -89,21 +91,48 @@ final class JuliaVideoPathEditor {
         slowdown.selectedProperty().addListener((observable, before, enabled) -> draft.setBoundarySlowdown(enabled));
         status.setId("julia-video-path-status");
         status.setWrapText(true);
-        status.setMaxWidth(JuliaExplorer.WIDTH);
-        var buttons = new HBox(8, remove, preview, export);
-        buttons.setAlignment(Pos.CENTER_RIGHT);
+        status.setMinHeight(Region.USE_PREF_SIZE);
+        status.getStyleClass().add("path-status");
+        HBox.setHgrow(status, Priority.ALWAYS);
+        status.setMaxWidth(Double.MAX_VALUE);
+        var selection = new HBox(8, status, remove);
+        selection.setAlignment(Pos.CENTER_LEFT);
+
+        var durationLabel = new Label("Duration");
+        durationLabel.getStyleClass().add("speed-label");
+        durationLabel.setLabelFor(duration);
+        duration.setId("julia-video-duration");
+        duration.setAccessibleText("Duration in seconds");
+        duration.setPrefColumnCount(5);
+        duration.setText(draft.previewDuration());
+        duration.textProperty().addListener((observable, before, after) -> {
+            draft.setPreviewDuration(after);
+            updateControls();
+        });
+        var seconds = new Label("seconds");
+        seconds.getStyleClass().add("coordinate-caption");
+        var timing = new HBox(6, durationLabel, duration, seconds);
+        timing.setAlignment(Pos.BASELINE_LEFT);
+        durationError.setId("julia-video-duration-error");
+        durationError.getStyleClass().add("field-error");
+        durationError.setWrapText(true);
+        durationError.setMinHeight(Region.USE_PREF_SIZE);
+
         var spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         var options = new HBox(8, slowdown, spacer, clear);
         options.setAlignment(Pos.CENTER_LEFT);
-        controls = new VBox(6, buttons, options, status);
-        controls.setVisible(false);
-        controls.setManaged(false);
+        export.getStyleClass().add("primary");
+        actions = new HBox(8, preview, export);
+        actions.setAlignment(Pos.CENTER_RIGHT);
+        details = new VBox(6, selection, timing, durationError, options);
+        show(false);
+        status.textProperty().addListener((observable, before, after) -> contentChanged.run());
         preview.setOnAction(event -> {
             if (isPreviewing()) stop(true);
             else preparePreview();
         });
-        preview.setTooltip(new Tooltip("Play the path at the selected move speed."));
+        preview.setTooltip(new Tooltip("Play the path in the main window for the selected duration."));
         export.setOnAction(event -> exportWindow.show(
                 new JuliaVideoExportWindow.JobSnapshot(view.sceneSnapshot(), path, timing(),
                         view.juliaVideoDraftGpu())));
@@ -112,18 +141,29 @@ final class JuliaVideoPathEditor {
         refresh();
     }
 
-    ToggleButton modeButton() { return mode; }
-    VBox controls() { return controls; }
+    /** Selected-point, timing and boundary controls shown below the map in Path mode. */
+    VBox details() { return details; }
+    /** Preview and Export, which the panel shows at its bottom in Path mode. */
+    HBox actions() { return actions; }
     Canvas overlay() { return overlay; }
-    boolean isActive() { return mode.isSelected(); }
+    /** Runs after the status text or the controls change, which can change the rows' height. */
+    void setOnContentChanged(Runnable action) { contentChanged = action; }
+    boolean isActive() { return active; }
     boolean isPreviewing() { return preparation != null || timeline != null; }
 
-    void modeChanged() {
-        if (!isActive()) stop(true);
+    /** Switches between Path mode and Explore mode. Leaving Path stops a preview and keeps the draft. */
+    void setActive(boolean active) {
+        if (this.active == active) return;
+        this.active = active;
+        if (!active) stop(true);
         dragging = false;
-        overlay.setVisible(isActive());
-        controls.setVisible(isActive());
-        controls.setManaged(isActive());
+        show(active);
+    }
+
+    private void show(boolean visible) {
+        overlay.setVisible(visible);
+        details.setVisible(visible);
+        details.setManaged(visible);
     }
 
     void press(double x, double y) {
@@ -218,7 +258,7 @@ final class JuliaVideoPathEditor {
         else if (draft.selected() >= 0) {
             status.setText("Point " + (draft.selected() + 1) + " of " + draft.size());
         }
-        else status.setText("Click to add a point. Drag to move it.");
+        else status.setText(draft.size() + " points");
     }
 
     private void drawOverlay() {
@@ -267,12 +307,37 @@ final class JuliaVideoPathEditor {
     }
 
     private void updateControls() {
-        preview.setDisable(path == null);
+        String invalidDuration = durationMessage();
+        durationError.setText(invalidDuration);
+        durationError.setVisible(invalidDuration != null);
+        durationError.setManaged(invalidDuration != null);
+        duration.pseudoClassStateChanged(INVALID, invalidDuration != null);
+        preview.setDisable(path == null || !isPreviewing() && invalidDuration != null);
         preview.setText(isPreviewing() ? "Stop" : "Preview");
         export.setDisable(path == null || isPreviewing());
         slowdown.setDisable(isPreviewing());
+        duration.setDisable(isPreviewing());
         remove.setDisable(draft.selected() < 0 || isPreviewing());
         clear.setDisable(draft.isEmpty() || isPreviewing());
+        contentChanged.run();
+    }
+
+    /** The entered preview duration, or {@code null} while the draft is invalid. */
+    private BigDecimal previewSeconds() {
+        try {
+            return JuliaVideoExportSettings.seconds(duration.getText());
+        } catch (JuliaVideoExportSettings.InvalidInput invalid) {
+            return null;
+        }
+    }
+
+    private String durationMessage() {
+        try {
+            JuliaVideoExportSettings.seconds(duration.getText());
+            return null;
+        } catch (JuliaVideoExportSettings.InvalidInput invalid) {
+            return invalid.getMessage();
+        }
     }
 
     private JuliaVideoTiming timing() {
@@ -284,8 +349,7 @@ final class JuliaVideoPathEditor {
     private void preparePreview() {
         dragging = false;
         // The live view supplies its own render size. Output settings do not affect the timeline.
-        JuliaVideo video = new JuliaVideo(view.sceneSnapshot(), path, timing(), BigDecimal.valueOf(PREVIEW_SECONDS),
-                PREVIEW_FPS, JuliaVideo.MIN_SIDE, JuliaVideo.MIN_SIDE, VideoRenderQuality.BASE,
+        JuliaVideo video = new JuliaVideo(view.sceneSnapshot(), path, timing(), previewSeconds(), PREVIEW_FPS, JuliaVideo.MIN_SIDE, JuliaVideo.MIN_SIDE, VideoRenderQuality.BASE,
                 VideoFormat.GIF);
         preparation = Thread.ofVirtual().unstarted(() -> buildTimeline(video));
         view.pauseColorCycleForJuliaVideoPreview();
@@ -323,11 +387,8 @@ final class JuliaVideoPathEditor {
         boolean ready = !view.hasPendingMainViewRender() && view.isLatencyIdle();
         int last = timeline.frameCount() - 1;
         if (submittedFrame >= 0 && submittedFrame < last) {
-            // Start the clock once the first frame is ready. Advance it even while later renders
-            // are busy, applying a speed change only to elapsed time since the previous pulse.
-            if (lastPlaybackPulseNanos != 0) {
-                elapsedTimelineNanos += (now - lastPlaybackPulseNanos) * moveSpeed.get().multiplier();
-            }
+            // Start the clock once the first frame is ready. Advance it even while later renders are busy.
+            if (lastPlaybackPulseNanos != 0) elapsedTimelineNanos += now - lastPlaybackPulseNanos;
             if (lastPlaybackPulseNanos != 0 || ready) lastPlaybackPulseNanos = now;
         }
         if (!ready) return;

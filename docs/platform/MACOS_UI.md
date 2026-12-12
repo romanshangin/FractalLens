@@ -1332,20 +1332,34 @@ and is colored again whenever those settings change while it is open (Animate
 Palette's moving offset is not followed). Until its CPU
 preview is ready, the map shows the palette's first color.
 The window uses the standard title bar and follows the system appearance and
-accent color. The map is inset from the window edges.
-Above the map, **Re** and **Im** show the Mandelbrot marker's current coordinates
+accent color. The map is 360 × 247 logical points, inset from the window edges,
+and shows the default Mandelbrot view (center −0.75, vertical span 2.4).
+An **Explore / Path** segmented control above the map switches modes; one
+segment is always selected. The segments are one Tab stop, and the arrow
+keys switch between them. The panel keeps its
+width in both modes; its height follows the rows of the selected mode. The
+control is drawn by JavaFX in the macOS style (system accent for focus, no
+AppKit control or SF Symbol inside the JavaFX window) and is the same on other
+platforms; this is an accepted deviation from native controls (see UX-3 in
+[`ROADMAP.md`](../../ROADMAP.md)). Switching modes keeps the path draft, its selection, duration and
+**Slow near boundary**; leaving Path stops a running preview.
+In **Explore**, below the map, **Re** and **Im** show the Mandelbrot marker's current coordinates
 to three decimal places. The marker and coordinates follow the visible Julia
 frame, including while a click, drag, undo, or redo is waiting for rendering.
 Large off-map values use scientific notation.
-**Move speed** below the map offers **Very slow** (0.25×), **Slow** (0.5×),
+**Move speed**, at the bottom in Explore, offers **Very slow** (0.25×), **Slow** (0.5×),
 **Default** (1×), **Fast** (2×), and **Very fast** (4×). The selection is an
-application preference. It takes effect on the next map click and can change
-the speed of a path preview while it plays. Each preset keeps
+application preference. It takes effect on the next map click and does not
+affect path previews. Each preset keeps
 the adaptive slowdowns and smooth start and finish. For every preset, cruise
 time grows in proportion to distance under comparable rendering conditions.
 The speeds below are for **Default**. Other presets multiply them by their
 selected factor, including the reduced speeds near the boundary and where
 the Julia image changes quickly.
+Speeds and distances of clicks and of the boundary slowdown are measured in
+points of the original 280 × 192 map (2.4/191 parameter units each, about
+1.29 points of the current map), so the speed in the parameter plane does not
+depend on the map's drawn size; "map points" below means these points.
 In quiet areas the point moves at 40 logical map points per second. With
 **Default**, 72 points take about 2.0 s at 60–120 Hz, including acceleration
 and braking. Where the displayed Julia frames change quickly, measured on edges
@@ -1395,29 +1409,37 @@ Escape or closing the map during a click or drag commits the last visible point.
 
 #### Julia parameter video path
 
-Choose **Edit path** to draft a Julia video path on this map. Click an empty
+Choose **Path** to draft a Julia video path on this map. Re/Im and **Move
+speed** give way to the path controls. Until the path has two distinct
+keyframes, a hint asks for them; then the row shows **Point i of n** for the
+selected keyframe (or the number of points) beside **Remove point**. Click an empty
 part of the map to add a keyframe to the end of the path. Select and drag a
-keyframe to move it, or use **Remove point**, Delete, or Backspace to remove it.
+keyframe to move it, or use **Remove point**, Delete, or Backspace (outside the
+duration field) to remove it.
 Clicking near multiple keyframes selects the nearest one. A gold outline marks
 the selected keyframe, even when it overlaps the live Julia marker. The line
 follows the spline through the keyframes in the order they were added.
 
 The main window keeps the draft for the session, independently of the map:
-the keyframes, the selected keyframe and **Slow near boundary**. Turning off
-**Edit path**, closing and reopening the map, switching to another fractal and
-back to Julia, or recovering from a render failure keeps it. The last accepted
-export settings, including the duration, are kept by the same window. **Clear
-Path** removes every keyframe after a confirmation; Cancel, the default button,
-and Escape keep the draft unchanged, while **Slow near boundary** stays set.
-The draft ends with its main window. An export already in progress renders the
-path it started with, so editing or clearing the draft does not affect it.
+the keyframes, the selected keyframe, **Slow near boundary** and the
+**Duration** text, kept as entered even while invalid. Choosing **Explore**,
+closing and reopening the map, switching to another fractal and back to Julia,
+or recovering from a render failure keeps it. The last accepted export
+settings, including the export's own duration, are kept by the same window.
+**Clear Path** removes every keyframe after a confirmation; Cancel, the default
+button, and Escape keep the draft unchanged, while **Slow near boundary** and
+**Duration** stay set. The draft ends with its main window. An export already
+in progress renders the path it started with, so editing or clearing the draft
+does not affect it.
 
-**Preview** plays the draft in the main Julia view using a five-second timeline
-sampled at 30 fps. **Move speed** scales how quickly playback moves through
-that timeline. At a constant preset it takes about 20 seconds at **Very slow**,
-five seconds at **Default**, or 1.25 seconds at **Very fast** when rendering
-keeps up. You can change the preset during playback. Export uses the duration
-and frame rate from its own settings. **Slow near boundary** uses the video job's
+**Duration** (5 seconds by default) sets the preview's length. It accepts the
+same values as the export dialog, more than 0 and up to 3600 seconds with up
+to nine decimal places; an invalid entry stays in the field with an inline
+message and disables **Preview** until corrected. The secondary **Preview**
+button plays the draft in the main Julia view along the timeline for that
+duration, sampled at 30 fps; the duration cannot change during playback.
+The primary **Export…** button opens the export settings, which still use
+their own duration and frame rate. **Slow near boundary** uses the video job's
 Mandelbrot boundary field. Slow renders may skip intermediate frames while
 keeping both endpoints. **Stop** or Escape ends playback and restores the
 committed Julia view, as does finishing playback or closing the map. A new
@@ -1427,8 +1449,7 @@ playback leave scene history unchanged.
 
 #### Export a Julia parameter video
 
-After adding at least two distinct keyframes, choose **Export…** from **Edit
-path**. The macOS sheet or its JavaFX fallback lets you choose a frame size
+After adding at least two distinct keyframes, choose **Export…** in **Path**. The macOS sheet or its JavaFX fallback lets you choose a frame size
 (720p, 1080p, 1440p, 4K, or Custom), duration, frame rate, and Base,
 Antialiased or Fast GPU draft render quality. It shows the rounded frame count,
 actual duration, and estimated storage. The job uses the current Julia scene and

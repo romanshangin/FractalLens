@@ -9,10 +9,11 @@ import java.util.Objects;
 
 /**
  * The Julia video path a main window keeps for its session, independently of the parameter
- * map: the ordered keyframes, the selected keyframe and the motion options. Closing and
+ * map: the ordered keyframes, the selected keyframe, the motion options and the text of Path's
+ * preview duration, kept as entered so an invalid entry stays correctable. Closing and
  * reopening the map, switching away from Julia and back, or recovering from a render failure
- * therefore keeps the draft. Export settings, including the duration, belong to the window's
- * {@link JuliaVideoExportWindow}, which outlives the map in the same way. Exports copy the path
+ * therefore keeps the draft. Export settings, including the export's own duration, belong to the
+ * window's {@link JuliaVideoExportWindow}, which outlives the map in the same way. Exports copy the path
  * into an immutable {@link JuliaVideoPath}, so later edits never reach a running export.
  * FX thread only.
  */
@@ -20,6 +21,18 @@ final class JuliaVideoPathDraft {
     private final List<JuliaParameters> points = new ArrayList<>();
     private int selected = -1;
     private boolean boundarySlowdown;
+    private String previewDuration = DEFAULT_PREVIEW_DURATION;
+
+    /** Path's preview duration in seconds until the user edits it. */
+    static final String DEFAULT_PREVIEW_DURATION = "5";
+
+    String previewDuration() {
+        return previewDuration;
+    }
+
+    void setPreviewDuration(String text) {
+        previewDuration = Objects.requireNonNull(text);
+    }
 
     List<JuliaParameters> points() {
         return List.copyOf(points);
