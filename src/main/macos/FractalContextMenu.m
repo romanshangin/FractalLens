@@ -154,3 +154,18 @@ JNIEXPORT void JNICALL Java_com_shangin_fractal_ui_MacContextMenu_dispose
     [NSObject cancelPreviousPerformRequestsWithTarget:session];
     if (session.tracking) [session.menu cancelTrackingWithoutAnimation];
 }
+
+// Keep Glass's owned window at its normal level. Allow it in the owner's
+// full-screen Space without floating above windows from other applications.
+JNIEXPORT void JNICALL Java_com_shangin_fractal_ui_MacContextMenu_configureUtilityWindow
+(JNIEnv *env, jclass type, jlong windowHandle, jlong ownerHandle) {
+    (void)type;
+    if (!requireMainThread(env)) return;
+    NSWindow *window = (__bridge NSWindow *)(void *)(intptr_t)windowHandle;
+    NSWindow *owner = (__bridge NSWindow *)(void *)(intptr_t)ownerHandle;
+    NSWindowCollectionBehavior behavior = window.collectionBehavior;
+    behavior &= ~(NSWindowCollectionBehaviorFullScreenPrimary | NSWindowCollectionBehaviorFullScreenNone);
+    window.collectionBehavior = behavior | NSWindowCollectionBehaviorFullScreenAuxiliary;
+    window.hidesOnDeactivate = YES;
+    if (window.parentWindow != owner) [owner addChildWindow:window ordered:NSWindowAbove];
+}

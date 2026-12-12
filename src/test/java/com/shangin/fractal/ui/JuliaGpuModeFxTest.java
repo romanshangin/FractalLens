@@ -603,7 +603,7 @@ class JuliaGpuModeFxTest {
             });
             awaitCondition(() -> fx(window.view::isLatencyIdle));
             fx(() -> {
-                assertEquals(javafx.stage.StageStyle.DECORATED, map.getStyle());
+                assertEquals(javafx.stage.StageStyle.UTILITY, map.getStyle());
                 assertEquals(javafx.stage.Modality.NONE, map.getModality());
                 assertSame(window.stage, map.getOwner());
                 var badge = (RenderModeIndicator) window.view.getChildrenUnmodifiable().get(1);
@@ -1213,6 +1213,91 @@ class JuliaGpuModeFxTest {
     }
 
     @Test
+    void cpuPreviewFailureRestoresCommittedPixelsAndKeepsDraftPausedUntilRetry() throws Exception {
+        var failure = new IllegalStateException("injected CPU preview failure");
+        var backend = new CountingBackend();
+        try (var window = new MainWindow(new JuliaCpuPreview(backend))) {
+            window.runtime.setAvailable(false);
+            var surface = fx(() -> (FractalSurface) window.view.getChildrenUnmodifiable().getFirst());
+            var original = fx(window.view::sceneSnapshot);
+            var pixels = fx(() -> displayed(surface));
+            var error = new AtomicReference<Throwable>();
+            var map = openExplorer(window);
+            fx(() -> {
+                window.view.setOnRenderError(error::set);
+                ((ToggleButton) map.getScene().lookup("#julia-video-edit-path")).fire();
+                clickMap(map.map(), 45, 40);
+                clickMap(map.map(), 230, 110);
+                window.view.setOnRenderingChanged(active -> {
+                    if (!active && !original.juliaParameters().equals(window.view.displayedJuliaPoint())) {
+                        window.view.setOnRenderingChanged(ignored -> {});
+                        backend.nextFailure.set(failure);
+                    }
+                });
+                ((Button) map.getScene().lookup("#julia-video-preview")).fire();
+                return null;
+            });
+            awaitCondition(() -> error.get() != null);
+            assertSame(failure, error.get());
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.hasExportableFrame()));
+            fx(() -> {
+                assertTrue(map.isShowing() && map.isPaused());
+                assertFalse(map.isPreviewingVideo());
+                var reason = (Label) map.getScene().lookup("#julia-map-pause");
+                assertTrue(reason.isVisible());
+                assertEquals("Render failed. Retry via Render > Explore…", reason.getText());
+                assertEquals(original, window.view.sceneSnapshot());
+                assertEquals(original.juliaParameters(), window.view.displayedJuliaPoint());
+                assertArrayEquals(pixels, displayed(surface));
+                return null;
+            });
+            assertSame(map, openExplorer(window));
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && !map.isPaused()));
+            fx(() -> {
+                assertFalse(map.map().isDisabled());
+                assertFalse(map.getScene().lookup("#julia-video-export").isDisabled());
+                var overlay = (Canvas) map.getScene().lookup("#julia-video-path");
+                assertEquals(Color.GOLD, overlay.snapshot(null, null).getPixelReader().getColor(230, 110));
+                ((Button) map.getScene().lookup("#julia-video-preview")).fire();
+                return null;
+            });
+            awaitCondition(() -> fx(() -> map.isPreviewingVideo()
+                    && !original.juliaParameters().equals(window.view.displayedJuliaPoint())));
+        }
+    }
+
+    @Test
+    void synchronousGpuLossDuringDragDoesNotReplayAbandonedPoint() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.showsJuliaGpuFrame()));
+            var original = fx(window.view::displayedJuliaPoint);
+            fx(() -> {
+                var map = explorer.map();
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 100, 90, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 220, 90, true));
+                window.runtime.setAvailable(false);
+                explorer.advanceFrame(System.nanoTime());
+                assertTrue(window.view.explorerOnCpu());
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.hasExportableFrame()));
+            double x = Math.rint(JuliaExplorer.mapX(original)) - 3;
+            double y = Math.rint(JuliaExplorer.mapY(original));
+            fx(() -> {
+                assertEquals(original, window.view.displayedJuliaPoint());
+                clickMap(explorer.map(), x, y);
+                // The first click pulse sets the clock without submitting a frame.
+                explorer.advanceFrame(System.nanoTime());
+                assertTrue(window.view.isLatencyIdle(), "The abandoned drag point was resubmitted");
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.hasExportableFrame()
+                    && JuliaExplorer.point(x, y).equals(window.view.displayedJuliaPoint())));
+        }
+    }
+
+    @Test
     void changingMainViewSettingsStopsVideoPreviewAndRendersTheNewScene() throws Exception {
         try (var window = new MainWindow()) {
             var original = fx(window.view::sceneSnapshot);
@@ -1480,7 +1565,7 @@ class JuliaGpuModeFxTest {
                 root.fireEvent(pointer(root, MouseEvent.MOUSE_RELEASED, 170, 110, false));
                 return null;
             });
-            awaitCondition(() -> fx(() -> !map.isShowing() && window.view.isLatencyIdle()));
+            awaitCondition(() -> fx(() -> map.isPaused() && window.view.isLatencyIdle()));
             fx(() -> {
                 assertNull(errors.get());
                 assertTrue(window.view.hasExportableFrame());
@@ -1614,7 +1699,8 @@ class JuliaGpuModeFxTest {
                 var published = JuliaExplorer.point(marker.getCenterX(), marker.getCenterY());
                 window.view.applyScene(replacement);
                 assertEquals(replacement, window.view.sceneSnapshot());
-                assertEquals(!histogram, map.isShowing());
+                assertTrue(map.isShowing());
+                assertEquals(histogram, map.isPaused());
                 if (!histogram) {
                     assertEquals(published, JuliaExplorer.point(marker.getCenterX(), marker.getCenterY()));
                     assertMapCoordinates(root, published);
@@ -1657,7 +1743,7 @@ class JuliaGpuModeFxTest {
                 window.view.setIterations(iterations);
                 return null;
             });
-            awaitCondition(() -> fx(() -> !map.isShowing() && window.view.isLatencyIdle()));
+            awaitCondition(() -> fx(() -> map.isShowing() && window.view.isLatencyIdle()));
             fx(() -> {
                 assertNull(errors.get());
                 assertFalse(window.view.juliaGpu());
@@ -1669,40 +1755,148 @@ class JuliaGpuModeFxTest {
         }
     }
 
-    @Test
-    void parameterMapClosesOnGpuRefusalWithoutRenderingOnCpu() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"refusal", "exception", "disable"})
+    void mapKeepsDraftAndContinuesOnCpu(String cause) throws Exception {
         try (var window = new MainWindow()) {
-            int cpuCalls = window.cpu.calls.get();
-            var errors = new AtomicReference<Throwable>();
-            var map = fx(() -> {
-                window.view.setOnRenderError(errors::set);
-                window.item("Render", JuliaExplorer.TITLE).fire();
-                return javafx.stage.Window.getWindows().stream().filter(JuliaExplorer.class::isInstance)
-                        .map(JuliaExplorer.class::cast).findFirst().orElseThrow();
-            });
+            var map = openExplorer(window);
             awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.showsJuliaGpuFrame()));
             var initial = fx(window.view::sceneSnapshot);
-            window.runtime.setEmptyResult(true);
+            var errors = new AtomicReference<Throwable>();
             fx(() -> {
-                var root = map.map();
-                root.fireEvent(pointer(root, MouseEvent.MOUSE_PRESSED, 170, 110, true));
-                root.fireEvent(pointer(root, MouseEvent.MOUSE_RELEASED, 170, 110, false));
+                window.view.setOnRenderError(errors::set);
+                var mode = (ToggleButton) map.getScene().lookup("#julia-video-edit-path");
+                mode.fire();
+                clickMap(map.map(), 50, 60);
+                clickMap(map.map(), 120, 80);
+                mode.fire();
+                if (cause.equals("disable")) {
+                    var gpu = (CheckMenuItem) window.item("Render", MainMenuBar.JULIA_GPU_TITLE);
+                    gpu.setSelected(false);
+                    gpu.fire();
+                } else {
+                    if (cause.equals("refusal")) window.runtime.setEmptyResult(true);
+                    else window.runtime.setFailure(new IllegalStateException("injected map failure"));
+                    clickMap(map.map(), 170, 110);
+                }
                 return null;
             });
-            awaitCondition(() -> fx(() -> !map.isShowing() && window.view.isLatencyIdle() && errors.get() != null));
-            assertEquals(cpuCalls, window.cpu.calls.get());
-            assertEquals(initial, fx(window.view::sceneSnapshot));
-            // The refusal left the GPU unavailable: the map opens again on the CPU.
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.explorerOnCpu()
+                    && window.view.hasExportableFrame()));
             fx(() -> {
-                var item = window.item("Render", JuliaExplorer.TITLE);
-                assertFalse(item.isDisable());
-                item.fire();
-                assertTrue(window.view.explorerOnCpu());
-                javafx.stage.Window.getWindows().stream().filter(JuliaExplorer.class::isInstance)
-                        .map(JuliaExplorer.class::cast).findFirst().orElseThrow().close();
+                assertNull(errors.get());
+                assertTrue(map.isShowing());
+                assertFalse(window.view.juliaGpu());
+                assertEquals(initial, window.view.sceneSnapshot());
+                assertMapCoordinates(map.map(), initial.juliaParameters());
+                var mode = (ToggleButton) map.getScene().lookup("#julia-video-edit-path");
+                mode.fire();
+                assertFalse(map.getScene().lookup("#julia-video-export").isDisabled());
+                mode.fire();
+                clickMap(map.map(), 160, 110);
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.view.hasExportableFrame() && window.view.isLatencyIdle()
+                    && window.view.sceneSnapshot().juliaParameters().equals(JuliaExplorer.point(160, 110))));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void ownedMapSurvivesFocusClicksAndPause(boolean dark) throws Exception {
+        try (var window = new MainWindow()) {
+            var map = openExplorer(window);
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && map.isFocused() && mapVisible(map)));
+            fx(() -> {
+                map.getScene().getPreferences().setColorScheme(dark ? ColorScheme.DARK : ColorScheme.LIGHT);
+                assertSame(window.stage, map.getOwner());
+                assertEquals(Modality.NONE, map.getModality());
+                assertEquals(javafx.stage.StageStyle.UTILITY, map.getStyle());
+                assertFalse(map.isAlwaysOnTop());
+                window.stage.toFront();
+                window.stage.requestFocus();
+                for (int i = 0; i < 3; ++i) {
+                    window.view.fireEvent(pointer(window.view, MouseEvent.MOUSE_PRESSED, 15, 20, true));
+                    window.view.fireEvent(pointer(window.view, MouseEvent.MOUSE_RELEASED, 15, 20, false));
+                }
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.stage.isFocused() && mapVisible(map)));
+            var other = fx(() -> {
+                var stage = new Stage();
+                stage.setScene(new Scene(new Pane(), 160, 100));
+                stage.show();
+                stage.requestFocus();
+                return stage;
+            });
+            try {
+                awaitCondition(() -> fx(() -> other.isFocused() && !map.isAlwaysOnTop()));
+            } finally {
+                fx(() -> { other.close(); return null; });
+            }
+            assertSame(map, openExplorer(window));
+            awaitCondition(() -> fx(() -> map.isFocused() && !map.isAlwaysOnTop()));
+            fx(() -> {
+                assertEquals(1, Window.getWindows().stream().filter(JuliaExplorer.class::isInstance).count());
+                clickMap(map.map(), 145, 80);
+                clickMap(map.map(), 160, 110);
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle()
+                    && window.view.sceneSnapshot().juliaParameters().equals(JuliaExplorer.point(160, 110))));
+            fx(() -> { window.view.setHistogramColoring(true); return null; });
+            awaitCondition(() -> fx(() -> {
+                var reason = map.getScene().lookup("#julia-map-pause");
+                return window.view.isLatencyIdle() && reason.isVisible()
+                        && reason.localToScene(reason.getLayoutBounds()).getMaxY() <= map.getScene().getHeight();
+            }));
+            fx(() -> {
+                assertTrue(map.isShowing());
+                assertTrue(map.map().isDisabled());
+                var reason = (Label) map.getScene().lookup("#julia-map-pause");
+                assertTrue(reason.isVisible() && reason.getText().contains("Histogram"));
+                assertEquals(JuliaExplorer.HEIGHT, map.map().getHeight());
+                assertTrue(reason.localToScene(reason.getLayoutBounds()).getMinY()
+                        >= map.map().localToScene(map.map().getLayoutBounds()).getMaxY());
+                window.view.setHistogramColoring(false);
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && !map.isPaused()));
+            fx(() -> {
+                assertFalse(map.map().isDisabled());
+                map.map().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE,
+                        false, false, false, false));
+                assertFalse(map.isShowing());
                 return null;
             });
         }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "fractal.fx.fullscreen", matches = "true")
+    void mapRemainsVisibleAboveFullScreenOwner() throws Exception {
+        try (var window = new MainWindow()) {
+            var map = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            fx(() -> {
+                window.stage.setFullScreenExitHint("");
+                window.stage.requestFocus();
+                window.stage.setFullScreen(true);
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.stage.isFullScreen() && window.stage.getWidth() > 500
+                    && window.view.isLatencyIdle() && window.stage.isFocused() && mapVisible(map)));
+            assertSame(map, openExplorer(window));
+            awaitCondition(() -> fx(() -> map.isFocused() && window.stage.isFullScreen() && mapVisible(map)));
+            fx(() -> { window.stage.setFullScreen(false); return null; });
+            awaitCondition(() -> fx(() -> !window.stage.isFullScreen() && window.stage.getWidth() < 500
+                    && window.view.isLatencyIdle() && mapVisible(map)));
+        }
+    }
+
+    private static boolean mapVisible(JuliaExplorer map) {
+        return map.isShowing() && (!System.getProperty("os.name").startsWith("Mac")
+                || AppKitMenuProbe.visibleAboveOwner(map.getTitle(), ((Stage) map.getOwner()).getTitle()));
     }
 
     @Test
@@ -2188,7 +2382,8 @@ class JuliaGpuModeFxTest {
                     window.runtime.release();
                 }
             }
-            awaitCondition(() -> fx(() -> !map.isShowing() && window.view.isLatencyIdle()));
+            awaitCondition(() -> fx(() -> !window.view.juliaGpu() && window.view.isLatencyIdle()));
+            assertEquals(!escape, fx(map::isShowing));
             fx(() -> {
                 assertNull(errors.get());
                 var surface = (FractalSurface) window.view.getChildrenUnmodifiable().getFirst();
@@ -2224,7 +2419,7 @@ class JuliaGpuModeFxTest {
                     && (window.view.hasExportableFrame() || errors.get() != null)));
             fx(() -> {
                 assertNull(errors.get());
-                assertFalse(map.isShowing());
+                assertEquals(mapOpen, map.isShowing());
                 var surface = (FractalSurface) window.view.getChildrenUnmodifiable().getFirst();
                 assertEquals(PalettePreset.FIRE.stops(), window.view.sceneSnapshot().coloring().paletteStops());
                 assertEquals(window.view.sceneSnapshot(), surface.completedRender().scene());
@@ -2373,10 +2568,18 @@ class JuliaGpuModeFxTest {
         MainMenuBar menuBar;
 
         MainWindow() throws Exception {
+            this(null);
+        }
+
+        MainWindow(JuliaCpuPreview preview) throws Exception {
             var bookmarks = java.nio.file.Files.createTempDirectory("fractallens-julia-gpu-bookmarks");
             fx(() -> {
                 stage = new Stage();
-                view = new FractalView(JULIA, false, new FractalRenderService(cpu, runtime));
+                stage.setTitle("Julia test owner");
+                var service = new FractalRenderService(cpu, runtime);
+                view = preview == null ? new FractalView(JULIA, false, service)
+                        : new FractalView(JULIA, true, false,
+                                surface -> new FractalRenderController(surface, service, preview));
                 menuBar = new MainMenuBar(stage, view, JULIA, () -> {},
                         new com.shangin.fractal.app.BookmarkStore(bookmarks));
                 BorderPane root = new BorderPane(view);
@@ -2585,11 +2788,14 @@ class JuliaGpuModeFxTest {
     private static final class CountingBackend implements RenderBackend {
         private final DirectDoubleRenderBackend direct = new DirectDoubleRenderBackend();
         final AtomicInteger calls = new AtomicInteger();
+        final AtomicReference<RuntimeException> nextFailure = new AtomicReference<>();
 
         @Override
         public RenderFrame render(RenderFrame frame, BooleanSupplier cancelled, Consumer<RenderRegion> region,
                                   Consumer<TileTimingStats> timings) throws InterruptedException {
             calls.incrementAndGet();
+            var failure = nextFailure.getAndSet(null);
+            if (failure != null) throw failure;
             return direct.render(frame, cancelled, region, timings);
         }
 

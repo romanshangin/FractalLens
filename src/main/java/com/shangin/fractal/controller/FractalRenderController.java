@@ -116,6 +116,7 @@ public final class FractalRenderController implements AutoCloseable {
     /** Fast GPU draft exports' use of the runtime, counted so closing never waits for it. */
     private final JuliaVideoDraftAccess videoDraft;
     private boolean juliaGpuEnabled;
+    private Runnable explorerRecovery;
     /** Receives mode changes the controller makes itself, such as after a GPU refusal. */
     private Consumer<Boolean> juliaGpuChangedHandler = ignored -> {};
     /**
@@ -219,6 +220,19 @@ public final class FractalRenderController implements AutoCloseable {
     private FractalRenderController(FractalSurface surface, FractalRenderService renderService,
                                     RecolorOperation recolorOperation, RenderFrameCache frameCache,
                                     InteractiveAntialiasService antialiasService) {
+        this(surface, renderService, recolorOperation, frameCache, antialiasService, new JuliaCpuPreview());
+    }
+
+    /** The controller owns the supplied CPU preview, independently of the exact render service. */
+    public FractalRenderController(FractalSurface surface, FractalRenderService renderService,
+                                   JuliaCpuPreview cpuPreview) {
+        this(surface, renderService, InteractiveAntialiasService::recolorCachedInto, new RenderFrameCache(),
+                new InteractiveAntialiasService(), cpuPreview);
+    }
+
+    private FractalRenderController(FractalSurface surface, FractalRenderService renderService,
+                                    RecolorOperation recolorOperation, RenderFrameCache frameCache,
+                                    InteractiveAntialiasService antialiasService, JuliaCpuPreview cpuPreview) {
         this.frameCache = Objects.requireNonNull(frameCache);
         this.antialiasService = Objects.requireNonNull(antialiasService);
         this.surface = Objects.requireNonNull(surface);
@@ -226,7 +240,7 @@ public final class FractalRenderController implements AutoCloseable {
         this.recolorOperation = Objects.requireNonNull(recolorOperation);
         renderService.setDiagnosticsListener(diagnostics -> surface.latency().attachDiagnostics(diagnostics.completion()));
         this.paletteRecolorBackend = renderService.paletteRecolorBackend();
-        this.juliaGpu = new JuliaGpuRenderer(renderService, Platform::runLater);
+        this.juliaGpu = new JuliaGpuRenderer(renderService, Platform::runLater, cpuPreview);
         this.videoDraft = new JuliaVideoDraftAccess(JuliaVideoGpuDraft.Gpu.of(renderService));
     }
 
@@ -445,6 +459,11 @@ public final class FractalRenderController implements AutoCloseable {
         render(scene, target, defaultViewport, preserveIterationLimit, false);
     }
 
+    /** While a map is open, let its owner replace a failed gesture with the last visible point. */
+    public void setExplorerRecovery(Runnable recovery) {
+        explorerRecovery = recovery;
+    }
+
     /** Uses the GPU for Julia map frames and leaves the last image visible on failure. */
     public void renderJuliaExplorerPoint(FractalScene scene, RenderTarget target, Viewport defaultViewport) {
         render(scene, target, defaultViewport, false, true, true, null);
@@ -611,6 +630,10 @@ public final class FractalRenderController implements AutoCloseable {
         if (requiresGpu) {
             invalidateGpuFrames();
             gpuRender = null;
+            if (explorerRecovery != null) {
+                explorerRecovery.run();
+                return;
+            }
             reportFailure(renderGeneration, new IllegalStateException(
                     "Julia Parameter Map requires a GPU-supported view and coloring."));
             return;
@@ -1006,7 +1029,12 @@ public final class FractalRenderController implements AutoCloseable {
                         }
                         if (latest == null) return;
                         if (latest.requiresGpu()) {
-                            failed(request, new IllegalStateException("Julia Parameter Map GPU rendering became unavailable."));
+                            if (request.sequence() != gpuSequence) return;
+                            if (explorerRecovery != null && !latest.cpu()) {
+                                explorerRecovery.run();
+                            } else {
+                                failFrame(new IllegalStateException("Julia Parameter Map GPU rendering became unavailable."));
+                            }
                             return;
                         }
                         // The CPU render keeps the GPU job's iteration limit (gpuLimitJob), which a
@@ -1035,6 +1063,17 @@ public final class FractalRenderController implements AutoCloseable {
 
                     @Override public void failed(JuliaGpuRenderer.Request request, Throwable error) {
                         if (closed || request.sequence() != gpuSequence) return;
+                        if (explorerRecovery != null && gpuRender != null && gpuRender.exploringJulia()
+                                && !gpuRender.cpu()) {
+                            System.getLogger(FractalRenderController.class.getName()).log(
+                                    System.Logger.Level.WARNING, "Julia map GPU frame failed", error);
+                            unavailable(request);
+                            return;
+                        }
+                        failFrame(error);
+                    }
+
+                    private void failFrame(Throwable error) {
                         long generation = gpuGeneration;
                         invalidateGpuFrames();
                         // Without gpuRender later palette changes are no-ops until the next render,

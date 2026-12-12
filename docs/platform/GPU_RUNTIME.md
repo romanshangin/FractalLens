@@ -268,7 +268,11 @@ be cancelled). A superseded request renders
 again only when just palette work was cancelled (Animate Palette stopped, no
 render follows): the CPU then shows the GPU frame's scene with the palette that
 was on screen. After a scene cancellation it never returns to the old frame.
-A kernel failure fails the render; a failed palette frame after the scene
+An open Julia map handles a current GPU frame exception like a refusal:
+it disables Julia GPU and recovers on CPU at the visible point, or pauses
+if the scene is unsupported. A stale exception cannot trigger recovery.
+This does not alter the failure contract of Fast GPU draft exports.
+Outside the map, a kernel failure fails the render; a failed palette frame after the scene
 completed sets `FAILED` once. After either failure, palette changes (including
 the reconcile when Animate Palette stops on `FAILED`) do nothing until the next
 render, so the failed frame is neither resubmitted, shown under a `FAILED`
