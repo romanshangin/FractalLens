@@ -1431,6 +1431,21 @@ one-tenth sensitivity. Both coordinates and the spline update during the drag.
 **Remove** selects the following point or, at the end, the preceding one.
 Delete and Backspace also remove a point outside text fields.
 
+Selecting a keyframe, by clicking, adding, the arrows or **Remove**, shows its
+Julia frame in the main window, as do dragging it and applying typed
+coordinates. The frame is temporary: the scene, its history and **Add current**
+keep the committed Julia constant. A newer selection cancels a frame still
+rendering, so a frame of an earlier selection never appears after it; during
+a drag the frame in progress finishes and the latest position follows.
+Choosing **Explore**, closing the map, removing the last selected point or
+clearing the path restores the committed view. A new main-window render, such
+as a pan, zoom or settings change, takes precedence and shows the committed
+view without a further restore. While a resize or navigation waits to render,
+a selection cancels an earlier keyframe frame still rendering and shows nothing
+until that render, which keeps the committed view. On the CPU map the keyframe frame uses the
+same approximate preview renderer as playback. Palette animation pauses while
+a keyframe is shown.
+
 Type or paste finite Julia coordinates into **Re** and **Im**. Negative values,
 exponents and points outside the map are allowed. The fields show round-trip
 binary64 text. Enter applies both values together. Escape reverts a pending
@@ -1463,11 +1478,13 @@ duration, sampled at 30 fps; the duration cannot change during playback.
 The primary **Export…** button opens the export settings, which still use
 their own duration and frame rate. **Slow near boundary** uses the video job's
 Mandelbrot boundary field. Slow renders may skip intermediate frames while
-keeping both endpoints. **Stop** or Escape ends playback and restores the
+keeping both endpoints. Playback starts from the first keyframe: a keyframe frame not yet started is
+dropped, and one still rendering is replaced by the first preview frame.
+**Stop** or Escape ends playback and restores the
 committed Julia view, as does finishing playback or closing the map. A new
 main-window render ends playback and takes precedence. Palette animation pauses
-during preparation and playback, and resumes afterward. Keyframe edits and
-playback leave scene history unchanged.
+during preparation and playback, and resumes afterward. Keyframe edits, keyframe
+frames and playback leave scene history unchanged.
 
 #### Export a Julia parameter video
 

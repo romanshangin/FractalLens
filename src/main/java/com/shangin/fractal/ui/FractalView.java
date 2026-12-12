@@ -682,13 +682,25 @@ public class FractalView extends StackPane {
         else renderController.renderJuliaExplorerPoint(pointScene, target, defaultViewport);
     }
 
-    /** Replaces a transient video preview with the unchanged, committed Julia scene. */
+    /** Replaces a transient keyframe or video preview frame with the unchanged, committed Julia scene. */
     void restoreAfterJuliaVideoPreview() {
         if (scene.fractal() != FractalPreset.JULIA || hasPendingMainViewRender()) return;
         if (explorerOnCpu) renderSettledCpuExplorerPoint();
         else {
             renderController.cancelCurrent();
             recalculate(false, true);
+        }
+    }
+
+    /**
+     * Cancels a map frame in flight without rendering another, because a main-window render that
+     * waits to start (a resize or deferred navigation) replaces it. A main-view render in flight
+     * is kept.
+     */
+    void cancelExplorerPointForPendingMainViewRender() {
+        if (rendering && (resizePending || hasDeferredNavigationRender())
+                && !renderController.isRenderingExplorerMainView()) {
+            renderController.cancelCurrent();
         }
     }
 
@@ -857,7 +869,7 @@ public class FractalView extends StackPane {
     }
 
     private boolean isJuliaVideoPreviewActive() {
-        return juliaExplorer != null && juliaExplorer.isPreviewingVideo();
+        return juliaExplorer != null && juliaExplorer.showsTransientPathFrame();
     }
 
     private void advanceColorCycle(long now) {

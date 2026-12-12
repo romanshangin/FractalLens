@@ -521,6 +521,11 @@ final class JuliaExplorer extends Stage {
         return pathEditor.isPreviewing();
     }
 
+    /** Whether the main view shows, or is about to show, a keyframe or preview frame of the path draft. */
+    boolean showsTransientPathFrame() {
+        return pathEditor.showsTransientFrame();
+    }
+
     JuliaParameters stopAtVisiblePoint() {
         JuliaParameters point = editing ? displayed : committed;
         resetToParameters(point);

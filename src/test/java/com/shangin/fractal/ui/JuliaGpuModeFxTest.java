@@ -1473,6 +1473,14 @@ class JuliaGpuModeFxTest {
                 ((CheckBox) explorer.getScene().lookup("#julia-video-boundary-slowdown")).setSelected(true);
                 return (Button) explorer.getScene().lookup("#julia-video-preview");
             });
+            // The selected keyframe pauses the animation. Restore the committed frame before starting it.
+            awaitShown(window, JuliaExplorer.point(185, 115));
+            fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-explore")).fire();
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
+                return null;
+            });
+            awaitShown(window, fx(() -> window.view.sceneSnapshot().juliaParameters()));
 
             int started = window.runtime.started();
             window.runtime.setGated(true);
@@ -1575,7 +1583,9 @@ class JuliaGpuModeFxTest {
             fx(() -> {
                 var timelinePoints = new ArrayList<JuliaParameters>();
                 for (int frame = 0; frame < timeline.frameCount(); frame++) timelinePoints.add(timeline.parameterAt(frame));
-                assertEquals(first, published.getFirst());
+                // Replacing the keyframe frame in flight reports the committed frame still on screen.
+                assertEquals(first, published.stream().filter(point -> !original.juliaParameters().equals(point))
+                        .findFirst().orElseThrow(), "The keyframe frame in flight must not precede the preview");
                 assertTrue(published.contains(last), "The final keyframe was published");
                 assertTrue(published.size() > 3, "The live renderer published intermediate points");
                 assertTrue(published.stream().filter(point -> !original.juliaParameters().equals(point))
@@ -1918,6 +1928,347 @@ class JuliaGpuModeFxTest {
             assertEquals(original.withIterations(iterations), fx(window.view::sceneSnapshot));
             assertEquals(123, window.runtime.lastMaxIterations());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void theSelectedOrEditedKeyframeShowsInTheMainViewWithoutChangingTheScene(boolean gpu) throws Exception {
+        try (var window = new MainWindow()) {
+            window.runtime.setAvailable(gpu);
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            boolean couldUndo = fx(window.view::canUndo);
+            var draft = fx(window.view::juliaVideoPathDraft);
+            fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
+                assertEquals(original.juliaParameters(), window.view.displayedJuliaPoint(),
+                        "Entering Path keeps the committed frame");
+                clickMap(explorer.map(), 45, 40);
+                clickMap(explorer.map(), 230, 110);
+                return null;
+            });
+            awaitShown(window, JuliaExplorer.point(230, 110));
+            fx(() -> {
+                ((Button) explorer.getScene().lookup("#julia-video-previous")).fire();
+                return null;
+            });
+            awaitShown(window, JuliaExplorer.point(45, 40));
+            fx(() -> {
+                var map = explorer.map();
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 45, 40, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 52, 55, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 60, 70, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 60, 70, false));
+                return null;
+            });
+            awaitShown(window, fx(() -> draft.point(0)));
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((TextField) scene.lookup("#julia-video-real")).setText("-0.5");
+                var imaginary = (TextField) scene.lookup("#julia-video-imaginary");
+                imaginary.setText("0.5");
+                pressKey(imaginary, KeyCode.ENTER);
+                return null;
+            });
+            awaitShown(window, new JuliaParameters(-0.5, 0.5));
+            fx(() -> {
+                assertEquals(original, window.view.sceneSnapshot(), "Showing a keyframe must not change the scene");
+                assertEquals(couldUndo, window.view.canUndo(), "Showing a keyframe must not create history");
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-explore")).fire();
+                return null;
+            });
+            awaitShown(window, original.juliaParameters());
+            assertEquals(gpu, fx(window.view::showsJuliaGpuFrame));
+            assertTrue(fx(window.view::canExportPng));
+            fx(() -> {
+                assertEquals(original, window.view.sceneSnapshot());
+                assertEquals(couldUndo, window.view.canUndo());
+                assertMapCoordinates(explorer.map(), original.juliaParameters());
+                return null;
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void removingTheLastSelectedKeyframeAndClosingTheMapRestoreTheCommittedFrame(boolean gpu) throws Exception {
+        try (var window = new MainWindow()) {
+            window.runtime.setAvailable(gpu);
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
+                clickMap(explorer.map(), 230, 110);
+                return null;
+            });
+            awaitShown(window, JuliaExplorer.point(230, 110));
+            fx(() -> {
+                ((Button) explorer.getScene().lookup("#julia-video-remove-point")).fire();
+                return null;
+            });
+            awaitShown(window, original.juliaParameters());
+            fx(() -> {
+                clickMap(explorer.map(), 45, 40);
+                return null;
+            });
+            awaitShown(window, JuliaExplorer.point(45, 40));
+            fx(() -> {
+                explorer.close();
+                return null;
+            });
+            awaitShown(window, original.juliaParameters());
+            assertEquals(gpu, fx(window.view::showsJuliaGpuFrame));
+            assertEquals(original, fx(window.view::sceneSnapshot));
+            assertEquals(1, fx(() -> window.view.juliaVideoPathDraft().size()));
+        }
+    }
+
+    @Test
+    void aNewKeyframeSelectionRejectsTheFrameInFlight() throws Exception {
+        try (var window = new MainWindow()) {
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.showsJuliaGpuFrame()));
+            var first = JuliaExplorer.point(45, 40);
+            var second = JuliaExplorer.point(230, 110);
+            var published = new ArrayList<JuliaParameters>();
+            fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
+                window.view.setOnRenderingChanged(active -> {
+                    if (!active) published.add(window.view.displayedJuliaPoint());
+                });
+                return null;
+            });
+            int started = window.runtime.started();
+            window.runtime.setGated(true);
+            try {
+                fx(() -> {
+                    clickMap(explorer.map(), 45, 40);
+                    return null;
+                });
+                awaitCondition(() -> window.runtime.started() > started);
+                fx(() -> {
+                    clickMap(explorer.map(), 230, 110);
+                    // Hold the FX thread, so no pulse runs: the selection itself must have replaced
+                    // the first frame, which returns while the second frame waits to start.
+                    window.runtime.release();
+                    awaitOnFxThread(() -> window.runtime.started() > started + 1,
+                            "The second selection did not replace the frame in flight");
+                    return null;
+                });
+                window.runtime.setGated(false);
+                window.runtime.release();
+                awaitShown(window, second);
+            } finally {
+                window.runtime.setGated(false);
+                window.runtime.release();
+                window.runtime.release();
+            }
+            fx(() -> {
+                assertFalse(published.contains(first), "A frame of an earlier selection was published: " + published);
+                assertEquals(original, window.view.sceneSnapshot());
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void startingPreviewReplacesAKeyframeFrameInFlightWithTheFirstPreviewFrame() throws Exception {
+        try (var window = new MainWindow()) {
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.showsJuliaGpuFrame()));
+            var middle = JuliaExplorer.point(120, 42);
+            var play = fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
+                clickMap(explorer.map(), 45, 40);
+                clickMap(explorer.map(), 120, 42);
+                clickMap(explorer.map(), 230, 110);
+                return (Button) explorer.getScene().lookup("#julia-video-preview");
+            });
+            awaitShown(window, JuliaExplorer.point(230, 110));
+            var published = new ArrayList<JuliaParameters>();
+            int started = window.runtime.started();
+            window.runtime.setGated(true);
+            try {
+                fx(() -> {
+                    ((Button) explorer.getScene().lookup("#julia-video-previous")).fire();
+                    return null;
+                });
+                awaitCondition(() -> window.runtime.started() > started);
+                fx(() -> {
+                    window.view.setOnRenderingChanged(active -> {
+                        if (!active) published.add(window.view.displayedJuliaPoint());
+                    });
+                    play.fire();
+                    // Without a pulse, only the start of playback can have replaced the keyframe frame.
+                    window.runtime.release();
+                    awaitOnFxThread(() -> window.runtime.started() > started + 1,
+                            "Starting the preview did not replace the keyframe frame in flight");
+                    return null;
+                });
+                window.runtime.setGated(false);
+                window.runtime.release();
+                awaitCondition(() -> fx(() -> "Preview".equals(play.getText()) && window.view.isLatencyIdle()
+                        && window.view.showsExplorerPoint(original.juliaParameters())));
+            } finally {
+                window.runtime.setGated(false);
+                window.runtime.release();
+                window.runtime.release();
+            }
+            fx(() -> {
+                assertTrue(published.contains(JuliaExplorer.point(230, 110)), "Playback reached its end");
+                assertFalse(published.contains(middle),
+                        "The keyframe frame in flight appeared after playback started: " + published);
+                assertEquals(original, window.view.sceneSnapshot());
+                return null;
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aKeyframeSelectedWhileAResizeWaitsNeverAppearsBeforeTheResizeRender(boolean startPreview) throws Exception {
+        try (var window = new MainWindow()) {
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.showsJuliaGpuFrame()));
+            var selected = JuliaExplorer.point(230, 110);
+            var surface = fx(() -> (FractalSurface) window.view.getChildrenUnmodifiable().getFirst());
+            int width = fx(surface::renderWidth);
+            var published = new ArrayList<JuliaParameters>();
+            fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
+                clickMap(explorer.map(), 45, 40);
+                return null;
+            });
+            awaitShown(window, JuliaExplorer.point(45, 40));
+            var play = fx(() -> {
+                window.view.setOnRenderingChanged(active -> {
+                    if (!active) published.add(window.view.displayedJuliaPoint());
+                });
+                window.stage.setWidth(window.stage.getWidth() + 40);
+                return (Button) explorer.getScene().lookup("#julia-video-preview");
+            });
+            var acted = new java.util.concurrent.atomic.AtomicBoolean();
+            // Select and start playback while the resize still waits to render.
+            awaitCondition(() -> fx(() -> {
+                if (!window.view.hasPendingMainViewRender()) return false;
+                if (acted.getAndSet(true)) return true;
+                clickMap(explorer.map(), 230, 110);
+                if (startPreview) play.fire();
+                return true;
+            }));
+            awaitCondition(() -> fx(() -> surface.renderWidth() != width && window.view.isLatencyIdle()
+                    && "Preview".equals(play.getText())));
+            fx(() -> {
+                assertFalse(published.contains(selected),
+                        "A keyframe frame appeared before the pending resize render: " + published);
+                assertEquals(original.juliaParameters(), window.view.displayedJuliaPoint(),
+                        "The resize render supersedes the keyframe and the preview");
+                assertFalse(explorer.showsTransientPathFrame());
+                assertEquals(2, window.view.juliaVideoPathDraft().size());
+                return null;
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void leavingPathDuringAKeyframeRenderCancelsItAndRestoresTheCommittedFrame(boolean gpu) throws Exception {
+        var backend = new CountingBackend();
+        try (var window = new MainWindow(new JuliaCpuPreview(backend))) {
+            window.runtime.setAvailable(gpu);
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            assertEquals(!gpu, fx(window.view::explorerOnCpu));
+            var keyframe = JuliaExplorer.point(230, 110);
+            var published = new ArrayList<JuliaParameters>();
+            fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
+                window.view.setOnRenderingChanged(active -> {
+                    if (!active) published.add(window.view.displayedJuliaPoint());
+                });
+                return null;
+            });
+            int started = window.runtime.started();
+            int calls = backend.calls.get();
+            var gate = new CountDownLatch(1);
+            if (gpu) window.runtime.setGated(true);
+            else backend.gate = gate;
+            try {
+                fx(() -> {
+                    clickMap(explorer.map(), 230, 110);
+                    return null;
+                });
+                awaitCondition(() -> gpu ? window.runtime.started() > started : backend.calls.get() > calls);
+                fx(() -> {
+                    assertFalse(window.view.isLatencyIdle(), "The keyframe frame is still rendering");
+                    ((ToggleButton) explorer.getScene().lookup("#julia-mode-explore")).fire();
+                    return null;
+                });
+            } finally {
+                backend.gate = null;
+                gate.countDown();
+                window.runtime.setGated(false);
+                window.runtime.release();
+                window.runtime.release();
+            }
+            awaitShown(window, original.juliaParameters());
+            assertEquals(gpu, fx(window.view::showsJuliaGpuFrame));
+            assertTrue(fx(window.view::canExportPng));
+            if (!gpu) assertTrue(fx(window.view::hasExportableFrame));
+            fx(() -> {
+                assertFalse(published.contains(keyframe), "The cancelled keyframe frame was published: " + published);
+                assertEquals(original, window.view.sceneSnapshot());
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void aMainViewRenderSupersedesTheShownKeyframe() throws Exception {
+        try (var window = new MainWindow()) {
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
+                clickMap(explorer.map(), 230, 110);
+                return null;
+            });
+            awaitShown(window, JuliaExplorer.point(230, 110));
+            var iterations = new IterationSettings(123, 0);
+            fx(() -> {
+                window.view.setIterations(iterations);
+                assertFalse(explorer.showsTransientPathFrame(), "A main-view render ends the keyframe display");
+                return null;
+            });
+            awaitShown(window, original.juliaParameters());
+            assertEquals(original.withIterations(iterations), fx(window.view::sceneSnapshot));
+            assertEquals(123, window.runtime.lastMaxIterations());
+            fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-explore")).fire();
+                assertTrue(window.view.isLatencyIdle(), "Leaving Path after a superseding render renders nothing");
+                return null;
+            });
+        }
+    }
+
+    /** Waits on the FX thread itself, so no pulse or queued FX work can run meanwhile. */
+    private static void awaitOnFxThread(BooleanSupplier condition, String message) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) fail(message);
+            Thread.sleep(2);
+        }
+    }
+
+    private static void awaitShown(MainWindow window, JuliaParameters point) throws Exception {
+        awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && point.equals(window.view.displayedJuliaPoint())));
     }
 
     private static void clickMap(Pane map, double x, double y) {
@@ -3390,11 +3741,17 @@ class JuliaGpuModeFxTest {
         private final DirectDoubleRenderBackend direct = new DirectDoubleRenderBackend();
         final AtomicInteger calls = new AtomicInteger();
         final AtomicReference<RuntimeException> nextFailure = new AtomicReference<>();
+        /** While set, each render waits until the latch opens or its job is cancelled. */
+        volatile CountDownLatch gate;
 
         @Override
         public RenderFrame render(RenderFrame frame, BooleanSupplier cancelled, Consumer<RenderRegion> region,
                                   Consumer<TileTimingStats> timings) throws InterruptedException {
             calls.incrementAndGet();
+            CountDownLatch waitFor = gate;
+            while (waitFor != null && !waitFor.await(5, TimeUnit.MILLISECONDS) && !cancelled.getAsBoolean()) {
+                Thread.onSpinWait();
+            }
             var failure = nextFailure.getAndSet(null);
             if (failure != null) throw failure;
             return direct.render(frame, cancelled, region, timings);
