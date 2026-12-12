@@ -1494,7 +1494,7 @@ public class FractalView extends StackPane {
     }
 
     JuliaVideoExportWindow juliaVideoExport(Window mainWindow) {
-        if (juliaVideoExport == null) juliaVideoExport = new JuliaVideoExportWindow(mainWindow);
+        if (juliaVideoExport == null) juliaVideoExport = new JuliaVideoExportWindow(mainWindow, juliaVideoPathDraft);
         return juliaVideoExport;
     }
 

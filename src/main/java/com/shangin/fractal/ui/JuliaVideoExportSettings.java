@@ -117,6 +117,12 @@ final class JuliaVideoExportSettings {
             return new SettingsWindow.TextField(section, id, label, "", value, defaultValue);
         }
 
+        /** This draft with the duration and frame rate shared with Path. */
+        Draft withTiming(String duration, String frameRate) {
+            return new Draft(size, quality, format, codec, width, height, duration, frameRate, bitrate,
+                    brightPoints);
+        }
+
         boolean customSize() { return size == CUSTOM; }
         boolean fastGpuDraft() { return quality == FAST_GPU_DRAFT; }
         boolean mp4() { return format == 1; }
@@ -198,6 +204,16 @@ final class JuliaVideoExportSettings {
             // The same range message covers both malformed and out-of-range numbers.
         }
         throw new InvalidInput(input, message);
+    }
+
+    /**
+     * Parses the shared frame rate for Path's preview. The export settings accepted it for their
+     * format, whose limit is at most {@link JuliaVideo#MAX_FRAMES_PER_SECOND}.
+     */
+    static int previewFramesPerSecond(String value) {
+        return integer(value, JuliaVideo.MIN_FRAMES_PER_SECOND, JuliaVideo.MAX_FRAMES_PER_SECOND,
+                Input.FRAME_RATE, "Choose a frame rate from 1 to " + JuliaVideo.MAX_FRAMES_PER_SECOND
+                        + " in the export settings.");
     }
 
     /** Parses a video duration in seconds as the export dialog accepts it. */

@@ -1458,27 +1458,40 @@ two distinct points (opposite zeros coincide) and a representable spline.
 A hint explains a missing or invalid path.
 
 The main window keeps the draft for the session, independently of the map:
-the keyframes, the selected keyframe, **Slow near boundary** and the
-**Duration** text, kept as entered even while invalid. Choosing **Explore**,
-closing and reopening the map, switching to another fractal and back to Julia,
-or recovering from a render failure keeps it. The last accepted export
-settings, including the export's own duration, are kept by the same window.
+the keyframes, the selected keyframe, **Slow near boundary** and the timing
+that Preview and Export share: the **Duration** text, kept as entered even
+while invalid, and the frame rate. Choosing **Explore**, closing and reopening
+the map, switching to another fractal and back to Julia, or recovering from a
+render failure keeps it. The other last accepted export settings are kept by
+the same window.
 **Clear Path** removes every keyframe after a confirmation; Cancel, the default
 button, and Escape keep the draft unchanged, while **Slow near boundary** and
 **Duration** stay set. The draft ends with its main window. An export already
 in progress renders the path it started with, so editing or clearing the draft
 does not affect it.
 
-**Duration** (5 seconds by default) sets the preview's length. It accepts the
-same values as the export dialog, more than 0 and up to 3600 seconds with up
-to nine decimal places; an invalid entry stays in the field with an inline
-message and disables **Preview** until corrected. The secondary **Preview**
-button plays the draft in the main Julia view along the timeline for that
-duration, sampled at 30 fps; the duration cannot change during playback.
-The primary **Export…** button opens the export settings, which still use
-their own duration and frame rate. **Slow near boundary** uses the video job's
-Mandelbrot boundary field. Slow renders may skip intermediate frames while
-keeping both endpoints. Playback starts from the first keyframe: a keyframe frame not yet started is
+Preview and Export share one duration, target frame rate, **Slow near
+boundary** setting and timeline. **Duration** (5 seconds by default) accepts
+the same values as the export dialog, more than 0 and up to 3600 seconds with
+up to nine decimal places; an invalid entry stays in the field with an inline
+message and disables **Preview** until corrected. The caption beside it shows
+the frame rate (30 fps by default), which is chosen in the export settings.
+The primary **Export…** button opens the export settings with Path's duration
+and frame rate; choosing **Choose Destination…** there writes the accepted
+duration and frame rate back to Path, even while the map is open, whereas
+Cancel leaves Path unchanged. **Move speed** belongs to **Explore** only and
+does not affect Preview or Export. **Slow near boundary** uses the video job's
+Mandelbrot boundary field.
+
+The secondary **Preview** button plays the draft in the main Julia view with
+the export's frames and timestamps: frame `i` is due at `i / fps` and playback
+lasts the actual duration `frameCount / fps`, as in the MP4 file; GIF delays
+round each frame start to the nearest hundredth of a second. The duration
+cannot change during playback. The playback clock starts once the first frame
+is visible and keeps running while later frames render, so slow renders skip
+intermediate frames without stretching the playback, and both endpoints are
+always shown. A last frame that appears only after the duration has passed
+stays for one frame interval. Playback starts from the first keyframe: a keyframe frame not yet started is
 dropped, and one still rendering is replaced by the first preview frame.
 **Stop** or Escape ends playback and restores the
 committed Julia view, as does finishing playback or closing the map. A new

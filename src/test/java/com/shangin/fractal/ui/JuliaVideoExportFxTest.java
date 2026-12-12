@@ -163,7 +163,7 @@ class JuliaVideoExportFxTest {
         assertEquals(1, accepted.brightPoints());
 
         fx(() -> {
-            new JuliaVideoExportWindow(owner).start(job, accepted, destination.resolve("Julia draft.gif"));
+            new JuliaVideoExportWindow(owner, new JuliaVideoPathDraft()).start(job, accepted, destination.resolve("Julia draft.gif"));
             return null;
         });
         awaitPane(dialog -> progressText(dialog).equals("GIF animation saved as Julia draft.gif."));
@@ -213,7 +213,7 @@ class JuliaVideoExportFxTest {
 
     @Test void progressFinishesAnActualExport() throws Exception {
         fx(() -> {
-            new JuliaVideoExportWindow(owner).start(job(JuliaVideoTiming.uniform()), shortDraft(),
+            new JuliaVideoExportWindow(owner, new JuliaVideoPathDraft()).start(job(JuliaVideoTiming.uniform()), shortDraft(),
                     destination.resolve("Julia.gif"));
             return null;
         });
@@ -242,7 +242,7 @@ class JuliaVideoExportFxTest {
         Path output = destination.resolve("Julia.mp4");
         var draft = new JuliaVideoExportSettings.Draft(4, 0, 1, 0, "160", "120", "0.2", "24", "8");
         fx(() -> {
-            new JuliaVideoExportWindow(owner).start(job(JuliaVideoTiming.uniform()), draft, output);
+            new JuliaVideoExportWindow(owner, new JuliaVideoPathDraft()).start(job(JuliaVideoTiming.uniform()), draft, output);
             return null;
         });
         awaitPane(dialog -> progressText(dialog).equals("MP4 video saved as Julia.mp4."));
@@ -254,7 +254,7 @@ class JuliaVideoExportFxTest {
         var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, 0, "320", "240", "5", "30", "20");
         Path output = Files.writeString(destination.resolve("Julia.gif"), "earlier");
         Window progress = fx(() -> {
-            new JuliaVideoExportWindow(owner).start(job(timing), draft, output);
+            new JuliaVideoExportWindow(owner, new JuliaVideoPathDraft()).start(job(timing), draft, output);
             var pane = findPane(dialog -> !progressText(dialog).isEmpty());
             assertNotNull(pane);
             ((Button) pane.lookupButton(ButtonType.CANCEL)).fire();
@@ -277,7 +277,7 @@ class JuliaVideoExportFxTest {
         Path folder = Files.createDirectory(destination.resolve("Julia.gif"));
         var draft = shortDraft();
         fx(() -> {
-            new JuliaVideoExportWindow(owner).start(job(JuliaVideoTiming.uniform()), draft, folder);
+            new JuliaVideoExportWindow(owner, new JuliaVideoPathDraft()).start(job(JuliaVideoTiming.uniform()), draft, folder);
             return null;
         });
         if (fx(MacParameterSheet::isAvailable)) {

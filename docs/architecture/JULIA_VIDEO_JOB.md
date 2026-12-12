@@ -81,10 +81,13 @@ algorithm identifier `JuliaVideoTimeline.ALGORITHM` changes whenever a frame's
 constant could change.
 
 The editor draws samples of the same spline before timing is applied. Live preview
-evaluates the timeline with its preview duration and frame rate. The map's move
-speed scales the playback clock. The live renderer can
-skip intermediate frames when it falls behind, while showing both exact
-endpoint parameters. This does not affect offline frame count or ordering.
+builds the same job timeline from the duration, frame rate and timing mode
+that Path shares with the export settings, so it plays the export's frames.
+Its clock is `JuliaVideoPlaybackClock`: frame `i` is due at `i / fps` (the MP4
+presentation time) and playback ends at the actual duration `frameCount / fps`;
+the map's move speed does not affect it. The live renderer can skip
+intermediate frames when it falls behind, while showing both exact endpoint
+parameters. This does not affect offline frame count or ordering.
 
 ### Boundary slowdown
 
