@@ -47,6 +47,56 @@ final class AppKitMenuProbe {
         return false;
     }
 
+    /** Walk the floating toolbar through AppKit in both directions, including ignored layout parents. */
+    static List<String> toolbarChildRoles(String title) {
+        var app = (MemorySegment) message(objcClass("NSApplication"), "sharedApplication", ADDRESS);
+        var windows = (MemorySegment) message(app, "windows", ADDRESS);
+        long count = (long) message(windows, "count", JAVA_LONG);
+        for (long i = 0; i < count; i++) {
+            var window = (MemorySegment) message(windows, "objectAtIndex:", ADDRESS, new MemoryLayout[]{JAVA_LONG}, i);
+            if (!title.equals(string(window, "title"))) continue;
+            var view = (MemorySegment) message(window, "contentView", ADDRESS);
+            var roots = attribute(view, "AXChildren");
+            if ((long) message(roots, "count", JAVA_LONG) != 1L) {
+                throw new AssertionError("Expected one accessible toolbar in " + title);
+            }
+            var toolbar = (MemorySegment) message(roots, "firstObject", ADDRESS);
+            if (!"AXToolbar".equals(accessibleRole(toolbar))) {
+                throw new AssertionError("Missing accessible toolbar in " + title);
+            }
+            var children = attribute(toolbar, "AXChildren");
+            long size = (long) message(children, "count", JAVA_LONG);
+            var roles = new ArrayList<String>();
+            for (long j = 0; j < size; j++) {
+                var child = (MemorySegment) message(children, "objectAtIndex:", ADDRESS, new MemoryLayout[]{JAVA_LONG}, j);
+                String role = accessibleRole(child);
+                if ("AXTextField".equals(role) && !toolbar.equals(attribute(child, "AXParent"))) {
+                    throw new AssertionError("Text field did not resolve to its containing toolbar");
+                }
+                roles.add(role);
+            }
+            return roles;
+        }
+        throw new AssertionError("Missing window: " + title);
+    }
+
+    private static String accessibleRole(MemorySegment element) {
+        var role = attribute(element, "AXRole");
+        // Some Glass peers (including toggle buttons) implement only the modern role selector.
+        if (role.equals(MemorySegment.NULL)) role = (MemorySegment) message(element, "accessibilityRole", ADDRESS);
+        if (role.equals(MemorySegment.NULL)) throw new AssertionError("Missing AXRole");
+        return string(role, "description");
+    }
+
+    private static MemorySegment attribute(MemorySegment element, String key) {
+        try (Arena arena = Arena.ofConfined()) {
+            var name = (MemorySegment) message(objcClass("NSString"), "stringWithUTF8String:", ADDRESS,
+                    new MemoryLayout[]{ADDRESS}, arena.allocateFrom(key));
+            return (MemorySegment) message(element, "accessibilityAttributeValue:", ADDRESS,
+                    new MemoryLayout[]{ADDRESS}, name);
+        }
+    }
+
     static List<String> mainMenuTitles() throws Throwable {
         var menu = mainMenu();
         long count = (long) message(menu, "numberOfItems", JAVA_LONG);

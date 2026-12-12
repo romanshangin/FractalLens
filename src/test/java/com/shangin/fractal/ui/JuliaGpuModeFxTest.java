@@ -14,6 +14,7 @@ import com.shangin.fractal.render.*;
 import com.shangin.fractal.scene.*;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
+import javafx.scene.AccessibleAttribute;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
@@ -51,6 +52,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -984,6 +987,214 @@ class JuliaGpuModeFxTest {
     }
 
     @Test
+    @EnabledOnOs(OS.MAC)
+    void pathExposesTheThreeInputFieldsToAppKit() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            fx(() -> {
+                var scene = explorer.getScene();
+                // Glass may report a callback failure and still return a populated AX tree.
+                var thread = Thread.currentThread();
+                var original = thread.getUncaughtExceptionHandler();
+                var errors = new ArrayList<Throwable>();
+                thread.setUncaughtExceptionHandler((source, error) -> errors.add(error));
+                try {
+                    var exploreRoles = AppKitMenuProbe.toolbarChildRoles(explorer.getTitle());
+                    assertTrue(exploreRoles.contains("AXPopUpButton"), exploreRoles::toString);
+                    ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                    assertAccessiblePathFields(explorer);
+                    clickMap(explorer.map(), 55, 50);
+                    assertAccessiblePathFields(explorer);
+                } catch (Throwable failure) {
+                    errors.forEach(failure::addSuppressed);
+                    throw failure;
+                } finally {
+                    thread.setUncaughtExceptionHandler(original);
+                }
+                if (!errors.isEmpty()) throw new AssertionError("Accessibility callback failed", errors.getFirst());
+                // Native recursion is intermittent. Check the exposed children even on a warm JVM.
+                var children = (List<?>) scene.getRoot().queryAccessibleAttribute(AccessibleAttribute.CHILDREN);
+                for (String id : List.of("#julia-video-real", "#julia-video-imaginary", "#julia-video-duration")) {
+                    assertTrue(children.contains(scene.lookup(id)), id + " must be directly accessible");
+                }
+                assertFalse(children.contains(scene.lookup("#julia-click-speed")));
+                return null;
+            });
+        }
+    }
+
+    private static void assertAccessiblePathFields(JuliaExplorer explorer) {
+        var roles = AppKitMenuProbe.toolbarChildRoles(explorer.getTitle());
+        assertEquals(3, roles.stream().filter("AXTextField"::equals).count(), roles::toString);
+    }
+
+    @Test
+    void keyframeFieldsApplyTogetherAndNavigateCoincidentAndOffMapPoints() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                var draft = window.view.juliaVideoPathDraft();
+                var current = window.view.sceneSnapshot().juliaParameters();
+                var add = (Button) scene.lookup("#julia-video-add-current");
+                var previous = (Button) scene.lookup("#julia-video-previous");
+                var next = (Button) scene.lookup("#julia-video-next");
+                var re = (TextField) scene.lookup("#julia-video-real");
+                var im = (TextField) scene.lookup("#julia-video-imaginary");
+                var preview = scene.lookup("#julia-video-preview");
+                var export = scene.lookup("#julia-video-export");
+                assertTrue(re.isDisabled() && im.isDisabled());
+                add.fire();
+                add.fire();
+                assertEquals(List.of(current, current), draft.points());
+                assertTrue(preview.isDisabled() && export.isDisabled());
+                previous.fire();
+                assertEquals(0, draft.selected());
+                assertTrue(previous.isDisabled());
+                re.requestFocus();
+                re.selectAll();
+                re.replaceSelection(" -3.1e2 ");
+                im.setText("1e999");
+                pressKey(re, KeyCode.ENTER);
+                assertEquals(current, draft.point(0));
+                assertTrue(treeVisible(scene.lookup("#julia-video-coordinate-message")));
+                clickMap(explorer.map(), 80, 60);
+                assertEquals("1e999", im.getText());
+                assertEquals(" -3.1e2 ", re.getText());
+                assertTrue(next.isDisabled());
+                pressKey(im, KeyCode.ESCAPE);
+                assertTrue(explorer.isShowing());
+                assertEquals(Double.toString(current.real()), re.getText());
+                assertEquals(Double.toString(current.imaginary()), im.getText());
+
+                re.setText("-3.1e2");
+                im.setText("-0");
+                pressKey(im, KeyCode.ENTER);
+                assertEquals(new JuliaParameters(-310, -0.0), draft.point(0));
+                assertFalse(export.isDisabled() || preview.isDisabled());
+                next.fire();
+                assertEquals(1, draft.selected());
+                re.setText(Double.toString(Math.nextUp(-310.0)));
+                im.setText("0");
+                pressKey(re, KeyCode.ENTER);
+                previous.fire();
+                assertEquals("-0.0", im.getText());
+                next.fire();
+                assertEquals(Double.toString(Math.nextUp(-310.0)), re.getText());
+                assertFalse(export.isDisabled() || preview.isDisabled());
+                re.setText("-310");
+                pressKey(re, KeyCode.ENTER);
+                assertTrue(export.isDisabled() && preview.isDisabled());
+                assertTrue(treeVisible(scene.lookup("#julia-video-guidance")));
+                re.requestFocus();
+                re.selectAll();
+                pressKey(re, KeyCode.DELETE);
+                assertEquals(2, draft.size());
+                pressKey(re, KeyCode.ESCAPE);
+                explorer.map().requestFocus();
+                pressKey(explorer.map(), KeyCode.DELETE);
+                assertEquals(1, draft.size());
+                assertEquals(0, draft.selected());
+                assertEquals(current, window.view.sceneSnapshot().juliaParameters());
+                return null;
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"real", "imaginary"})
+    void escapeAfterApplyingKeyframeCoordinatesClosesTheMap(String component) throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                clickMap(explorer.map(), 55, 50);
+                var field = (TextField) scene.lookup("#julia-video-" + component);
+                field.requestFocus();
+                field.setText("0.25");
+                pressKey(field, KeyCode.ENTER);
+                var point = window.view.juliaVideoPathDraft().point(0);
+                assertEquals(0.25, component.equals("real") ? point.real() : point.imaginary());
+                assertSame(field, scene.getFocusOwner());
+                pressKey(field, KeyCode.ESCAPE);
+                assertFalse(explorer.isShowing(), "Escape closes the map after Enter applied the edit");
+                return null;
+            });
+        }
+    }
+
+    private static void pressKey(Node target, KeyCode code) {
+        target.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
+    }
+
+    @Test
+    void pendingCoordinatesSurviveReopeningAndAnOutOfRangeSplineCanBeCorrected() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                clickMap(explorer.map(), 50, 50);
+                clickMap(explorer.map(), 80, 90);
+                clickMap(explorer.map(), 140, 140);
+                ((TextField) scene.lookup("#julia-video-real")).setText("1e-");
+                explorer.close();
+                return null;
+            });
+            var reopened = openExplorer(window);
+            fx(() -> {
+                var scene = reopened.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                var real = (TextField) scene.lookup("#julia-video-real");
+                assertEquals("1e-", real.getText());
+                assertTrue(scene.lookup("#julia-video-export").isDisabled());
+                real.setText(Double.toString(Double.MAX_VALUE));
+                pressKey(real, KeyCode.ENTER);
+                assertTrue(treeVisible(scene.lookup("#julia-video-guidance")));
+                assertTrue(scene.lookup("#julia-video-export").isDisabled());
+                real.setText("0.25");
+                pressKey(real, KeyCode.ENTER);
+                assertFalse(scene.lookup("#julia-video-export").isDisabled());
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void shiftDragUpdatesCoordinatesAndSplineBeforeRelease() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                var map = explorer.map();
+                clickMap(map, 50, 50);
+                clickMap(map, 150, 50);
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 151, 50, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 251, 150, true, true));
+                var expected = JuliaExplorer.point(160, 60);
+                var re = (TextField) scene.lookup("#julia-video-real");
+                var im = (TextField) scene.lookup("#julia-video-imaginary");
+                var moved = JuliaParameterInput.parse(re.getText(), im.getText());
+                assertEquals(expected.real(), moved.real(), 1e-15);
+                assertEquals(expected.imaginary(), moved.imaginary(), 1e-15);
+                assertEquals(moved, window.view.juliaVideoPathDraft().point(1));
+                var overlay = (Canvas) scene.lookup("#julia-video-path");
+                var snapshot = new SnapshotParameters();
+                snapshot.setFill(Color.TRANSPARENT);
+                var pixels = overlay.snapshot(snapshot, null).getPixelReader();
+                assertEquals(Color.GOLD, pixels.getColor(160, 60));
+                assertTrue(pixels.getColor(105, 55).getOpacity() > 0.9);
+                assertEquals(0.0, pixels.getColor(105, 50).getOpacity());
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 251, 150, false));
+                return null;
+            });
+        }
+    }
+
+    @Test
     void videoPathEditorSelectsTheNearestOfTwoOverlappingPoints() throws Exception {
         try (var window = new MainWindow()) {
             var explorer = openExplorer(window);
@@ -1156,7 +1367,7 @@ class JuliaGpuModeFxTest {
 
                 clear.fire();
                 confirmClear(clearDialog(explorer));
-                assertEquals("Click the map to add at least two distinct points.", status.getText());
+                assertEquals("0 points", status.getText());
                 assertTrue(scene.lookup("#julia-video-export").isDisabled());
                 assertTrue(clear.isDisabled());
                 assertTrue(slowdown.isSelected(), "Clearing the keyframes keeps the motion options");
@@ -1452,13 +1663,16 @@ class JuliaGpuModeFxTest {
                 }
                 assertTrue(export.getStyleClass().contains("primary"));
                 assertFalse(preview.getStyleClass().contains("primary"));
-                var guidance = "Click the map to add at least two distinct points.";
-                assertEquals(guidance, status.getText());
+                var guidance = (Label) scene.lookup("#julia-video-guidance");
+                assertTrue(treeVisible(guidance));
+                assertEquals("Click the map to add at least two distinct points.", guidance.getText());
                 clickMap(explorer.map(), 55, 50);
-                assertEquals(guidance, status.getText());
+                assertEquals("Point 1 of 1", status.getText());
                 clickMap(explorer.map(), 55, 50);
-                assertEquals(guidance, status.getText(), "Clicking the only point selects it");
+                assertEquals("Point 1 of 1", status.getText(), "Clicking the only point selects it");
+                assertTrue(treeVisible(guidance));
                 clickMap(explorer.map(), 224, 86);
+                assertFalse(treeVisible(guidance));
                 assertEquals("Point 2 of 2", status.getText());
                 assertFalse(preview.isDisabled() || export.isDisabled());
 
@@ -2528,9 +2742,14 @@ class JuliaGpuModeFxTest {
 
     private static MouseEvent pointer(Node map, javafx.event.EventType<MouseEvent> type,
                                       double x, double y, boolean down) {
+        return pointer(map, type, x, y, down, false);
+    }
+
+    private static MouseEvent pointer(Node map, javafx.event.EventType<MouseEvent> type,
+                                      double x, double y, boolean down, boolean shift) {
         var scenePoint = map.localToScene(x, y);
         return new MouseEvent(type, scenePoint.getX(), scenePoint.getY(), x, y,
-                MouseButton.PRIMARY, 1, false, false, false, false,
+                MouseButton.PRIMARY, 1, shift, false, false, false,
                 down, false, false, false, false, true, null);
     }
 

@@ -20,8 +20,25 @@ import java.util.Objects;
 final class JuliaVideoPathDraft {
     private final List<JuliaParameters> points = new ArrayList<>();
     private int selected = -1;
+    private CoordinateEdit edit;
     private boolean boundarySlowdown;
     private String previewDuration = DEFAULT_PREVIEW_DURATION;
+
+    /** Unapplied text belongs to the selected point and survives recreating the panel. */
+    record CoordinateEdit(String real, String imaginary) {
+        static CoordinateEdit of(JuliaParameters point) {
+            return new CoordinateEdit(Double.toString(point.real()), Double.toString(point.imaginary()));
+        }
+    }
+
+    CoordinateEdit edit() { return edit; }
+
+    void editCoordinates(String real, String imaginary) {
+        var entered = new CoordinateEdit(real, imaginary);
+        edit = entered.equals(CoordinateEdit.of(point(selected))) ? null : entered;
+    }
+
+    void revertEdit() { edit = null; }
 
     /** Path's preview duration in seconds until the user edits it. */
     static final String DEFAULT_PREVIEW_DURATION = "5";
@@ -56,24 +73,25 @@ final class JuliaVideoPathDraft {
             throw new IllegalStateException("A path holds at most " + JuliaVideoPath.MAX_POINTS + " points");
         }
         points.add(Objects.requireNonNull(point));
-        selected = points.size() - 1;
+        select(points.size() - 1);
     }
 
     void set(int index, JuliaParameters point) {
         points.set(index, Objects.requireNonNull(point));
+        if (index == selected) revertEdit();
     }
 
     /** Removes the selected keyframe, if any, and clears the selection. */
     void removeSelected() {
         if (selected < 0) return;
         points.remove(selected);
-        selected = -1;
+        select(-1);
     }
 
     /** Removes every keyframe. The motion options stay for the next path. */
     void clearPoints() {
         points.clear();
-        selected = -1;
+        select(-1);
     }
 
     int selected() {
@@ -82,6 +100,7 @@ final class JuliaVideoPathDraft {
 
     void select(int index) {
         if (index < -1 || index >= points.size()) throw new IndexOutOfBoundsException(index);
+        if (selected != index) revertEdit();
         selected = index;
     }
 
@@ -95,7 +114,12 @@ final class JuliaVideoPathDraft {
 
     /** The path through the keyframes, or {@code null} until two distinct points exist. */
     JuliaVideoPath path() {
-        if (points.size() < 2 || points.stream().allMatch(point -> point.equals(points.getFirst()))) return null;
+        if (points.size() < 2) return null;
+        // Match JuliaVideoPath: signed zeros coincide, adjacent doubles do not.
+        JuliaParameters first = points.getFirst();
+        if (points.stream().allMatch(p -> p.real() == first.real() && p.imaginary() == first.imaginary())) {
+            return null;
+        }
         return new JuliaVideoPath(points);
     }
 }
