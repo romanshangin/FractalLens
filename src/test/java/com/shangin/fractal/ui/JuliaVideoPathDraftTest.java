@@ -110,14 +110,38 @@ class JuliaVideoPathDraftTest {
     }
 
     @Test
-    void keepsThePreviewDurationTextAcrossClearing() {
+    void keepsTheSharedTimingTextAcrossClearing() {
         var draft = new JuliaVideoPathDraft();
-        assertEquals(JuliaVideoPathDraft.DEFAULT_PREVIEW_DURATION, draft.previewDuration());
+        assertEquals("5", draft.duration(), "Preview and Export start with 5 seconds");
+        assertEquals(JuliaVideoExportSettings.Draft.DEFAULT.duration(), draft.duration());
+        assertEquals(JuliaVideoExportSettings.Draft.DEFAULT.frameRate(), draft.frameRate());
         draft.add(A);
         // An invalid entry is kept as typed so it stays correctable.
-        draft.setPreviewDuration("0.");
+        draft.setDuration("0.");
         draft.clearPoints();
-        assertEquals("0.", draft.previewDuration());
-        assertThrows(NullPointerException.class, () -> draft.setPreviewDuration(null));
+        assertEquals("0.", draft.duration());
+        assertThrows(NullPointerException.class, () -> draft.setDuration(null));
+    }
+
+    @Test
+    void acceptedExportTimingReplacesTheSharedTimingAndNotifiesOnlyOnChange() {
+        var draft = new JuliaVideoPathDraft();
+        var notified = new int[1];
+        draft.setOnTimingChanged(() -> notified[0]++);
+        draft.setTiming("2.5", "24");
+        assertEquals("2.5", draft.duration());
+        assertEquals("24", draft.frameRate());
+        assertEquals(1, notified[0]);
+        draft.setTiming("2.5", "24");
+        assertEquals(1, notified[0], "Unchanged timing needs no refresh");
+        draft.setDuration("3");
+        assertEquals(1, notified[0], "Path's own edits are already shown");
+        var replaced = new int[1];
+        draft.setOnTimingChanged(() -> replaced[0]++);
+        draft.setTiming("3", "60");
+        assertEquals(1, notified[0], "Only the latest editor follows the timing");
+        assertEquals(1, replaced[0]);
+        assertThrows(NullPointerException.class, () -> draft.setTiming(null, "30"));
+        assertThrows(NullPointerException.class, () -> draft.setOnTimingChanged(null));
     }
 }

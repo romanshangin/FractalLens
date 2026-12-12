@@ -977,6 +977,14 @@ macOS and the JavaFX fallback.
   Preview may skip intermediate frames under load while preserving endpoints
   and playback timing. Compare timestamps and actual duration against MP4
   and encoded GIF delays, including fractional durations and changed fps.
+  Implemented (2026-12-12): the path draft holds the shared duration and
+  frame rate; the export settings open with them and write accepted values
+  back to Path, which shows the frame rate beside **Duration**. Preview plays
+  the job timeline on `JuliaVideoPlaybackClock`, whose frame starts and end
+  match MP4 timestamps and encoded GIF delays to the nearest hundredth in unit
+  tests. FX tests cover the round trip and a changed frame rate. Manual
+  light/dark, fallback and playback-under-load checks belong to acceptance; see
+  [Julia parameter video path](docs/platform/MACOS_UI.md#julia-parameter-video-path).
 - [ ] **UX-7. Simplify Export Julia Animation.** Put format first. Default
   to MP4 when available on macOS, otherwise GIF. Remember the last available
   format and separate resolution, fps and quality choices per format.

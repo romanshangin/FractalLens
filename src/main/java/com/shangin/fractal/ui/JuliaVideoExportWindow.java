@@ -74,12 +74,18 @@ final class JuliaVideoExportWindow {
     }
 
     private final Window owner;
+    private final JuliaVideoPathDraft timing;
     private Draft draft = Draft.DEFAULT;
     private File folder;
     private ExportRun active;
 
-    JuliaVideoExportWindow(Window owner) {
+    /**
+     * @param timing the main window's path draft, which holds the duration and frame rate shared
+     *               with Path: the settings open with them and write accepted values back
+     */
+    JuliaVideoExportWindow(Window owner, JuliaVideoPathDraft timing) {
         this.owner = owner;
+        this.timing = timing;
         owner.showingProperty().addListener((observable, wasShowing, showing) -> {
             if (!showing && active != null) active.cancel();
         });
@@ -101,6 +107,7 @@ final class JuliaVideoExportWindow {
     @SuppressWarnings("resource") // The active native sheet owns its session.
     private void showSettings(JobSnapshot job, String failure) {
         String hint = failure.isEmpty() ? HINT : failure + "\n\n" + HINT;
+        draft = draft.withTiming(timing.duration(), timing.frameRate());
         if (!FractalDialogs.nativeDialog(() -> MacJuliaVideoSheet.show(owner, job, draft, hint,
                 accepted -> chooseDestination(job, accepted)))) {
             Dialog<Draft> dialog = settingsDialog(owner, job, draft, hint);
@@ -115,7 +122,7 @@ final class JuliaVideoExportWindow {
 
     private void chooseDestination(JobSnapshot job, Draft accepted) {
         if (!owner.isShowing() || active != null) return;
-        draft = accepted;
+        accept(accepted);
         File selected;
         try {
             selected = chooseFile();
@@ -150,11 +157,17 @@ final class JuliaVideoExportWindow {
 
     void start(JobSnapshot job, Draft accepted, Path destination) {
         if (active != null || !owner.isShowing()) return;
-        draft = accepted;
+        accept(accepted);
         folder = destination.toAbsolutePath().getParent().toFile();
         JuliaVideo video = job.validate(accepted);
         active = new ExportRun(job, video, destination, accepted);
         active.start();
+    }
+
+    // Accepted settings become the window's draft and Path's shared timing.
+    private void accept(Draft accepted) {
+        draft = accepted;
+        timing.setTiming(accepted.duration(), accepted.frameRate());
     }
 
     static Dialog<Draft> settingsDialog(Window owner, JobSnapshot job, Draft initial, String hint) {

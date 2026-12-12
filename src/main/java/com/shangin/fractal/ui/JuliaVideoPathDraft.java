@@ -9,20 +9,22 @@ import java.util.Objects;
 
 /**
  * The Julia video path a main window keeps for its session, independently of the parameter
- * map: the ordered keyframes, the selected keyframe, the motion options and the text of Path's
- * preview duration, kept as entered so an invalid entry stays correctable. Closing and
- * reopening the map, switching away from Julia and back, or recovering from a render failure
- * therefore keeps the draft. Export settings, including the export's own duration, belong to the
- * window's {@link JuliaVideoExportWindow}, which outlives the map in the same way. Exports copy the path
- * into an immutable {@link JuliaVideoPath}, so later edits never reach a running export.
- * FX thread only.
+ * map: the ordered keyframes, the selected keyframe, the motion options and the timing that
+ * Preview and Export share. The duration and frame rate are kept as entered text, so an invalid
+ * entry stays correctable. Closing and reopening the map, switching away from Julia and back, or
+ * recovering from a render failure therefore keeps the draft. Other export settings belong to the
+ * window's {@link JuliaVideoExportWindow}, which outlives the map in the same way and writes accepted
+ * timing back here. Exports copy the path into an immutable {@link JuliaVideoPath}, so later edits
+ * never reach a running export. FX thread only.
  */
 final class JuliaVideoPathDraft {
     private final List<JuliaParameters> points = new ArrayList<>();
     private int selected = -1;
     private CoordinateEdit edit;
     private boolean boundarySlowdown;
-    private String previewDuration = DEFAULT_PREVIEW_DURATION;
+    private String duration = JuliaVideoExportSettings.Draft.DEFAULT.duration();
+    private String frameRate = JuliaVideoExportSettings.Draft.DEFAULT.frameRate();
+    private Runnable timingChanged = () -> {};
 
     /** Unapplied text belongs to the selected point and survives recreating the panel. */
     record CoordinateEdit(String real, String imaginary) {
@@ -40,15 +42,37 @@ final class JuliaVideoPathDraft {
 
     void revertEdit() { edit = null; }
 
-    /** Path's preview duration in seconds until the user edits it. */
-    static final String DEFAULT_PREVIEW_DURATION = "5";
-
-    String previewDuration() {
-        return previewDuration;
+    /** The duration in seconds shared by Preview and Export, as entered. */
+    String duration() {
+        return duration;
     }
 
-    void setPreviewDuration(String text) {
-        previewDuration = Objects.requireNonNull(text);
+    /** The target frame rate shared by Preview and Export, as entered in the export settings. */
+    String frameRate() {
+        return frameRate;
+    }
+
+    /** Sets the duration as edited in Path. */
+    void setDuration(String text) {
+        duration = Objects.requireNonNull(text);
+    }
+
+    /**
+     * Sets the timing accepted in the export settings and tells the current Path editor, if any,
+     * to show it.
+     */
+    void setTiming(String duration, String frameRate) {
+        Objects.requireNonNull(duration);
+        Objects.requireNonNull(frameRate);
+        if (duration.equals(this.duration) && frameRate.equals(this.frameRate)) return;
+        this.duration = duration;
+        this.frameRate = frameRate;
+        timingChanged.run();
+    }
+
+    /** Replaces the action that runs after {@link #setTiming} changes the timing. */
+    void setOnTimingChanged(Runnable action) {
+        timingChanged = Objects.requireNonNull(action);
     }
 
     List<JuliaParameters> points() {

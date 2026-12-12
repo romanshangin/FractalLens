@@ -37,7 +37,6 @@ import java.util.List;
  * and plays a transient preview, all without changing the committed scene.
  */
 final class JuliaVideoPathEditor {
-    private static final int PREVIEW_FPS = 30;
     private static final int POINT_RADIUS = 5;
     private static final int HIT_RADIUS = 8;
     private static final double SELECTION_RING_RADIUS = 7.5;
@@ -47,6 +46,7 @@ final class JuliaVideoPathEditor {
     private final Canvas overlay = new Canvas(JuliaExplorer.WIDTH, JuliaExplorer.HEIGHT);
     private final TextField duration = new TextField();
     private final Label durationError = new Label();
+    private final Label frameRate = new Label();
     private final Button preview = new Button("Preview");
     private final Button export = new Button("Export…");
     private final Button previous = new Button("‹");
@@ -72,10 +72,7 @@ final class JuliaVideoPathEditor {
 
     private Thread preparation;
     private JuliaVideoTimeline timeline;
-    private int submittedFrame = -1;
-    private long lastPlaybackPulseNanos;
-    private double elapsedTimelineNanos;
-    private long lastFrameVisibleNanos;
+    private JuliaVideoPlaybackClock playback;
 
     /** The dragged keyframe position waiting to replace the main view's frame. */
     private JuliaParameters keyframe;
@@ -140,14 +137,14 @@ final class JuliaVideoPathEditor {
         duration.setId("julia-video-duration");
         duration.setAccessibleText("Duration in seconds");
         duration.setPrefColumnCount(5);
-        duration.setText(draft.previewDuration());
+        duration.setText(draft.duration());
         duration.textProperty().addListener((observable, before, after) -> {
-            draft.setPreviewDuration(after);
+            draft.setDuration(after);
             updateControls();
         });
-        var seconds = new Label("seconds");
-        seconds.getStyleClass().add("coordinate-caption");
-        var timing = new HBox(6, durationLabel, duration, seconds);
+        frameRate.setId("julia-video-frame-rate");
+        frameRate.getStyleClass().add("coordinate-caption");
+        var timing = new HBox(6, durationLabel, duration, frameRate);
         timing.setAlignment(Pos.BASELINE_LEFT);
         durationError.setId("julia-video-duration-error");
         durationError.getStyleClass().add("field-error");
@@ -168,13 +165,21 @@ final class JuliaVideoPathEditor {
             if (isPreviewing()) stop(true);
             else preparePreview();
         });
-        preview.setTooltip(new Tooltip("Play the path in the main window for the selected duration."));
+        preview.setTooltip(new Tooltip("Play the path in the main window with the video's duration and frame rate."));
         export.setOnAction(event -> exportWindow.show(
                 new JuliaVideoExportWindow.JobSnapshot(view.sceneSnapshot(), path, timing(),
                         view.juliaVideoDraftGpu())));
         remove.setOnAction(event -> removeSelected());
         clear.setOnAction(event -> confirmClear());
+        // Only the latest editor of the draft follows timing accepted in the export settings.
+        draft.setOnTimingChanged(this::loadTiming);
         refresh();
+    }
+
+    /** Shows the shared duration and frame rate, as accepted in the export settings. */
+    private void loadTiming() {
+        duration.setText(draft.duration());
+        updateControls();
     }
 
     /** Selected-point, timing and boundary controls shown below the map in Path mode. */
@@ -399,6 +404,8 @@ final class JuliaVideoPathEditor {
     }
 
     private void updateControls() {
+        Integer fps = previewFramesPerSecond();
+        frameRate.setText(fps == null ? "seconds" : "seconds at " + fps + " fps");
         String invalidDuration = durationMessage();
         durationError.setText(invalidDuration);
         durationError.setVisible(invalidDuration != null);
@@ -420,7 +427,16 @@ final class JuliaVideoPathEditor {
         contentChanged.run();
     }
 
-    /** The entered preview duration, or {@code null} while the draft is invalid. */
+    /** The shared frame rate, or {@code null} while it is invalid. */
+    private Integer previewFramesPerSecond() {
+        try {
+            return JuliaVideoExportSettings.previewFramesPerSecond(draft.frameRate());
+        } catch (JuliaVideoExportSettings.InvalidInput invalid) {
+            return null;
+        }
+    }
+
+    /** The entered duration, or {@code null} while the draft is invalid. */
     private BigDecimal previewSeconds() {
         try {
             return JuliaVideoExportSettings.seconds(duration.getText());
@@ -432,6 +448,7 @@ final class JuliaVideoPathEditor {
     private String durationMessage() {
         try {
             JuliaVideoExportSettings.seconds(duration.getText());
+            JuliaVideoExportSettings.previewFramesPerSecond(draft.frameRate());
             return null;
         } catch (JuliaVideoExportSettings.InvalidInput invalid) {
             return invalid.getMessage();
@@ -454,9 +471,12 @@ final class JuliaVideoPathEditor {
             if (view.hasPendingMainViewRender()) view.cancelExplorerPointForPendingMainViewRender();
             else view.renderExplorerPoint(path.first());
         }
-        // The live view supplies its own render size. Output settings do not affect the timeline.
-        JuliaVideo video = new JuliaVideo(view.sceneSnapshot(), path, timing(), previewSeconds(), PREVIEW_FPS, JuliaVideo.MIN_SIDE, JuliaVideo.MIN_SIDE, VideoRenderQuality.BASE,
-                VideoFormat.GIF);
+        // The export's duration, frame rate and timing give the same frames and timestamps; the
+        // live view supplies its own render size. Size, quality and format do not affect the
+        // timeline, and MP4 admits every frame rate the export settings accept for any format.
+        JuliaVideo video = new JuliaVideo(view.sceneSnapshot(), path, timing(), previewSeconds(),
+                previewFramesPerSecond(), JuliaVideo.MIN_SIDE, JuliaVideo.MIN_SIDE, VideoRenderQuality.BASE,
+                VideoFormat.MP4_H264);
         preparation = Thread.ofVirtual().unstarted(() -> buildTimeline(video));
         view.pauseColorCycleForJuliaVideoPreview();
         updateControls();
@@ -475,6 +495,7 @@ final class JuliaVideoPathEditor {
                 if (preparation != worker) return;
                 preparation = null;
                 timeline = result;
+                playback = new JuliaVideoPlaybackClock(result.frameCount(), result.video().framesPerSecond());
                 status.setText("Previewing path…");
                 timer.start();
             });
@@ -489,26 +510,14 @@ final class JuliaVideoPathEditor {
         }
     }
 
+    /** Plays the timeline on the export's clock; see {@link JuliaVideoPlaybackClock}. */
     private void advance(long now) {
-        boolean ready = !view.hasPendingMainViewRender() && view.isLatencyIdle();
-        int last = timeline.frameCount() - 1;
-        if (submittedFrame >= 0 && submittedFrame < last) {
-            // Start the clock once the first frame is ready. Advance it even while later renders are busy.
-            if (lastPlaybackPulseNanos != 0) elapsedTimelineNanos += now - lastPlaybackPulseNanos;
-            if (lastPlaybackPulseNanos != 0 || ready) lastPlaybackPulseNanos = now;
-        }
-        if (!ready) return;
-        long frameNanos = 1_000_000_000L / timeline.video().framesPerSecond();
-        if (submittedFrame == last) {
-            if (lastFrameVisibleNanos == 0) lastFrameVisibleNanos = now;
-            if (now - lastFrameVisibleNanos >= frameNanos) stop(true);
+        int frame = playback.pulse(now, !view.hasPendingMainViewRender() && view.isLatencyIdle());
+        if (frame == JuliaVideoPlaybackClock.FINISHED) {
+            stop(true);
             return;
         }
-
-        // Keep up with elapsed time by skipping intermediate samples and always show both endpoints.
-        int frame = (int) Math.min(last, elapsedTimelineNanos / frameNanos);
-        if (frame <= submittedFrame) return;
-        submittedFrame = frame;
+        if (frame < 0) return;
         JuliaParameters point = timeline.parameterAt(frame);
         transientFrame = true;
         if (!view.showsExplorerPoint(point)) view.renderExplorerPoint(point);
@@ -571,9 +580,7 @@ final class JuliaVideoPathEditor {
             if (preparation != null) preparation.interrupt();
             preparation = null;
             timeline = null;
-            submittedFrame = -1;
-            lastPlaybackPulseNanos = lastFrameVisibleNanos = 0;
-            elapsedTimelineNanos = 0;
+            playback = null;
             updateControls();
             showEditingStatus();
         }
