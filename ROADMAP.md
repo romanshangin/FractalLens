@@ -892,6 +892,95 @@ Tasks:
   editable keyframes; Histogram coloring with normalization frozen across the
   video.
 
+#### Explore Julia and animation export UX
+
+The [project execution order](#remaining-work-by-function) remains unchanged.
+Within this workflow, follow the UX items in numerical order by local priority.
+
+- **Critical** (UX-1–UX-2) — keep the map visible and protect the draft.
+- **High** (UX-3–UX-7) — improve editing, preview and export.
+- **Normal** (UX-8–UX-9) — add playback and framing tools.
+
+These are planned changes to the [current map and export workflow](docs/platform/MACOS_UI.md#julia-parameter-video-path).
+Keep the existing video acceptance checks above. Check each visible change
+in light and dark appearance, with keyboard and pointer input, on native
+macOS and the JavaFX fallback.
+
+- [ ] **UX-1. Diagnose and fix map disappearance.** Trace clicks on the
+  Mandelbrot map and main canvas separately. Distinguish window closure,
+  loss of stacking order and render failure before choosing a fix. Keep one
+  non-modal utility panel above its owner, including in full screen. Allow
+  main-window interaction, follow app switching without global always-on-top,
+  and bring the same panel forward when reopened. Test focus changes, resize,
+  repeated clicks and injected GPU failures. On GPU disablement or failure,
+  continue interactive exploration on CPU when supported. Otherwise pause
+  with a reason and a way to resume. Preserve the last visible point and
+  draft. Fast GPU draft export still fails explicitly on GPU loss.
+- [ ] **UX-2. Keep the draft for the session.** Store ordered points,
+  selection, duration, motion options and last export settings independently
+  of the panel. Restore them after closing and reopening, switching away
+  from Julia and back, or recovering from a render failure. Confirm **Clear
+  Path** for a nonempty path. Cancelling must preserve all edits. Clearing
+  the draft must leave a running export's snapshot intact.
+- [ ] **UX-3. Separate Explore and Path.** Open **Explore Julia…** with an
+  **Explore / Path** segmented control and a stable window width. Try a
+  360 × 247 logical-point map. Use native macOS controls, spacing, accent
+  and accessible system symbols where available. Keep rendering and path
+  logic shared with JavaFX. Explore shows live Re/Im and **Move speed**,
+  retaining click, drag and Shift-drag behavior. Path replaces these with
+  selected-point controls, duration, **Slow near boundary**, secondary
+  **Preview** and primary **Export…**. Show contextual guidance until two
+  distinct points exist. Verify switching modes keeps the draft and that
+  map scaling preserves coordinate mapping and movement speed.
+- [ ] **UX-4. Edit precise keyframe coordinates.** Show **Point i of n**,
+  previous/next, add from current Julia and remove controls. Keep click to
+  append or select, drag to move and Shift-drag at one-tenth sensitivity.
+  Update Re/Im and the spline during dragging. Use shared Julia validation
+  and round-trip binary64 text for editable Re/Im. Support paste, negative
+  values, exponents and off-map points. Enter applies both fields, Escape
+  reverts the edit, and Delete removes a point only outside text editing.
+  Keep invalid drafts with inline errors. Test overlapping points, signed
+  zero, adjacent doubles and edits that leave fewer than two distinct points.
+- [ ] **UX-5. Show the selected Julia frame.** Temporarily render the
+  selected or edited keyframe in the main view without changing scene
+  history. Reject stale frames on rapid selection, drag or preview start.
+  Restore the committed view on exit unless a newer main-window action
+  supersedes it. Test CPU and GPU paths and cancellation during rendering.
+- [ ] **UX-6. Share timing between Preview and Export.** Use one duration
+  (initially 5 seconds), target fps, boundary slowdown and timeline. Keep
+  **Move speed** exclusive to Explore. Reflect export edits back in Path.
+  Preview may skip intermediate frames under load while preserving endpoints
+  and playback timing. Compare timestamps and actual duration against MP4
+  and encoded GIF delays, including fractional durations and changed fps.
+- [ ] **UX-7. Simplify Export Julia Animation.** Put format first. Default
+  to MP4 when available on macOS, otherwise GIF. Remember the last available
+  format and separate resolution, fps and quality choices per format.
+  - MP4 defaults to 1080p at 30 fps. Keep 720p through 4K and Custom.
+    Collapse H.264/HEVC and average bitrate under **Advanced** (initially
+    H.264 at 20 Mbps). Explain MP4 unavailability while keeping GIF usable.
+  - GIF defaults to 640 × 360 at 20 fps. Offer 480 × 270, 640 × 360,
+    800 × 450, 960 × 540, 1280 × 720 and Custom. Explain continuous looping,
+    256 colors per frame and the 50 fps limit. Hide MP4 controls.
+  - Offer fps presets and Custom. Show dimensions only for custom sizes.
+    Label Base, Antialiased and Fast GPU draft as **Standard**, **High** and
+    **Draft (GPU)**. Only the draft shows **Reduce isolated bright points**
+    and the approximation warning. Keep manifest semantics and GPU checks.
+  - Show frame count, actual duration and estimated size (upper bound for
+    GIF) before **Continue…** opens the save dialog. Check format switching,
+    hidden-field validation, cancellation, background progress and retry
+    with the submitted values in both dialogs.
+- [ ] **UX-8. Add playback modes.** Keep **One way** as the existing path.
+  Add **Ping-pong** and **Closed path** to the shared timeline and versioned
+  job description. Define duration per cycle, endpoint sampling and the
+  closed spline's seam. Verify direction changes, continuity across the loop,
+  short paths and boundary slowdown in Preview and decoded GIF/MP4 playback.
+  Keep older manifests reproducible.
+- [ ] **UX-9. Scrub and preview framing.** Add a time slider to Path and
+  show the export crop in the dialog or as a main-view overlay. Preserve
+  center and vertical span. Compare scrubbed positions and framing with
+  exported frames at matching and differing aspect ratios, including custom
+  sizes. Check rapid seeking, resize, cancellation and restoration of the view.
+
 #### Journey video export
 
 - [ ] **Journey video export:** author keyframes for view position/zoom and
