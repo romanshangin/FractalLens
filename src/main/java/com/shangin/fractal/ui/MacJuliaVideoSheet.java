@@ -4,6 +4,7 @@ import com.shangin.fractal.ui.JuliaVideoExportSettings.Draft;
 import com.shangin.fractal.ui.JuliaVideoExportSettings.Form;
 import com.shangin.fractal.ui.JuliaVideoExportSettings.InvalidInput;
 import com.shangin.fractal.ui.JuliaVideoExportSettings.Selection;
+import javafx.application.Platform;
 import javafx.stage.Window;
 
 import java.util.Arrays;
@@ -14,10 +15,13 @@ final class MacJuliaVideoSheet extends MacParameterSheet<Draft> {
     private final JuliaVideoExportWindow.JobSnapshot job;
 
     private List<SettingsWindow.Field> fields;
+    private JuliaVideoFraming framing;
 
     static MacJuliaVideoSheet show(Window owner, JuliaVideoExportWindow.JobSnapshot job, Form form,
-                                   String hint, Consumer<Draft> apply) {
+                                   String hint, JuliaVideoFraming framing, Consumer<Draft> apply) {
         var sheet = new MacJuliaVideoSheet(owner, job, apply);
+        sheet.framing = framing;
+        if (framing != null) sheet.onClosed(() -> framing.setVisible(false));
         sheet.fields = job.fields(form);
         sheet.showChoicesNative(JuliaVideoExportSettings.TITLE, hint, sheet.fields,
                 new int[sheet.fields.size()], sheet.fields.stream().filter(SettingsWindow.TextField.class::isInstance)
@@ -67,6 +71,10 @@ final class MacJuliaVideoSheet extends MacParameterSheet<Draft> {
     }
 
     @Override String estimate(String first, String second) {
-        return job.summary(parse(first, second));
+        Draft draft = parse(first, second);
+        Platform.runLater(() -> {
+            if (isOpen() && framing != null) framing.update(draft);
+        });
+        return job.summary(draft);
     }
 }

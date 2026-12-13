@@ -76,6 +76,7 @@ final class JuliaVideoExportWindow {
         }
     }
 
+    private final JuliaVideoFraming framing;
     private final Window owner;
     private final JuliaVideoPathDraft timing;
     private Form form = new Form(Draft.DEFAULT);
@@ -87,6 +88,11 @@ final class JuliaVideoExportWindow {
      *               with Path: the settings open with them and write accepted values back
      */
     JuliaVideoExportWindow(Window owner, JuliaVideoPathDraft timing) {
+        this(owner, timing, null);
+    }
+
+    JuliaVideoExportWindow(Window owner, JuliaVideoPathDraft timing, JuliaVideoFraming framing) {
+        this.framing = framing;
         this.owner = owner;
         this.timing = timing;
         owner.showingProperty().addListener((observable, wasShowing, showing) -> {
@@ -111,9 +117,9 @@ final class JuliaVideoExportWindow {
     @SuppressWarnings("resource") // The active native sheet owns its session.
     private void showSettings(JobSnapshot job, String failure) {
         String hint = failure.isEmpty() ? HINT : failure + "\n\n" + HINT;
-        if (!FractalDialogs.nativeDialog(() -> MacJuliaVideoSheet.show(owner, job, form, hint,
+        if (!FractalDialogs.nativeDialog(() -> MacJuliaVideoSheet.show(owner, job, form, hint, framing,
                 accepted -> chooseDestination(job, accepted)))) {
-            Dialog<Draft> dialog = settingsDialog(owner, job, form, hint);
+            Dialog<Draft> dialog = settingsDialog(owner, job, form, hint, framing);
             dialog.setOnHidden(event -> {
                 if (dialog.getResult() != null && owner.isShowing()) {
                     Platform.runLater(() -> chooseDestination(job, dialog.getResult()));
@@ -174,7 +180,13 @@ final class JuliaVideoExportWindow {
     }
 
     static Dialog<Draft> settingsDialog(Window owner, JobSnapshot job, Form initial, String hint) {
+        return settingsDialog(owner, job, initial, hint, null);
+    }
+
+    static Dialog<Draft> settingsDialog(Window owner, JobSnapshot job, Form initial, String hint,
+                                        JuliaVideoFraming framing) {
         var dialog = new Dialog<Draft>();
+        if (framing != null) dialog.setOnHiding(event -> framing.setVisible(false));
         dialog.setTitle(TITLE);
         var grid = new VBox(8);
         var choices = new ArrayList<SettingChoice>();
@@ -234,6 +246,7 @@ final class JuliaVideoExportWindow {
                 showRow(rows.get(i), visible);
                 rows.get(i).setDisable(!visible);
             }
+            if (framing != null) framing.update(draft);
             summary.setText(job.summary(draft));
             if (error.isVisible()) {
                 try {

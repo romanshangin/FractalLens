@@ -1491,6 +1491,17 @@ Cancel leaves Path unchanged. **Move speed** belongs to **Explore** only and
 does not affect Preview or Export. **Slow near boundary** uses the video job's
 Mandelbrot boundary field.
 
+The **Preview time** slider selects the nearest sampled frame, from zero
+through the last frame. Arrow keys step by one frame. Its readout uses the
+nominal timestamp in seconds. Seeking prepares the same timeline in the
+background and uses the latest request, including during boundary-field
+preparation. During continuous seeking the current render finishes and
+publishes before the latest requested frame starts. Intermediate requests
+are discarded. The selected frame stays in the main window until **Stop**,
+Escape, leaving Path, a change of accepted timing or a main-view render.
+Path edits are locked while scrubbing. **Export…** remains available and
+exports the full cycle. During playback the slider follows submitted frames.
+
 The secondary **Preview** button plays the draft in the main Julia view with
 the export's frames and timestamps: frame `i` is due at `i / fps` and playback
 lasts the actual duration `frameCount / fps`, as in the MP4 file; GIF delays
@@ -1524,6 +1535,14 @@ Cancelling the save dialog returns to those settings.
 - **MP4** starts at 1080p and 30 fps. Other sizes are 720p, 1440p, 4K and Custom.
 - **GIF** starts at 640 × 360 and 20 fps. Other sizes are 480 × 270,
   800 × 450, 960 × 540, 1280 × 720 and Custom.
+
+While either settings dialog is open, a gold outline in the main view
+shows the chosen resolution's framing. Shaded sides fall outside the export.
+The inset compares the live view (gray) and export (gold), including extra
+area beyond the window for wider output. Both grids share the center and
+vertical span. Their horizontal spans scale with `(width - 1) / (height - 1)`
+in render pixels. Invalid dimensions hide the guide. Closing settings removes
+it without changing the camera, scene, history or encoded pixels.
 
 The live estimate shows frame count, actual duration and estimated storage.
 The job uses the current Julia scene and the map's **Playback** and

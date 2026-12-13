@@ -80,6 +80,11 @@ public record JuliaVideo(
 
     /** {@code round(duration × fps)}, half up, and at least 2. */
     public int frameCount() {
+        return frameCount(durationSeconds, framesPerSecond);
+    }
+
+    /** Frame count for validated timing, independent of the scene and export settings. */
+    public static int frameCount(BigDecimal durationSeconds, int framesPerSecond) {
         BigDecimal frames = durationSeconds.multiply(BigDecimal.valueOf(framesPerSecond))
                 .setScale(0, RoundingMode.HALF_UP);
         return Math.max(2, frames.intValueExact());

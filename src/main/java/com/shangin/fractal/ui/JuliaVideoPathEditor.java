@@ -21,7 +21,12 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -48,6 +53,11 @@ final class JuliaVideoPathEditor {
     private final TextField duration = new TextField();
     private final Label durationError = new Label();
     private final Label frameRate = new Label();
+    private final Slider scrub = new Slider(0, 1, 0);
+    private final Label time = new Label();
+    private boolean updatingSlider;
+    private boolean seeking;
+    private PreviewTiming previewTiming;
     private final Button preview = new Button("Preview");
     private final Button export = new Button("Export…");
     private final Button previous = new Button("‹");
@@ -76,14 +86,14 @@ final class JuliaVideoPathEditor {
     private JuliaVideoTimeline timeline;
     private JuliaVideoPlaybackClock playback;
 
-    /** The dragged keyframe position waiting to replace the main view's frame. */
+    /** A keyframe or scrub position waiting to replace the main view frame. */
     private JuliaParameters keyframe;
     /** Whether the main view may show a keyframe or preview frame instead of the committed scene. */
     private boolean transientFrame;
 
     private final AnimationTimer timer = new AnimationTimer() {
         @Override public void handle(long now) {
-            if (timeline != null) advance(now);
+            if (playback != null) advance(now);
             else showKeyframe();
         }
     };
@@ -167,6 +177,28 @@ final class JuliaVideoPathEditor {
         durationError.setWrapText(true);
         durationError.setMinHeight(Region.USE_PREF_SIZE);
 
+        scrub.setId("julia-video-scrub");
+        scrub.setAccessibleText("Preview time");
+        scrub.setBlockIncrement(1);
+        scrub.setTooltip(new Tooltip("Drag or use the arrow keys to inspect a frame. Stop or Escape restores the view."));
+        scrub.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(scrub, Priority.ALWAYS);
+        scrub.valueProperty().addListener((observable, before, after) -> {
+            if (!updatingSlider && Math.round(before.doubleValue()) != Math.round(after.doubleValue())) seek();
+        });
+        // The thumb starts at zero even when the main window shows a different keyframe.
+        scrub.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+            if (!seeking && event.getButton() == MouseButton.PRIMARY) seek();
+        });
+        scrub.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (!seeking && event.getCode() == KeyCode.HOME) seek();
+        });
+        time.setId("julia-video-time");
+        time.getStyleClass().add("coordinate-caption");
+        time.setMinWidth(90);
+        var seekBar = new HBox(8, scrub, time);
+        seekBar.setAlignment(Pos.CENTER_LEFT);
+
         var spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         var options = new HBox(8, slowdown, spacer, clear);
@@ -174,14 +206,14 @@ final class JuliaVideoPathEditor {
         export.getStyleClass().add("primary");
         actions = new HBox(8, preview, export);
         actions.setAlignment(Pos.CENTER_RIGHT);
-        details = new VBox(6, selection, coordinates, guidance, motion, timing, durationError, options);
+        details = new VBox(6, selection, coordinates, guidance, motion, timing, durationError, seekBar, options);
         show(false);
         status.textProperty().addListener((observable, before, after) -> contentChanged.run());
         preview.setOnAction(event -> {
             if (isPreviewing()) stop(true);
-            else preparePreview();
+            else if (previewTiming != null) preparePreview(previewTiming);
         });
-        preview.setTooltip(new Tooltip("Play the path in the main window with the video's duration and frame rate."));
+        preview.setTooltip(new Tooltip());
         export.setOnAction(event -> exportWindow.show(
                 new JuliaVideoExportWindow.JobSnapshot(view.sceneSnapshot(), path, timing(),
                         view.juliaVideoDraftGpu())));
@@ -194,6 +226,7 @@ final class JuliaVideoPathEditor {
 
     /** Shows the shared duration and frame rate, as accepted in the export settings. */
     private void loadTiming() {
+        if (seeking) stop(true);
         duration.setText(draft.duration());
         updateControls();
     }
@@ -420,22 +453,27 @@ final class JuliaVideoPathEditor {
     }
 
     private void updateControls() {
-        Integer fps = previewFramesPerSecond();
-        frameRate.setText(fps == null ? "seconds" : "seconds at " + fps + " fps");
-        String invalidDuration = durationMessage();
-        durationError.setText(invalidDuration);
-        durationError.setVisible(invalidDuration != null);
-        durationError.setManaged(invalidDuration != null);
-        duration.pseudoClassStateChanged(INVALID, invalidDuration != null);
+        previewTiming = validateTiming();
         if (draft.edit() != null) dragging = false;
         boolean locked = isPreviewing() || draft.edit() != null;
         coordinates.setDisable(isPreviewing() || draft.selected() < 0);
         previous.setDisable(locked || draft.selected() <= 0);
         next.setDisable(locked || draft.selected() + 1 >= draft.size());
         add.setDisable(locked || draft.size() >= JuliaVideoPath.MAX_POINTS);
-        preview.setDisable(!isPreviewing() && (locked || path == null || invalidDuration != null));
+        preview.setDisable(!isPreviewing() && (locked || path == null || previewTiming == null));
         preview.setText(isPreviewing() ? "Stop" : "Preview");
-        export.setDisable(path == null || locked);
+        preview.getTooltip().setText(isPreviewing() ? "Restore the main view."
+                : "Play the path in the main window with the video's duration and frame rate.");
+        export.setDisable(path == null || locked && !seeking);
+        scrub.setDisable(path == null || previewTiming == null || locked && !seeking);
+        if (!isPreviewing()) {
+            updatingSlider = true;
+            scrub.setValue(0);
+            boolean valid = path != null && previewTiming != null;
+            scrub.setMax(valid ? JuliaVideo.frameCount(previewTiming.seconds(), previewTiming.fps()) - 1 : 1);
+            time.setText(valid ? "0.000 s" : "—");
+            updatingSlider = false;
+        }
         mode.setDisable(locked);
         slowdown.setDisable(isPreviewing());
         duration.setDisable(isPreviewing());
@@ -444,32 +482,29 @@ final class JuliaVideoPathEditor {
         contentChanged.run();
     }
 
-    /** The shared frame rate, or {@code null} while it is invalid. */
-    private Integer previewFramesPerSecond() {
-        try {
-            return JuliaVideoExportSettings.previewFramesPerSecond(draft.frameRate());
-        } catch (JuliaVideoExportSettings.InvalidInput invalid) {
-            return null;
-        }
-    }
+    private record PreviewTiming(BigDecimal seconds, int fps) {}
 
-    /** The entered duration, or {@code null} while the draft is invalid. */
-    private BigDecimal previewSeconds() {
+    /** Keep the fps caption visible while editing duration, and show duration errors first. */
+    private PreviewTiming validateTiming() {
+        Integer fps = null;
+        String error = null;
         try {
-            return JuliaVideoExportSettings.seconds(duration.getText());
+            fps = JuliaVideoExportSettings.previewFramesPerSecond(draft.frameRate());
         } catch (JuliaVideoExportSettings.InvalidInput invalid) {
-            return null;
+            error = invalid.getMessage();
         }
-    }
-
-    private String durationMessage() {
+        frameRate.setText(fps == null ? "seconds" : "seconds at " + fps + " fps");
+        BigDecimal seconds = null;
         try {
-            JuliaVideoExportSettings.seconds(duration.getText());
-            JuliaVideoExportSettings.previewFramesPerSecond(draft.frameRate());
-            return null;
+            seconds = JuliaVideoExportSettings.seconds(duration.getText());
         } catch (JuliaVideoExportSettings.InvalidInput invalid) {
-            return invalid.getMessage();
+            error = invalid.getMessage();
         }
+        durationError.setText(error);
+        durationError.setVisible(error != null);
+        durationError.setManaged(error != null);
+        duration.pseudoClassStateChanged(INVALID, error != null);
+        return seconds != null && fps != null ? new PreviewTiming(seconds, fps) : null;
     }
 
     private JuliaVideoTiming timing() {
@@ -478,7 +513,26 @@ final class JuliaVideoPathEditor {
                 : JuliaVideoTiming.uniform();
     }
 
-    private void preparePreview() {
+    private void showTime(int frame, int fps) {
+        time.setText(String.format(java.util.Locale.ROOT, "%.3f s", (double) frame / fps));
+    }
+
+    private void seek() {
+        PreviewTiming validated = previewTiming;
+        if (!active || scrub.isDisabled() || validated == null) return;
+        if (!seeking) {
+            seeking = true;
+            preparePreview(validated);
+        }
+        int frame = (int) Math.round(scrub.getValue());
+        showTime(frame, validated.fps());
+        if (timeline != null) {
+            // Let the current frame finish even when input arrives faster than the CPU can render.
+            requestPoint(timeline.parameterAt(frame), false);
+        }
+    }
+
+    private void preparePreview(PreviewTiming validated) {
         dragging = false;
         // A keyframe not yet submitted would follow the preview's first frame. Replace a keyframe
         // frame in flight with that first frame now, so it cannot appear once playback starts.
@@ -486,20 +540,25 @@ final class JuliaVideoPathEditor {
         timer.stop();
         if (transientFrame && !view.isLatencyIdle()) {
             if (view.hasPendingMainViewRender()) view.cancelExplorerPointForPendingMainViewRender();
+            else if (seeking) view.cancelExplorerPointForSeek();
             else view.renderExplorerPoint(path.first());
         }
-        // The export's duration, frame rate and timing give the same frames and timestamps; the
-        // live view supplies its own render size. Size, quality and format do not affect the
-        // timeline, and MP4 admits every frame rate the export settings accept for any format.
-        // Preview is enabled only while the shared frame rate is valid.
-        JuliaVideo video = new JuliaVideo(view.sceneSnapshot(), path, timing(), previewSeconds(),
-                JuliaVideoExportSettings.previewFramesPerSecond(draft.frameRate()), JuliaVideo.MIN_SIDE,
-                JuliaVideo.MIN_SIDE, VideoRenderQuality.BASE, VideoFormat.MP4_H264);
+        JuliaVideo video = previewVideo(validated);
         preparation = Thread.ofVirtual().unstarted(() -> buildTimeline(video));
         view.pauseColorCycleForJuliaVideoPreview();
         updateControls();
         status.setText("Preparing preview…");
         preparation.start();
+    }
+
+    private JuliaVideo previewVideo(PreviewTiming validated) {
+        // The export's duration, frame rate and timing give the same frames and timestamps; the
+        // live view supplies its own render size. Size, quality and format do not affect the
+        // timeline, and MP4 admits every frame rate the export settings accept for any format.
+        // Preview is enabled only while the shared frame rate is valid.
+        return new JuliaVideo(view.sceneSnapshot(), path, timing(), validated.seconds(),
+                validated.fps(), JuliaVideo.MIN_SIDE, JuliaVideo.MIN_SIDE, VideoRenderQuality.BASE,
+                VideoFormat.MP4_H264);
     }
 
     private void buildTimeline(JuliaVideo video) {
@@ -513,6 +572,11 @@ final class JuliaVideoPathEditor {
                 if (preparation != worker) return;
                 preparation = null;
                 timeline = result;
+                if (seeking) {
+                    status.setText("Scrubbing…");
+                    seek();
+                    return;
+                }
                 playback = new JuliaVideoPlaybackClock(result);
                 status.setText("Previewing path…");
                 timer.start();
@@ -536,6 +600,10 @@ final class JuliaVideoPathEditor {
             return;
         }
         if (frame < 0) return;
+        updatingSlider = true;
+        scrub.setValue(frame);
+        updatingSlider = false;
+        showTime(frame, timeline.video().framesPerSecond());
         JuliaParameters point = timeline.parameterAt(frame);
         transientFrame = true;
         if (!view.showsExplorerPoint(point)) view.renderExplorerPoint(point);
@@ -556,7 +624,11 @@ final class JuliaVideoPathEditor {
             stop(true);
             return;
         }
-        keyframe = draft.point(draft.selected());
+        requestPoint(draft.point(draft.selected()), replace);
+    }
+
+    private void requestPoint(JuliaParameters point, boolean replace) {
+        keyframe = point;
         if (view.hasPendingMainViewRender()) {
             view.cancelExplorerPointForPendingMainViewRender();
             timer.start();
@@ -599,6 +671,7 @@ final class JuliaVideoPathEditor {
             preparation = null;
             timeline = null;
             playback = null;
+            seeking = false;
             updateControls();
             showEditingStatus();
         }

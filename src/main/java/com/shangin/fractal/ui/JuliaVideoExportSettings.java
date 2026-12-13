@@ -99,19 +99,29 @@ final class JuliaVideoExportSettings {
                     "Enter an average bitrate from 1 to 240 Mbps.") * 1_000_000;
         }
 
-        private JuliaVideo video(FractalScene scene, JuliaVideoPath path, JuliaVideoTiming timing) {
+        private SizePreset outputSize() {
             int w = customSize() ? side(width, Input.WIDTH) : sizes().get(size).width();
             int h = customSize() ? side(height, Input.HEIGHT) : sizes().get(size).height();
             if (mp4()) {
                 if (customSize() && w % 2 != 0) throw new InvalidInput(Input.WIDTH, "Enter an even width for MP4.");
                 if (customSize() && h % 2 != 0) throw new InvalidInput(Input.HEIGHT, "Enter an even height for MP4.");
             }
+            return new SizePreset("", w, h);
+        }
+
+        double outputAspect() {
+            var size = outputSize();
+            return JuliaVideoFraming.spanRatio(size.width(), size.height());
+        }
+
+        private JuliaVideo video(FractalScene scene, JuliaVideoPath path, JuliaVideoTiming timing) {
+            var output = outputSize();
             BigDecimal seconds = seconds(duration);
             VideoFormat format = !mp4() ? VideoFormat.GIF : codec == 0 ? VideoFormat.MP4_H264 : VideoFormat.MP4_HEVC;
             int maxFps = format.maxFramesPerSecond();
             int fps = integer(frameRate, JuliaVideo.MIN_FRAMES_PER_SECOND, maxFps, Input.FRAME_RATE,
                     "Enter a frame rate from 1 to " + maxFps + (mp4() ? "." : " for GIF."));
-            return new JuliaVideo(scene, path, timing, seconds, fps, w, h,
+            return new JuliaVideo(scene, path, timing, seconds, fps, output.width(), output.height(),
                     quality == 0 ? VideoRenderQuality.BASE : fastGpuDraft() ? VideoRenderQuality.FAST_GPU_DRAFT
                             : VideoRenderQuality.ANTIALIASED, format);
         }
