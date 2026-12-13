@@ -282,4 +282,28 @@ class JuliaVideoJobManifestTest {
         return new JuliaVideo(video.baseScene(), video.path(), video.timing(), video.durationSeconds(),
                 video.framesPerSecond(), video.width(), video.height(), quality, video.format());
     }
+
+    @Test
+    void cyclicPathsRequireExplicitPlaybackAndANewSchema() {
+        var points = threePointVideo().path().points();
+        for (var mode : JuliaVideoPath.Playback.values()) {
+            var video = JuliaVideoFixtures.video(JuliaVideoPath.of(points, mode), "1", 10);
+            var json = JuliaVideoJobManifest.create(video, null).write();
+            var read = JuliaVideoJobManifest.read(json);
+            assertEquals(video.path(), read.video().path());
+            assertEquals(json, read.write());
+            if (mode == JuliaVideoPath.Playback.ONE_WAY) {
+                assertFalse(json.contains("playback"));
+                assertTrue(json.startsWith("{\n  \"schemaVersion\": 2,"));
+                assertEquals("centripetal-catmull-rom/arc-length-256/ease-0.15/v1", read.timelineAlgorithm());
+            } else {
+                assertTrue(json.startsWith("{\n  \"schemaVersion\": 5,"));
+                assertNotEquals(JuliaVideoTimeline.ALGORITHM, read.timelineAlgorithm());
+                assertRejected(json.replace("\"playback\"", "\"missing\""));
+                assertRejected(json.replace(mode.name(), "UNKNOWN"));
+                assertRejected(json.replace(mode.name(), "ONE_WAY"));
+                assertRejected(json.replace("\"schemaVersion\": 5", "\"schemaVersion\": 2"));
+            }
+        }
+    }
 }

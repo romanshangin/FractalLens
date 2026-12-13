@@ -110,7 +110,7 @@ public final class JuliaVideoGifExport {
         validateSize(video);
         boolean antialias = video.quality() == VideoRenderQuality.ANTIALIASED;
         BooleanSupplier shouldStop = () -> Thread.currentThread().isInterrupted() || cancelled.getAsBoolean();
-        var manifest = new JuliaVideoJobManifest(video, JuliaVideoTimeline.ALGORITHM,
+        var manifest = new JuliaVideoJobManifest(video, JuliaVideoTimeline.algorithmFor(video),
                 antialias ? AdaptivePngExportService.ALGORITHM_VERSION : null, 0,
                 gpuDraft == null ? null : gpuDraft.manifestEntry(shouldStop));
         checkCancelled(shouldStop);

@@ -1341,7 +1341,7 @@ width in both modes; its height follows the rows of the selected mode. The
 control is drawn by JavaFX in the macOS style (system accent for focus, no
 AppKit control or SF Symbol inside the JavaFX window) and is the same on other
 platforms; this is an accepted deviation from native controls (see UX-3 in
-[`ROADMAP.md`](../../ROADMAP.md)). Switching modes keeps the path draft, its selection, duration and
+[`ROADMAP.md`](../../ROADMAP.md)). Switching modes keeps the path draft, its selection, playback mode, duration and
 **Slow near boundary**; leaving Path stops a running preview.
 
 On macOS the floating map exposes a single accessibility toolbar in both
@@ -1458,17 +1458,25 @@ two distinct points (opposite zeros coincide) and a representable spline.
 A hint explains a missing or invalid path.
 
 The main window keeps the draft for the session, independently of the map:
-the keyframes, the selected keyframe, **Slow near boundary** and the timing
+the keyframes, the selected keyframe, **Playback**, **Slow near boundary** and the timing
 that Preview and Export share: the **Duration** text, kept as entered even
 while invalid, and the frame rate. Choosing **Explore**, closing and reopening
 the map, switching to another fractal and back to Julia, or recovering from a
 render failure keeps it. The other last accepted export settings are kept by
 the same window.
 **Clear Path** removes every keyframe after a confirmation; Cancel, the default
-button, and Escape keep the draft unchanged, while **Slow near boundary** and
+button, and Escape keep the draft unchanged, while **Playback**, **Slow near boundary** and
 **Duration** stay set. The draft ends with its main window. An export already
 in progress renders the path it started with, so editing or clearing the draft
 does not affect it.
+
+**Playback** selects one cycle for both Preview and Export. **One way** (default)
+travels from first to last. **Ping-pong** goes there and back within the same
+duration. **Closed path** draws and follows a smooth return segment through
+the first point. With two points it behaves like Ping-pong. The two cyclic
+modes omit a duplicate start at the end, so a looping player supplies that
+frame on the next cycle. Preview plays once. Playback mode is locked during
+preview and while a coordinate edit is pending.
 
 Preview and Export share one duration, target frame rate, **Slow near
 boundary** setting and timeline. **Duration** (5 seconds by default) accepts
@@ -1489,8 +1497,8 @@ lasts the actual duration `frameCount / fps`, as in the MP4 file; GIF delays
 round each frame start to the nearest hundredth of a second. The duration
 cannot change during playback. The playback clock starts once the first frame
 is visible and keeps running while later frames render, so slow renders skip
-intermediate frames without stretching the playback, and both endpoints are
-always shown. A last frame that appears only after the duration has passed
+intermediate frames without stretching the playback, and the first and last sampled frames
+and any Ping-pong reversal are always shown. A last frame that appears only after the duration has passed
 stays for one frame interval. Playback starts from the first keyframe: a keyframe frame not yet started is
 dropped, and one still rendering is replaced by the first preview frame.
 **Stop** or Escape ends playback and restores the
@@ -1518,8 +1526,8 @@ Cancelling the save dialog returns to those settings.
   800 × 450, 960 × 540, 1280 × 720 and Custom.
 
 The live estimate shows frame count, actual duration and estimated storage.
-The job uses the current Julia scene and the map's **Slow near boundary**
-setting. **Standard** (Base) and **High** (Antialiased) render offline on the CPU.
+The job uses the current Julia scene and the map's **Playback** and
+**Slow near boundary** settings. **Standard** (Base) and **High** (Antialiased) render offline on the CPU.
 
 For **GIF**, available on every platform, select a `.gif`
 file in the save dialog. The animation loops forever, each frame has its own

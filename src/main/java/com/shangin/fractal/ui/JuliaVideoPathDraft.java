@@ -21,6 +21,7 @@ final class JuliaVideoPathDraft {
     private final List<JuliaParameters> points = new ArrayList<>();
     private int selected = -1;
     private CoordinateEdit edit;
+    private JuliaVideoPath.Playback playback = JuliaVideoPath.Playback.ONE_WAY;
     private boolean boundarySlowdown;
     private String duration = JuliaVideoExportSettings.Draft.DEFAULT.duration();
     private String frameRate = JuliaVideoExportSettings.Draft.DEFAULT.frameRate();
@@ -128,6 +129,14 @@ final class JuliaVideoPathDraft {
         selected = index;
     }
 
+    JuliaVideoPath.Playback playback() {
+        return playback;
+    }
+
+    void setPlayback(JuliaVideoPath.Playback playback) {
+        this.playback = Objects.requireNonNull(playback);
+    }
+
     boolean boundarySlowdown() {
         return boundarySlowdown;
     }
@@ -144,6 +153,6 @@ final class JuliaVideoPathDraft {
         if (points.stream().allMatch(p -> p.real() == first.real() && p.imaginary() == first.imaginary())) {
             return null;
         }
-        return new JuliaVideoPath(points);
+        return JuliaVideoPath.of(points, playback);
     }
 }

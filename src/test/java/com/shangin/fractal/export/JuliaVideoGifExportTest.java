@@ -25,6 +25,8 @@ import com.shangin.fractal.scene.VideoFormat;
 import com.shangin.fractal.scene.VideoRenderQuality;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.w3c.dom.Node;
 
 import javax.imageio.ImageIO;
@@ -122,10 +124,15 @@ class JuliaVideoGifExportTest {
         }
     }
 
-    @Test
-    void theGifLoopsForeverWithTimelineDelaysAndCarriesTheManifest() throws Exception {
+    @ParameterizedTest
+    @EnumSource(JuliaVideoPath.Playback.class)
+    void theGifLoopsForeverWithTimelineDelaysAndCarriesTheManifest(JuliaVideoPath.Playback mode) throws Exception {
         var base = video(VideoRenderQuality.ANTIALIASED, 1);
-        var video = new JuliaVideo(base.baseScene(), base.path(), base.timing(), new BigDecimal("0.2"), 30,
+        var path = mode == JuliaVideoPath.Playback.ONE_WAY ? base.path()
+                : JuliaVideoPath.of(List.of(base.path().first(), new JuliaParameters(-0.4, 0.6), base.path().last()), mode);
+        var timing = mode == JuliaVideoPath.Playback.ONE_WAY ? base.timing()
+                : JuliaVideoTiming.boundarySlowdown(new JuliaVideoTiming.BoundaryFieldSettings(44, 32, 60, 4, 0.1));
+        var video = new JuliaVideo(base.baseScene(), path, timing, new BigDecimal("0.2"), 30,
                 base.width(), base.height(), base.quality(), base.format());
         Path file = temporary.resolve("Julia.gif");
         List<int[]> rendered = renderFrames(video, ignored -> {});

@@ -67,7 +67,7 @@ public final class JuliaVideoMp4Export {
         String aa = video.quality() == VideoRenderQuality.ANTIALIASED
                 ? AdaptivePngExportService.ALGORITHM_VERSION : null;
         BooleanSupplier shouldStop = () -> Thread.currentThread().isInterrupted() || cancelled.getAsBoolean();
-        var manifest = new JuliaVideoJobManifest(video, JuliaVideoTimeline.ALGORITHM, aa, averageBitrate,
+        var manifest = new JuliaVideoJobManifest(video, JuliaVideoTimeline.algorithmFor(video), aa, averageBitrate,
                 gpuDraft == null ? null : gpuDraft.manifestEntry(shouldStop));
         checkCancelled(shouldStop);
         Path destination = requested.toAbsolutePath().normalize();

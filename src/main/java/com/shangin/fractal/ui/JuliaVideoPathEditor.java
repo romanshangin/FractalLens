@@ -19,6 +19,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
@@ -56,6 +57,7 @@ final class JuliaVideoPathEditor {
     private final JuliaKeyframeFields coordinates;
     private final Label guidance = new Label();
     private final Button clear = new Button("Clear Path");
+    private final ChoiceBox<JuliaVideoPath.Playback> mode = new ChoiceBox<>();
     private final CheckBox slowdown = new CheckBox("Slow near boundary");
     private final Label status = new Label();
     private final VBox details;
@@ -96,6 +98,20 @@ final class JuliaVideoPathEditor {
         export.setId("julia-video-export");
         remove.setId("julia-video-remove-point");
         clear.setId("julia-video-clear-path");
+        var playbackLabel = new Label("Playback");
+        playbackLabel.getStyleClass().add("speed-label");
+        playbackLabel.setLabelFor(mode);
+        mode.setId("julia-video-playback");
+        mode.setAccessibleText(playbackLabel.getText());
+        mode.getItems().setAll(JuliaVideoPath.Playback.values());
+        mode.setValue(draft.playback());
+        mode.setTooltip(new Tooltip("Duration covers one full cycle, including the return trip."));
+        mode.valueProperty().addListener((observable, before, after) -> {
+            draft.setPlayback(after);
+            refresh();
+        });
+        var motion = new HBox(6, playbackLabel, mode);
+        motion.setAlignment(Pos.BASELINE_LEFT);
         slowdown.setId("julia-video-boundary-slowdown");
         slowdown.setSelected(draft.boundarySlowdown());
         slowdown.selectedProperty().addListener((observable, before, enabled) -> draft.setBoundarySlowdown(enabled));
@@ -158,7 +174,7 @@ final class JuliaVideoPathEditor {
         export.getStyleClass().add("primary");
         actions = new HBox(8, preview, export);
         actions.setAlignment(Pos.CENTER_RIGHT);
-        details = new VBox(6, selection, coordinates, guidance, timing, durationError, options);
+        details = new VBox(6, selection, coordinates, guidance, motion, timing, durationError, options);
         show(false);
         status.textProperty().addListener((observable, before, after) -> contentChanged.run());
         preview.setOnAction(event -> {
@@ -420,6 +436,7 @@ final class JuliaVideoPathEditor {
         preview.setDisable(!isPreviewing() && (locked || path == null || invalidDuration != null));
         preview.setText(isPreviewing() ? "Stop" : "Preview");
         export.setDisable(path == null || locked);
+        mode.setDisable(locked);
         slowdown.setDisable(isPreviewing());
         duration.setDisable(isPreviewing());
         remove.setDisable(draft.selected() < 0 || locked);
@@ -496,7 +513,7 @@ final class JuliaVideoPathEditor {
                 if (preparation != worker) return;
                 preparation = null;
                 timeline = result;
-                playback = new JuliaVideoPlaybackClock(result.frameCount(), result.video().framesPerSecond());
+                playback = new JuliaVideoPlaybackClock(result);
                 status.setText("Previewing path…");
                 timer.start();
             });

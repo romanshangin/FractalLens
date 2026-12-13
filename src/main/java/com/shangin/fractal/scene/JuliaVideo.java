@@ -13,8 +13,8 @@ import java.util.Objects;
  *
  * <p>The frame count is {@code round(duration × fps)} (half up, at least 2). Frame {@code i}
  * has timestamp {@code i / fps} and stays on screen until {@code (i + 1) / fps}, so the actual
- * duration is {@code frameCount / fps}; frame 0 shows the first point and the last frame shows
- * the last point.
+ * duration is {@code frameCount / fps}; frame 0 shows the first point and One way ends on
+ * the last point. Cyclic playback samples one cycle without repeating its start.
  *
  * @param durationSeconds requested duration as entered, kept as a decimal so rounding the frame
  *                        count does not depend on binary floating point; at most

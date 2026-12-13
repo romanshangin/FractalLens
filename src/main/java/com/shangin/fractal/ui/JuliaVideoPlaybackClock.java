@@ -1,5 +1,7 @@
 package com.shangin.fractal.ui;
 
+import com.shangin.fractal.scene.JuliaVideoTimeline;
+
 /**
  * Plays a live Julia video preview with the timestamps of the exported video: frame {@code i} of
  * {@code frameCount} is due at {@code i / fps} seconds, as in MP4 presentation times, and playback
@@ -21,6 +23,7 @@ final class JuliaVideoPlaybackClock {
 
     private final int frameCount;
     private final int framesPerSecond;
+    private final int turnaround;
     private int submitted = -1;
     private boolean started;
     private long lastPulseNanos;
@@ -30,6 +33,15 @@ final class JuliaVideoPlaybackClock {
     private boolean lastLate;
 
     JuliaVideoPlaybackClock(int frameCount, int framesPerSecond) {
+        this(frameCount, framesPerSecond, -1);
+    }
+
+    JuliaVideoPlaybackClock(JuliaVideoTimeline timeline) {
+        this(timeline.frameCount(), timeline.video().framesPerSecond(), timeline.turnaroundFrame());
+    }
+
+    private JuliaVideoPlaybackClock(int frameCount, int framesPerSecond, int turnaround) {
+        this.turnaround = turnaround;
         check(frameCount, framesPerSecond);
         if (frameCount < 2) throw new IllegalArgumentException("A video has at least two frames");
         this.frameCount = frameCount;
@@ -61,6 +73,7 @@ final class JuliaVideoPlaybackClock {
             return done ? FINISHED : NONE;
         }
         int frame = frameAt(elapsedNanos, frameCount, framesPerSecond);
+        if (submitted < turnaround && frame > turnaround) frame = turnaround;
         if (frame <= submitted) return NONE;
         submitted = frame;
         return frame;
