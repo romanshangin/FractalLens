@@ -1,5 +1,6 @@
 # FractalLens development roadmap
 
+See [execution order](#remaining-work-by-function) for the next task.
 Completed work is summarized first; all unchecked tasks are grouped by function
 below. Checkboxes represent acceptance, not implementation alone. Historical
 results retain their original code, platform and validation scope; this edit is
@@ -175,31 +176,67 @@ not a rerun. Evidence selection and archive limits:
 
 ## Remaining work by function
 
-Execution order: finish outstanding P1.7 acceptance; P2.7 render retention is
-accepted on macOS, and its Windows and Linux validation runs as a hardware check;
-CPU research (9.2–9.5) follows higher-priority gates, one bounded spike at a time.
-GPU research follows 9.6 -> 9.7 -> 9.9; API/hardware alternatives in 9.8 stay last.
-Hardware checks may run when equipment is available. Completed P0.3 does not
-require repeating its historical campaign; each new spike needs a current,
-scope-matched baseline (9.1). Direct user tasks take precedence.
+### Execution order
+
+Direct user tasks take precedence. Otherwise start with the first actionable
+check below. Record blocked checks separately and keep their acceptance open.
+Missing equipment need not delay independent work on the development Mac.
+
+| Order | Scope | Next action |
+| --- | --- | --- |
+| 1 | [P1.7 on the development Mac](#p17-evaluate-metal-as-the-default-macos-prism-pipeline) | Check ES2/SW focus repaint after a Space switch, then window enlargement, fullscreen exit and remaining local checklist items. |
+| 2 | [Exploration acceptance](#exploration-acceptance) | Check live Julia, click speed, Interesting Places and histogram colors in that order. |
+| 3 | [Julia video acceptance](#julia-video-acceptance) | Close correctness and playback gaps, then measure 1080p and 4K exports. |
+| 4 | [Julia editor proposals](#proposed-julia-editor-work) | Start with saving projects, then path history and point ordering. Follow with timing, recording and export tools. |
+| 5 | [Journey video](#journey-video-export) | Start with a two-keyframe Mandelbrot camera move at a fixed palette. |
+| 6 | [Newton](#61-additional-2d-fractals), then [comparison mode](#comparison-mode) | Define root coloring first. Plan linked views separately. |
+
+**Hardware and release checks.** Run when the required environment or candidate
+is available. Track P1.7 installation, minimum OS, displays and other hosts,
+P2.7 Windows/Linux persistence (accepted on macOS), cross-platform UI and GIF
+checks, and GPU hardware checks (8.7–8.8) independently. Keep final CI tied to
+the reviewed commit. Local results apply only to the tested configuration.
+
+**Performance research.** After higher-priority acceptance gates, use a measured
+bottleneck to select one CPU experiment at a time (9.2–9.5). Refresh the 9.1
+baseline for each experiment. P0.3 needs no repeat. Keep GPU research in order
+9.6 → 9.7 → 9.9, with 9.8 hardware and API alternatives last.
 
 ### macOS desktop and Metal
 
 #### P1.7. Evaluate Metal as the default macOS Prism pipeline
 
-- [ ] Complete final acceptance against the
-  [migration checklist](docs/platform/METAL_MIGRATION_CHECKLIST.md). Shared
-  `FractalLauncher` startup selection is implemented: macOS-only `mtl,es2,sw`
-  before JavaFX, preserving user overrides and Maven/jpackage entry points.
+**Implemented.** Shared `FractalLauncher` selects `mtl,es2,sw` on macOS before
+JavaFX and preserves user overrides and Maven/jpackage entry points.
+
+**Open on the development Mac**
+
+- [ ] Reconcile local evidence with the
+  [migration checklist](docs/platform/METAL_MIGRATION_CHECKLIST.md).
   Final-candidate correctness/lifecycle/packaging/platform acceptance remains
   open. Owner's performance waiver requires no new timing campaign and closes
   no other gate; screen-latency and long-session RSS/GPU comparisons remain
   unperformed. Bounded worker preparation was rejected and remains benchmark-only.
+- [ ] Resolve ES2/SW fallback focus repaint using Spaces evidence; reconcile the
+  detailed checklist with final acceptance without inventing controlled-trial
+  counts. Assess keyboard exit from fullscreen against platform conventions.
+  Escape returned the installed Metal build to its window on the development Mac.
+  The owner also reported base-before-AA on window enlargement in Antialiased
+  display. PR #56 corrected the resize mode selection. On the installed Metal
+  build, fullscreen enlargement showed coarse edges with Wide preview enabled
+  and retained the sharp center with blank pending edges when disabled. Ordinary
+  Window > Zoom completed visually; its intermediate presentation remains open.
+
+**Accepted on the development Mac**
+
 - [x] Install the DMG app in `/Applications` on the development Mac and verify
   that the installed bundle launches on Metal and presents a completed frame.
   [Installed-build evidence](docs/platform/METAL_MIGRATION_CHECKLIST.md#development-mac-installed-dmg-check-2026-11-11).
 - [x] Owner checked Finder launch, the visible `FractalLens` Dock tooltip and
   Spaces switching on the development Mac (2026-11-13).
+
+**Additional environments and final delivery**
+
 - [ ] Clean-machine installation and additional platform configurations are
   deferred per owner (2026-11-13). Gatekeeper rejected the local ad hoc signed
   bundle. Recheck VirtualBuddy separately: historical Metal crash/SW workaround
@@ -211,15 +248,6 @@ scope-matched baseline (9.1). Direct user tasks take precedence.
   and additional Mac configurations; M3 Pro results do not validate other Macs.
   Packaging/initial-render Windows follow-up fixes do not close physical-dialog,
   mixed-DPI or clean-machine gaps.
-- [ ] Resolve ES2/SW fallback focus repaint using Spaces evidence; reconcile the
-  detailed checklist with final acceptance without inventing controlled-trial
-  counts. Assess keyboard exit from fullscreen against platform conventions.
-  Escape returned the installed Metal build to its window on the development Mac.
-  The owner also reported base-before-AA on window enlargement in Antialiased
-  display. PR #56 corrected the resize mode selection. On the installed Metal
-  build, fullscreen enlargement showed coarse edges with Wide preview enabled
-  and retained the sharp center with blank pending edges when disabled. Ordinary
-  Window > Zoom completed visually; its intermediate presentation remains open.
 - [ ] Complete final CI and record the exact committed candidate after review/
   delivery authorization. Local acceptance alone authorizes no commit, push or
   workflow dispatch. Platform gaps stay open until executed or explicitly accepted.
@@ -236,16 +264,33 @@ scope-matched baseline (9.1). Direct user tasks take precedence.
   covered by center/edge/Retina/pan/zoom, deep-coordinate, history, loading and
   JavaFX fallback menu tests. Owner accepted delivery with remaining gaps: native
   menu in light appearance, a real keyboard-invoked menu and real Windows/Linux
-  runs. A live Julia preview remains a separately bounded follow-up.
-- [ ] **Live Julia preview from a Mandelbrot point:** prototype in Render →
-  Explore Julia Parameters. Click or drag on the Mandelbrot map to steer Julia's
-  `c` smoothly. The full-size GPU renderer and the same bright-point filter
-  apply during movement and after release, and the final published frame stays
-  visible when the animation settles. Open acceptance items: exact final
-  rendering after the gesture for the future production mode, a CPU fallback for
-  exploration on systems without GPU support, an iteration and resolution policy
-  for 1000-iteration scenes, and gesture-to-visible latency and visual continuity
-  on target hardware. See
+  runs. Live Julia preview has separate acceptance below.
+
+#### Exploration acceptance
+
+The four features below are implemented. Their remaining checks and product
+decisions are listed separately from the implementation history.
+
+- [ ] **Live Julia preview.** Set latency and continuity thresholds for CPU
+  and GPU, check physical input to visible output and confirm the resolution
+  and iteration policy at 1000 iterations. Decide how production GPU exploration
+  should reach an exact final frame. Complete review and owner acceptance of
+  the map's CPU fallback on systems without GPU support, including exact
+  rendering of the settled point.
+  Track other devices and Windows/Linux CPU runs separately.
+- [ ] **Map click speed.** Verify persistence across launches, exact arrival
+  without a final jump, unchanged drag pacing and the control in light and dark.
+- [ ] **Interesting Places.** Finish review and owner acceptance with real
+  keyboard navigation and system light appearance. Track Windows/Linux separately.
+- [ ] **Histogram colors.** Reconcile before/after images, seam removal, preview
+  latency and restored AA pixels with the review evidence below. The owner
+  accepted the remaining AA completion cost on 2026-11-18.
+
+#### Implemented exploration features and evidence
+
+- **Live Julia preview from a Mandelbrot point.** Click or drag on the map in
+  Explore Julia to steer Julia's `c`. GPU movement and the settled frame use the
+  full-size renderer and the same bright-point filter. See
   [GPU Julia results](benchmarks/GPU_JULIA_RESULTS.md) and the follow-up for
   [direct GPU presentation](#98-keep-hardware-and-api-alternatives-conditional).
   Measured on the M3 Pro Retina display (2026-11-23,
@@ -295,19 +340,16 @@ scope-matched baseline (9.1). Direct user tasks take precedence.
   [time-based drag](benchmarks/JULIA_EXPLORER_LATENCY_RESULTS.md#follow-up-time-based-drag-pacing)).
   The CPU map was not run on Windows or Linux. Still open: acceptance thresholds,
   physical input and display timing, other hardware.
-- [ ] **Map click speed in Explore Julia Parameters:** the map window offers
+- **Map click speed in Explore Julia Parameters:** the map window offers
   Very slow (0.25×), Slow (0.5×), Default (1×), Fast (2×), and Very fast (4×).
   The preset scales adaptive click motion, including its speed near the
   boundary, and takes effect on the next click. Dragging keeps its own
   pacing (5% of the remaining distance per 8.33 ms). The application remembers
-  the preset across launches. Validate preference persistence, exact arrival
-  without a final jump, and the visible control in light and dark appearance.
-- [ ] **Interesting-places gallery:** ship a curated set of named scenes with
-  descriptions and previews, grouped by fractal. Open entries through the same
-  scene/history pipeline as bookmarks; preserve exact coordinates and parameters.
-  Validate fixtures against the current renderer, version the bundled catalog
-  and keep user bookmarks independent of catalog updates. Cover missing/invalid
-  entries, navigation, visible loading and supported render/export modes.
+  the preset across launches.
+- **Interesting-places gallery.** The catalog uses the scene/history pipeline,
+  preserves exact coordinates and parameters and keeps bookmarks independent.
+  Acceptance covers missing or invalid entries, navigation, visible loading
+  and supported render/export modes.
   Implemented (2026-11-17), awaiting review and owner acceptance: Go to →
   Interesting Places…, 19 places in a versioned bundled catalog with
   background-rendered previews, shown in a native AppKit panel on macOS with a
@@ -317,25 +359,13 @@ scope-matched baseline (9.1). Direct user tasks take precedence.
   appearance was checked only by forcing the window's color scheme in a
   snapshot, not by switching the system appearance; real keyboard use and
   Windows/Linux runs are not yet checked.
-- [ ] **Histogram-consistent colors during interaction:** with Histogram
-  Coloring, progressive tiles use the plain palette until the frame completes,
-  and wide preview always does, so every zoom and pan shows a color jump and pan
-  edges differ from the histogram-colored center. Color progressive tiles and
-  wide-preview pixels with the previous completed frame's histogram while palette,
-  offset and orbit trap are unchanged; define how the smooth-iteration range shift
-  on deeper zoom is handled (values above the old maximum must not clamp to the
-  palette end until completion). The completion recolor stays authoritative (Base
-  only completion recolor fixed with the Interesting Places gallery). Also resolve
-  antialiased pixels reused across a pan in Base, then antialiasing and
-  Antialiased display: they keep the previous frame's histogram colors because
-  completion recoloring and the AA pass skip them, so the completed frame mixes
-  two mappings, and the mixed AA colors are retained with the frame and restored
-  on revisits, including stored frames after a restart; recolor or recompute them,
-  keep retained and stored AA consistent, and cover the overlap and a revisit with
-  tests. Preserve
-  stale-generation, atomic-publication and AA-reuse rules; accept only with pixel
-  tests for progressive tiles and wide preview, before/after screenshots and
-  gesture-to-visible latency within the control budget.
+- **Histogram-consistent colors during interaction.** Previously, progressive
+  tiles and wide preview used the plain palette. Reused AA pixels could also
+  retain the previous histogram after completion and on disk. Acceptance covers
+  palette, offset and orbit-trap changes, smooth-iteration range shifts, stale
+  generations, atomic publication and AA reuse. Compare progressive tiles,
+  wide preview, pan overlap and revisits at pixel level. Require before/after
+  screenshots and gesture-to-visible latency within the control budget.
   Implemented (2026-11-18), awaiting review and owner acceptance: progressive
   tiles, pan-reused pixels and the wide-preview reserve use the last completed
   frame's histogram of the same fractal; values outside its range continue the
@@ -345,8 +375,8 @@ scope-matched baseline (9.1). Direct user tasks take precedence.
   own histogram instead of completing synchronously; `ANTIALIAS_VERSION` 5
   discards stored AA that could mix mappings. See [Histogram Coloring](docs/platform/MACOS_UI.md).
   `HistogramInteractionColorsFxTest` covers progressive tiles, wide preview, the
-  pan overlap in both AA modes, revisits and the crop. Not yet done: before/after
-  screenshots and a gesture-to-visible latency comparison against the control;
+  pan overlap in both AA modes, revisits and the crop. The initial implementation lacked
+  before/after screenshots and a gesture-to-visible latency comparison against the control;
   a pan with Histogram Coloring recolors the whole frame's AA after completion
   (see the sample reuse below, which limits new samples to revealed candidates). Independent verification
   (2026-11-18, macOS arm64, 2400x1520, Histogram Coloring and Wide preview, one
@@ -366,6 +396,9 @@ scope-matched baseline (9.1). Direct user tasks take precedence.
   [Histogram AA sample reuse](benchmarks/HISTOGRAM_AA_REUSE_RESULTS.md). Review fixes: a reserve of the
   older histogram is hidden until colored again, AA of an unchanged displayed grid
   is kept, and a single-value histogram keeps its color during interaction.
+
+#### Comparison mode
+
 - [ ] **Comparison mode:** show two independently configured views side by side
   for formulas, Julia parameters, palettes or display quality. Offer explicit
   linking of compatible viewports; define coordinate/camera mapping and reject
@@ -759,12 +792,12 @@ Owner decisions (2026-11-28):
 - Fast GPU draft (2026-11-29): the bright-point filter is a dialog option,
   recorded in the job manifest.
 
-Work order: path and timeline model -> CPU rendering and PNG sequence -> path
-editor and preview -> MP4 -> Fast GPU. The first end-to-end result checks the
+Original implementation order: path and timeline model -> CPU rendering and
+PNG sequence -> path editor and preview -> MP4 -> Fast GPU. The first end-to-end result checks the
 path, framing, frame quality and cancellation before codecs and the GPU add
 their own acceptance.
 
-Tasks:
+##### Implemented video components
 
 - [x] **Path and timeline model:** an immutable animation description holding
   the base Julia scene, keyframe points, interpolation, timing mode, duration,
@@ -872,30 +905,43 @@ Tasks:
   CPU comparison on Apple M3 Pro is in
   [GPU Julia results](benchmarks/GPU_JULIA_RESULTS.md#fast-gpu-draft-video-2026-11-29);
   other GPUs and 1080p/4K sequences belong to acceptance.
-- [ ] **Acceptance:** deterministic path and timeline fixtures (frame count,
+
+##### Julia video acceptance
+
+UX-1–UX-9 cover the editor on the M3 Pro. Match the recorded evidence below
+to these checks and identify any gaps before scheduling more runs.
+
+- [ ] **Timeline and rendering.** Check deterministic path and timeline fixtures (frame count,
   actual duration after rounding, timestamps, endpoints, coincident points,
   two-point paths, repeatable boundary slowdown); correct frame order and
   duration. Rendered CPU frames before encoding match standalone export
   exactly: Base against the export base pass, Antialiased against PNG export
-  with the same adaptive AA algorithm version. Decoded GIF and MP4 are checked
+  with the same adaptive AA algorithm version.
+- [ ] **Encoding.** Check decoded GIF and MP4
   for dimensions, frame count and order, delays or timestamps and quality
   against the encoder input, not for exact equality.
-  Cover cancellation during partial work, invalid parameters, encoder/disk
-  failures and destination preservation. Measure time, memory and storage at 1080p and 4K with 300 and
-  1000 iterations under sleep inhibition, separately from interactive timings
-  (9.9). Verify playback of exported files, dialog behavior (focus, Enter,
-  Escape, Cancel, validation) in light and dark appearance, and GIF-only export
-  on Windows and Linux. Document the workflow in `docs/platform/MACOS_UI.md`
-  and the job/manifest format in `docs/architecture/`.
+- [ ] **Failure handling.** Cover cancellation during partial work, invalid parameters, encoder/disk
+  failures and destination preservation.
+- [ ] **Export measurements.** Record time, memory and storage for GIF and MP4
+  at 1080p and 4K with 300 and 1000 iterations. Include Base, Antialiased and
+  Fast GPU draft where supported. Run under sleep inhibition, separately from
+  interactive timings (9.9).
+- [ ] **Playback and UI.** Verify exported playback and dialog focus, Enter,
+  Escape, Cancel and validation in light and dark appearance. Check the workflow
+  in `docs/platform/MACOS_UI.md` and manifest in `docs/architecture/JULIA_VIDEO_JOB.md`.
+- [ ] **Other environments.** Verify GIF-only export on Windows and Linux and
+  compare GPU draft output on additional devices.
+
+##### Deferred video features
+
 - [ ] **Deferred:** MP4 on Windows through Media Foundation; an optional
-  user-installed `ffmpeg` for Linux and WebM; APNG; recording a drag as
-  editable keyframes; Histogram coloring with normalization frozen across the
+  user-installed `ffmpeg` for Linux and WebM; APNG; Histogram coloring with normalization frozen across the
   video.
 
 #### Explore Julia and animation export UX
 
-The [project execution order](#remaining-work-by-function) remains unchanged.
-Within this workflow, follow the UX items in numerical order by local priority.
+Accepted editor work in original priority order. See
+[execution order](#remaining-work-by-function) for follow-ups.
 
 - **Critical** (UX-1–UX-2) — keep the map visible and protect the draft.
 - **High** (UX-3–UX-7) — improve editing, preview and export.
@@ -1054,6 +1100,32 @@ the FX and unit tests. Windows and Linux were not checked.
   dialogs show a main-view framing guide. Accepted: frame 30 of a decoded
   640 × 360 GIF matched the view scrubbed to 1.500 s; a 300 × 300 custom size
   shaded the sides, and an invalid size hid the guide.
+
+#### Proposed Julia editor work
+
+UX-2 still defines the current window-scoped draft. Saving a project restores
+editable work and does not resume an interrupted GIF or MP4 export.
+
+**High priority**
+
+- [ ] **UX-10. Save and reopen animation projects.** Version the scene, ordered
+  points, playback, timing and export settings. Test reopening after restart,
+  recovery of unsaved work and invalid files without losing the current draft.
+- [ ] **UX-11. Undo and redo path edits.** Group a drag into one edit. Restore
+  selection after point edits and Clear Path. Keep scene and text undo independent.
+- [ ] **UX-12. Reorder keyframes.** Insert, duplicate, move and reverse points.
+  Allow a new starting point on closed paths. Check selection and playback order.
+
+**Normal priority**
+
+- [ ] **UX-13. Control segment timing.** Define holds, easing, constant speed
+  and linear or curved segments. Keep preview and export timestamps aligned.
+- [ ] **UX-14. Record a drag.** Simplify the recorded route into a bounded set
+  of editable points. Check endpoint preservation and playback fidelity.
+- [ ] **UX-15. Preview one export frame.** Render the scrubbed frame at output
+  size and quality. Compare at 100% with the corresponding pre-encoding frame.
+- [ ] **UX-16. Estimate export time and storage.** Show render rate, progress
+  and remaining time. Check free space and handle low disk space during export.
 
 #### Journey video export
 
