@@ -923,6 +923,9 @@ public final class FractalSurface extends Region {
         if (!System.getProperty("os.name", "").startsWith("Mac")) return false;
         // prism.order is a preference list. Only the installed pipeline identifies an ES2 fallback.
         try {
+            // Every launcher declares --add-exports=javafx.graphics/com.sun.prism=com.shangin.fractal;
+            // without it this lookup fails and the catch below keeps ordinary JavaFX painting.
+            //noinspection Java9ReflectionClassVisibility
             Object pipeline = Class.forName("com.sun.prism.GraphicsPipeline").getMethod("getPipeline").invoke(null);
             return pipeline != null && pipeline.getClass().getName().equals("com.sun.prism.es2.ES2Pipeline");
         } catch (ReflectiveOperationException | LinkageError | SecurityException unavailable) {
