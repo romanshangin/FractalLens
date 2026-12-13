@@ -48,9 +48,10 @@ decision awaits final-candidate section 4 trials.
   preparation's [binary/metadata inspection](../packaging/RUNTIME_PACKAGING.md#startup-and-macos-deployment-floor)
   found an 11.0 binary floor but a generated plist claiming 10.11. A supported
   minimum is still open; neither value alone establishes runtime support.
-- [ ] **Fate of the focus-repaint fix** (`fix/stale-frame-after-space-switch`).
-  Decide after section 4: keep it as protection for the ES2/SW fallback, or
-  close it with a recorded reason.
+- [x] **Focus repaint decision (2026-12-13).** The owner confirmed that the
+  earlier workaround was tested before it was left out of the shipped build.
+  Restore it for the active macOS ES2 pipeline only, including automatic
+  fallback. Keep Metal and SW unchanged. See [scope](MACOS_UI.md#es2-focus-repaint).
 
 ## 2. Frame correctness
 
@@ -92,18 +93,25 @@ Two different equality criteria apply:
 
 Use the trial matrix and verdict rules of the
 [Spaces presentation validation](../../benchmarks/SPACE_SWITCH_VALIDATION.md)
-for the first two checks, on both ES2 and Metal.
+for the first two checks on ES2 and default startup with confirmed Metal.
+Keep the owner-reported SW comparison separate from the controlled matrix. See the
+[development Mac follow-up](#development-mac-follow-up-2026-12-13).
 
 Prototype result, not a tick for the final candidate: with `-Dprism.order`
 on one Mac, ES2 reproduced the defect in every controlled trial with a
 verdict and Metal showed the complete frame in the window, the Mission Control
 thumbnail and a partial swipe
 ([result and limits](../../benchmarks/SPACE_SWITCH_VALIDATION.md#result-2026-10-28)).
-Repeat both checks once startup pipeline selection exists.
+Record final-build observations separately from the prototype results.
 
-- [ ] **Fixed reproduction order, without the focus-repaint fix:** pan, switch
+- [ ] **Window return with production behavior:** pan, switch
   to another Space before the frame completes, let it complete there, return
   without any further input. The full completed frame must be visible.
+  Record whether the window regained focus on ES2. Metal has no focus workaround.
+  The owner's manual checks of 2026-12-13 (default Metal and log-confirmed ES2,
+  full completed frame visible on return) are recorded in
+  [Spaces and focus](#spaces-and-focus). They do not record ES2 focus return
+  and do not replace the controlled trial matrix, so this item stays open.
 - [ ] Separately: the Mission Control thumbnail and a partial Space swipe show
   the completed frame.
 - [x] Sleep and wake with an open window and after a completed render
@@ -118,8 +126,8 @@ Repeat both checks once startup pipeline selection exists.
   fullscreen.
 - [ ] Native context menu: position relative to the window, cancellation on
   resize, window movement, focus loss and close.
-- [ ] Native parameter sheet: focus, Enter, Escape, Cancel, Apply and
-  validation errors.
+- [x] Native Settings parameter sheet on the development Mac: initial focus,
+  Enter, Escape, Cancel, Apply and validation errors (2026-12-13).
 - [x] Visible Dock tooltip `FractalLens` for the installed app on the development
   Mac (owner check, 2026-11-13).
 - [ ] macOS application menu on the installed build.
@@ -164,15 +172,11 @@ Repeat both checks once startup pipeline selection exists.
 - [x] JavaFX integration tests with Metal selected explicitly on the development
   Mac, because tests start the toolkit themselves:
 
-  ```shell
-  ./mvnw -Dfractal.fx.tests=true \
-    -Dprism.order=mtl -Dprism.verbose=true \
-    "-Djavafx.cachedir=TASK_SPECIFIC_TEMP_DIRECTORY" \
-    -DreuseForks=false test
-  ```
-
-  Use a fresh directory under the platform temporary directory. Confirm
-  `MTLPipeline` in the log of every relevant fork. A skipped test is not a pass.
+  The recorded run predates the mandatory desktop wrapper. For current
+  integration checks use `scripts/ci/run-fx-tests` as described in
+  [AGENTS.md](../../AGENTS.md). A wrapper run without verbose pipeline
+  evidence does not establish Metal coverage. Confirm the actual pipeline
+  in each fork before attributing results. A skipped test is not a pass.
 - [x] A separate targeted JavaFX run with `-Dprism.order=sw` for the declared
   fallback.
 - [x] Unit tests for pipeline selection: macOS only, user value preserved,
@@ -227,6 +231,7 @@ unverified.
 | Configuration | Status |
 | --- | --- |
 | Apple M3 Pro, macOS 27.2, built-in Retina display | historical timing; current local automated, owner manual and specialized checks below |
+| Apple M3 Pro, macOS 27.2.1, built-in Retina display | December follow-up below, no valid Spaces verdict |
 | External non-Retina or different refresh-rate display | not checked |
 | 5K/6K or large external display | not checked |
 | Other Apple Silicon generations | not checked |
@@ -244,8 +249,9 @@ minimum OS/performance remain open.
 
 - [x] Update `docs/platform/MACOS_RUN.md` and `docs/platform/MACOS_UI.md`: the
   selected pipeline, how it is selected and how to return to ES2.
-- [ ] Update `docs/packaging/RUNTIME_PACKAGING.md` with the packaged pipeline
-  and the minimum macOS.
+- [x] Document the packaged pipeline and observed binary floor in
+  [runtime packaging](../packaging/RUNTIME_PACKAGING.md).
+- [ ] Document the supported runtime minimum once section 1 passes.
 - [ ] State the verified configurations from the matrix above; one Mac does not
   validate the switch for every Mac.
 
@@ -545,3 +551,84 @@ Window > Zoom also enlarged the regular window from 2592x1730 to 3296x2168
 captured pixels, including decoration. Captures after this menu action first
 showed Complete with a filled image. The publication sequence during ordinary
 window enlargement and drag resizing remain unverified.
+
+## Development Mac follow-up (2026-12-13)
+
+Apple M3 Pro, macOS 27.2.1 arm64, built-in Retina at 2x, JDK 26.0.1,
+JavaFX 26.0.2. Production sources at `e079246` with the updated test probe
+on the same build. Each process used a private session and cache, CPU
+Mandelbrot, Antialiased display, Wide preview on and `caffeinate -di`.
+All three exited normally. The installed application was absent from
+`/Applications`. The probe exercises production startup selection and
+`MainView`, not installed application identity or its application menu.
+
+### Spaces and focus
+
+The owner confirmed on 2026-12-13 that repeated manual comparisons of ES2
+and SW with Metal included leaving during rendering and waiting for completion
+on the other Space before returning. Metal showed the completed frame.
+The earlier owner report also described correct presentation on SW.
+The [October ES2 trials](../../benchmarks/SPACE_SWITCH_VALIDATION.md#result-2026-10-28)
+document stale content on return. The manual observations establish local
+coverage without adding controlled trials or identifying a final build.
+
+**Current-candidate owner checks (2026-12-13).** On the development Mac the
+owner rerendered with the current candidate sources, which include the restored
+ES2 focus repaint. In each check rendering was left running on another Space,
+completed there, and the owner returned without further input.
+
+| Launch | Pipeline evidence | Observation on return |
+| --- | --- | --- |
+| Regular build, default order | Default Metal as reported by the owner | Full completed frame visible |
+| `JAVA_TOOL_OPTIONS="-Dprism.order=es2 -Dprism.verbose=true" ./mvnw compile javafx:run` | Log: `Initialized prism pipeline: com.sun.prism.es2.ES2Pipeline` | Full completed frame visible |
+
+Not recorded: the number of attempts, whether the window regained focus on
+return, the Mission Control thumbnail and a partial swipe, and the installed
+DMG on ES2. These are owner manual checks, not controlled trials, and add no
+counts to the [trial results](../../benchmarks/SPACE_SWITCH_VALIDATION.md#owner-manual-checks-2026-12-13).
+Without a recorded focus event they confirm the visible ES2 result but not
+which mechanism produced it. They do not replace the controlled matrix: the
+window-return item and the thumbnail and partial-swipe item in section 4 stay
+open.
+
+**December automated attempts.** Verbose initialization confirmed each pipeline. Each F8 attempt dragged
+120 points right. No adjacent Space was independently observed.
+
+| Request / actual pipeline | Canvas in points | Observation invalidating the attempt |
+| --- | --- | --- |
+| es2 / ES2 | 1200×760 | No focus loss before the 30 s timeout. The error sheet appeared before the logged release. |
+| sw / SW | 1200×760 | After minimizing, focus returned before release and completion. |
+| unset / Metal | 1648×1052 | After minimizing, promotion and completion occurred unfocused. Minimization does not establish a Space transition. |
+
+These attempts yielded no valid Spaces verdict and do not invalidate the
+manual checks. No natural attempts were made in this automated run.
+These attempts preceded restoration of the ES2 workaround. Its listener
+only addresses the returning window. The thumbnail and partial swipe are
+visible before focus returns.
+
+### Window and settings on default Metal
+
+- At 1.5625×, Window > Zoom enlarged the window. The first capture already
+  showed a filled frame and Complete badge. Intermediate base versus AA
+  publication and drag enlargement still need visible inspection.
+- Control-Command-F entered fullscreen and toggled back on a second cycle,
+  consistent with [Apple keyboard shortcuts](https://support.apple.com/102650).
+  Escape returned to windowed mode after dismissing the View menu on the
+  first cycle. The menu changed from Exit to Enter Full Screen and the
+  windowed zoom returned to 1.12859605326× with Complete. Keep both bindings.
+- Settings selected the base iteration count. Enter on zero retained the
+  selected invalid draft with an error. Correcting to 300 and clicking Apply
+  closed the sheet. Cancel discarded an edit on reopening. Valid Enter and
+  Escape also closed the sheet.
+
+### Automated coverage
+
+The desktop wrapper with `-Dfractal.fx.fullscreen=true` passed 105 tests
+without skips across FractalResize, MacContextMenu, MacStatusBadge,
+MacSystemMenu, MacLoadingMaterial, FractalSwitchFrameRetention,
+PersistentAntialiasing and WidePreview (`*FxTest`). In particular,
+`resizePublishesOnlyTheSelectedPresentation` checks the hidden base layer,
+transparent pending borders and retained AA center on a synthetic surface.
+This does not observe intermediate compositor frames. The wrapper did not
+identify the Prism pipeline of each fork. Only the probe runs above have
+confirmed pipeline identities for this follow-up.

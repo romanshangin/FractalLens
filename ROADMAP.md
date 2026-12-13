@@ -184,7 +184,7 @@ Missing equipment need not delay independent work on the development Mac.
 
 | Order | Scope | Next action |
 | --- | --- | --- |
-| 1 | [P1.7 on the development Mac](#p17-evaluate-metal-as-the-default-macos-prism-pipeline) | Check ES2/SW focus repaint after a Space switch, then window enlargement, fullscreen exit and remaining local checklist items. |
+| 1 | [P1.7 on the development Mac](#p17-evaluate-metal-as-the-default-macos-prism-pipeline) | Run the controlled Spaces check on the current candidate (window return, Mission Control thumbnail, partial swipe), inspect intermediate AA enlargement and finish local checklist items. |
 | 2 | [Exploration acceptance](#exploration-acceptance) | Check live Julia, click speed, Interesting Places and histogram colors in that order. |
 | 3 | [Julia video acceptance](#julia-video-acceptance) | Close correctness and playback gaps, then measure 1080p and 4K exports. |
 | 4 | [Julia editor proposals](#proposed-julia-editor-work) | Start with saving projects, then path history and point ordering. Follow with timing, recording and export tools. |
@@ -217,10 +217,7 @@ JavaFX and preserves user overrides and Maven/jpackage entry points.
   open. Owner's performance waiver requires no new timing campaign and closes
   no other gate; screen-latency and long-session RSS/GPU comparisons remain
   unperformed. Bounded worker preparation was rejected and remains benchmark-only.
-- [ ] Resolve ES2/SW fallback focus repaint using Spaces evidence; reconcile the
-  detailed checklist with final acceptance without inventing controlled-trial
-  counts. Assess keyboard exit from fullscreen against platform conventions.
-  Escape returned the installed Metal build to its window on the development Mac.
+- [ ] Inspect intermediate AA presentation during Window > Zoom and drag resize.
   The owner also reported base-before-AA on window enlargement in Antialiased
   display. PR #56 corrected the resize mode selection. On the installed Metal
   build, fullscreen enlargement showed coarse edges with Wide preview enabled
@@ -228,6 +225,22 @@ JavaFX and preserves user overrides and Maven/jpackage entry points.
   Window > Zoom completed visually; its intermediate presentation remains open.
 
 **Accepted on the development Mac**
+
+- [x] Owner compared ES2 and SW with Metal, switching Spaces during rendering
+  and waiting for completion before returning. Metal and SW showed the
+  completed frame. The October controlled trials, before the restored focus
+  repaint, documented an ES2 stale-frame defect. See the
+  [evidence and scope](docs/platform/METAL_MIGRATION_CHECKLIST.md#spaces-and-focus).
+- [x] Owner manual check (2026-12-13) of the restored macOS ES2 focus
+  repaint on the current candidate sources: after off-Space completion, both
+  default Metal and log-confirmed ES2 showed the full completed frame on
+  return. Attempt counts, focus return and the installed DMG on ES2 were not
+  recorded. These are owner observations, not controlled trials; the
+  checklist's window-return, thumbnail and partial-swipe items remain open
+  ([evidence and scope](docs/platform/METAL_MIGRATION_CHECKLIST.md#spaces-and-focus)).
+- [x] Keyboard exit on Metal: Escape and Control-Command-F restored windowed
+  mode in the development probe. Native Settings focus, validation and
+  dismissal checked in the [December follow-up](docs/platform/METAL_MIGRATION_CHECKLIST.md#development-mac-follow-up-2026-12-13).
 
 - [x] Install the DMG app in `/Applications` on the development Mac and verify
   that the installed bundle launches on Metal and presents a completed frame.

@@ -25,6 +25,8 @@ Packages and Maven `javafx:run`/native development share plain
 if absent, forward args to `Application.launch(FractalFxApplication.class, args)`.
 Explicit/empty JVM values win; Windows/Linux defaults stay. Initialization can
 fall back to ES2/SW, native crashes cannot. VirtualBuddy needs `-Dprism.order=sw`.
+The macOS image exports `javafx.graphics/com.sun.prism` to the application
+module for [ES2 focus repaint](../platform/MACOS_UI.md#es2-focus-repaint).
 Owner accepted latency 2026-10-29, historical verdicts unchanged. A later DMG
 installed in `/Applications` on the development Mac launched on Metal. Explicit
 Gatekeeper assessment rejected that ad hoc signed build. The owner confirmed

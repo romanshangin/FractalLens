@@ -110,6 +110,7 @@ def main():
                        "--add-exports=javafx.graphics/com.sun.glass.ui=com.shangin.fractal",
                        "--add-opens=javafx.graphics/com.sun.glass.ui.mac=com.shangin.fractal",
                        "--add-exports=javafx.graphics/com.sun.javafx.stage=com.shangin.fractal",
+                       "--add-exports=javafx.graphics/com.sun.prism=com.shangin.fractal",
                        "--add-exports=javafx.graphics/com.sun.javafx.tk=com.shangin.fractal",
                        "--module-path", os.pathsep.join(map(str, [build / "classes", *dependencies])),
                        "--patch-module", "com.shangin.fractal=" + str(probe),

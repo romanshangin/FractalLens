@@ -10,6 +10,41 @@ Spaces reliability with an owner-accepted latency cost. Final acceptance:
 [migration checklist](METAL_MIGRATION_CHECKLIST.md).
 [Startup/overrides](MACOS_RUN.md#javafx-startup-and-prism-selection).
 
+### ES2 focus repaint
+
+When a macOS window regains focus, `FractalSurface` marks the attached
+base, retained and progressive pixel buffers dirty on ES2. This lets JavaFX
+repaint a frame completed on another Space without starting a calculation,
+changing the scene or exposing hidden base tiles. The listener follows the
+surface between windows and detaches with it. It cannot refresh Mission
+Control or a partial swipe before focus returns.
+
+The installed Prism pipeline determines eligibility, including ES2 selected
+after failed Metal initialization. Metal and SW have no listener. If the
+internal Prism API is inaccessible, ordinary JavaFX painting continues.
+Custom modular launchers need the same qualified export as Maven, the
+FractalLens (macOS) IDE configuration and jpackage:
+`--add-exports=javafx.graphics/com.sun.prism=com.shangin.fractal`.
+
+`MacEs2FocusFxTest` starts JavaFX directly, bypassing `FractalLauncher` and
+its `mtl,es2,sw` preference. The default FX run checks only the active
+pipeline, which may be ES2 even when the application uses Metal. To cover
+all three pipelines, run each command separately in a macOS desktop session:
+
+```shell
+scripts/ci/run-fx-tests MacEs2FocusFxTest -Dfractal.test.focusOrder=es2 -Dfractal.test.expectedPipeline=ES2Pipeline
+scripts/ci/run-fx-tests MacEs2FocusFxTest -Dfractal.test.focusOrder=mtl -Dfractal.test.expectedPipeline=MTLPipeline
+scripts/ci/run-fx-tests MacEs2FocusFxTest -Dfractal.test.focusOrder=sw -Dfractal.test.expectedPipeline=SWPipeline
+```
+
+`focusOrder` sets `prism.order` before JavaFX starts. Always pair it with
+`expectedPipeline` so the test checks which pipeline actually started.
+Each attached visible image must update once on ES2 focus gain and zero
+times on Metal and SW. The test simulates focus changes. For real Space transitions,
+follow the [Spaces protocol](../../benchmarks/SPACE_SWITCH_VALIDATION.md).
+
+### System menu focus
+
 Registering commands as JavaFX's application-default system menu prevents Glass
 from replacing them with an empty menu on focus loss during Spaces activation.
 Commands survive Space/app switches without pointer input over the menu bar.

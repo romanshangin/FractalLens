@@ -93,7 +93,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>${maven.surefire.version}</version>
                 <configuration>
-                    <argLine>--enable-native-access=org.lwjgl,com.shangin.fractal --add-exports=javafx.graphics/com.sun.javafx.stage=com.shangin.fractal --add-exports=javafx.graphics/com.sun.javafx.tk=com.shangin.fractal --add-modules=ALL-MODULE-PATH,jdk.jfr --add-reads=com.shangin.fractal=jdk.jfr --sun-misc-unsafe-memory-access=deny ${fractal.test.platformOptions}</argLine>
+                    <argLine>--enable-native-access=org.lwjgl,com.shangin.fractal --add-exports=javafx.graphics/com.sun.javafx.stage=com.shangin.fractal --add-exports=javafx.graphics/com.sun.javafx.tk=com.shangin.fractal --add-exports=javafx.graphics/com.sun.prism=com.shangin.fractal --add-modules=ALL-MODULE-PATH,jdk.jfr --add-reads=com.shangin.fractal=jdk.jfr --sun-misc-unsafe-memory-access=deny ${fractal.test.platformOptions}</argLine>
                     <systemPropertyVariables>
                         <fractal.gpu.enabled>false</fractal.gpu.enabled>
                         <fractal.graphicalBenchmarkDrivers.compiled>${fractal.graphicalBenchmarkDrivers.compiled}</fractal.graphicalBenchmarkDrivers.compiled>
@@ -237,6 +237,7 @@
                                 <option>--add-exports=javafx.graphics/com.sun.glass.ui=com.shangin.fractal</option>
                                 <option>--add-opens=javafx.graphics/com.sun.glass.ui.mac=com.shangin.fractal</option>
                                 <option>--add-exports=javafx.graphics/com.sun.javafx.stage=com.shangin.fractal</option>
+                                <option>--add-exports=javafx.graphics/com.sun.prism=com.shangin.fractal</option>
                                 <option>--add-exports=javafx.graphics/com.sun.javafx.tk=com.shangin.fractal</option>
                             </options>
                         </configuration>

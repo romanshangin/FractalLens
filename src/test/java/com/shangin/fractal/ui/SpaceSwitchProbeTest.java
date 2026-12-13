@@ -20,6 +20,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SpaceSwitchProbeTest {
     @Test
+    void acceptsProductionDefaultAndIsolatedPipelinesOnly() {
+        SpaceSwitchProbe.validatePipeline(null);
+        for (String pipeline : new String[]{"mtl", "es2", "sw"}) {
+            SpaceSwitchProbe.validatePipeline(pipeline);
+        }
+        for (String pipeline : new String[]{"", "es2,sw", "mtl,es2,sw", "unknown"}) {
+            assertThrows(IllegalArgumentException.class, () -> SpaceSwitchProbe.validatePipeline(pipeline));
+        }
+    }
+
+    @Test
     void calculationWaitsForFocusLossAndTheDeclaredReleaseDelay() throws Exception {
         var scheduler = new ManualScheduler();
         var backend = new SpaceSwitchProbe.FocusGatedBackend(new DirectDoubleRenderBackend(), scheduler);
