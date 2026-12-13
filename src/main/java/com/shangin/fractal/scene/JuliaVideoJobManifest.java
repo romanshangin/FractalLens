@@ -14,7 +14,7 @@ import java.util.Objects;
  * identifiers of the algorithms that turn it into frames. Every format is written whole, so a job
  * always starts from its first frame.
  *
- * @param timelineAlgorithm  the {@link JuliaVideoTimeline#ALGORITHM} that maps frames to constants
+ * @param timelineAlgorithm  the {@link JuliaVideoTimeline#algorithmFor} identifier that maps frames to constants
  * @param antialiasAlgorithm the PNG export adaptive antialiasing version for
  *                           {@link VideoRenderQuality#ANTIALIASED}, otherwise {@code null}
  * @param averageBitrate the MP4 encoder target in bits per second, or zero for GIF
@@ -39,7 +39,10 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
      * Fast GPU draft in any format: approximate frames that need the draft's GPU identifiers.
      * Readers of earlier versions do not know the quality's GPU kernel, so they must reject it.
      */
-    public static final int CURRENT_SCHEMA_VERSION = 4;
+    static final int GPU_SCHEMA_VERSION = 4;
+    /** Cyclic playback, with an explicit path mode. */
+    static final int PLAYBACK_SCHEMA_VERSION = 5;
+    public static final int CURRENT_SCHEMA_VERSION = PLAYBACK_SCHEMA_VERSION;
     public static final String KIND = "juliaParameterVideoJob";
     /** Largest manifest in UTF-8 bytes, the encoding it is stored in. */
     public static final int MAX_JSON_BYTES = 1_048_576;
@@ -112,7 +115,7 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
 
     /** The manifest of a new job using the current timeline algorithm. */
     public static JuliaVideoJobManifest create(JuliaVideo video, String antialiasAlgorithm) {
-        return new JuliaVideoJobManifest(video, JuliaVideoTimeline.ALGORITHM, antialiasAlgorithm);
+        return new JuliaVideoJobManifest(video, JuliaVideoTimeline.algorithmFor(video), antialiasAlgorithm);
     }
 
     /** The canonical JSON text of this manifest. */
@@ -121,7 +124,8 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
     }
 
     private static int schemaVersion(JuliaVideo video) {
-        if (video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) return CURRENT_SCHEMA_VERSION;
+        if (video.path().playback() != JuliaVideoPath.Playback.ONE_WAY) return PLAYBACK_SCHEMA_VERSION;
+        if (video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) return GPU_SCHEMA_VERSION;
         boolean blackInteriorMp4 = video.format().requiresEvenDimensions()
                 && video.baseScene().coloring().interiorColor() == InteriorColor.DEFAULT;
         return blackInteriorMp4 ? MP4_SCHEMA_VERSION : INTERIOR_COLOR_SCHEMA_VERSION;
@@ -137,8 +141,11 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
                 .append("  \"scene\": ").append(indented(FractalSceneJson.write(video.baseScene()))).append(",\n")
                 .append("  \"path\": {\n")
                 .append("    \"interpolation\": ")
-                .append(FractalSceneJson.quoted(video.path().interpolation().name())).append(",\n")
-                .append("    \"points\": [\n");
+                .append(FractalSceneJson.quoted(video.path().interpolation().name())).append(",\n");
+        if (video.path().playback() != JuliaVideoPath.Playback.ONE_WAY) {
+            json.append("    \"playback\": ").append(FractalSceneJson.quoted(video.path().playback().name())).append(",\n");
+        }
+        json.append("    \"points\": [\n");
         List<JuliaParameters> points = video.path().points();
         for (int index = 0; index < points.size(); index++) {
             JuliaParameters point = points.get(index);
@@ -237,9 +244,16 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
                     FractalSceneJson.decimalNumber(FractalSceneJson.required(point, "real"), "point real"),
                     FractalSceneJson.decimalNumber(FractalSceneJson.required(point, "imaginary"), "point imaginary")));
         }
+        JuliaVideoPath.Playback playback = JuliaVideoPath.Playback.ONE_WAY;
+        if (version >= PLAYBACK_SCHEMA_VERSION) {
+            playback = FractalSceneJson.enumValue(JuliaVideoPath.Playback.class,
+                    FractalSceneJson.string(FractalSceneJson.required(pathObject, "playback"), "playback"), "playback");
+        } else if (pathObject.containsKey("playback")) {
+            throw new IllegalArgumentException("Playback requires schema version 5");
+        }
         JuliaVideoPath path = new JuliaVideoPath(points, FractalSceneJson.enumValue(JuliaPathInterpolation.class,
                 FractalSceneJson.string(FractalSceneJson.required(pathObject, "interpolation"), "interpolation"),
-                "interpolation"));
+                "interpolation"), playback);
 
         Map<String, Object> timingObject = FractalSceneJson.object(FractalSceneJson.required(root, "timing"), "timing");
         JuliaVideoTiming.Mode mode = FractalSceneJson.enumValue(JuliaVideoTiming.Mode.class,
@@ -276,7 +290,7 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         boolean mp4 = video.format().requiresEvenDimensions();
         if (version != schemaVersion(video)) {
             throw new IllegalArgumentException(
-                    "Manifest schema version does not match the output format and interior color");
+                    "Manifest schema version does not match the video settings");
         }
         int bitrate = mp4 ? FractalSceneJson.integer(
                 FractalSceneJson.required(output, "averageBitrate"), "averageBitrate") : 0;

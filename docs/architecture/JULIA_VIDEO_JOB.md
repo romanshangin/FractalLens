@@ -45,7 +45,7 @@ is stored as `+0.0`, and a path that collapses to one point is rejected. Points 
 lie anywhere in the finite binary64 range, also outside the map.
 
 The interpolation is a centripetal Catmull-Rom spline (knot spacing by the square
-root of chord length) through every point, with mirrored phantom end points
+root of chord length) through every point, with mirrored phantom end points for open curves
 `P0 + (P0 - P1)` and `Pn-1 + (Pn-1 - Pn-2)`. Two points give a straight segment.
 Before any spline or length arithmetic the coordinates are divided by the power of
 two that brings the largest one below 2 (exact, apart from coordinates far below the
@@ -68,16 +68,32 @@ their magnitude to give distinct knots, is rejected when the timeline is built.
 1. the spline is sampled at 256 points per segment to build a cumulative
    travel-time table: chord length, divided by the relative speed at the chord's
    midpoint for boundary slowdown;
-2. frame `i` of `N` targets the fraction `ease(i / (N - 1))` of the total travel
+2. in One way, frame `i` of `N` targets the fraction `ease(i / (N - 1))` of the total travel
    time. `ease` accelerates with a smoothstep speed ramp over the first 15 % of the
    motion, cruises, and brakes symmetrically over the last 15 %;
 3. the table is inverted by linear interpolation between samples and the spline is
-   evaluated there (Barry-Goldman form). Frame 0 and frame `N - 1` return the
+   evaluated there (Barry-Goldman form). In One way, frame 0 and frame `N - 1` return the
    first and last keyframe exactly.
+
+Duration covers one cycle. The two cyclic modes sample the half-open interval
+`[0, N)` so the next cycle starts at the first point without a duplicated hold.
+
+- **Ping-pong** reaches the last point exactly at `k = floor(N / 2)`.
+  The outbound leg uses `ease(i / k)` and the return uses
+  `ease((N - i) / (N - k))` on the same travel table. Odd cycles give the
+  extra interval to the return. At the minimum of two frames only the two
+  endpoints are sampled.
+- **Closed path** merges a repeated final copy of the first point in the job,
+  preserving the editor draft. With two remaining points it uses Ping-pong.
+  Otherwise the last-to-first segment participates in the travel table,
+  including boundary slowdown. The control sequence wraps as
+  `last, first, second, ..., last, first, second` so the incoming and outgoing
+  segments share the tangent at the first point. The travel fraction is
+  `i / N` without endpoint easing, keeping motion through the seam.
 
 Only `+`, `-`, `*`, `/`, power-of-two scaling and `StrictMath` (`hypot`, `sqrt`) are used, so a job gives
 bit-identical constants on every platform for the same boundary field. The
-algorithm identifier `JuliaVideoTimeline.ALGORITHM` changes whenever a frame's
+algorithm identifier `JuliaVideoTimeline.algorithmFor(video)` changes whenever a frame's
 constant could change.
 
 The editor draws samples of the same spline before timing is applied. Live preview
@@ -86,8 +102,8 @@ that Path shares with the export settings, so it plays the export's frames.
 Its clock is `JuliaVideoPlaybackClock`: frame `i` is due at `i / fps` (the MP4
 presentation time) and playback ends at the actual duration `frameCount / fps`;
 the map's move speed does not affect it. The live renderer can skip
-intermediate frames when it falls behind, while showing both exact endpoint
-parameters. This does not affect offline frame count or ordering.
+intermediate frames when it falls behind, while preserving the first and last samples
+and the exact reversal frame. This does not affect offline frame count or ordering.
 
 ### Boundary slowdown
 
@@ -150,6 +166,11 @@ version 3 for a GIF:
   surrogates), checked when a manifest is created or read;
 - `antialiasAlgorithm` is `AdaptivePngExportService.ALGORITHM_VERSION` for
   `ANTIALIASED` and `null` otherwise;
+- Cyclic playback uses version 5 for every format and quality, with
+  `path.playback` set to `PING_PONG` or `CLOSED_PATH` and timeline identifier
+  `centripetal-catmull-rom/arc-length-256/cycle/v2`. Output fields still
+  follow the format and quality. Versions 2–4 imply One way, omit `playback`
+  and retain the original v1 timeline. The following version rules apply to One way.
 - MP4 with the black interior uses schema version 2. The `format` identifies the
   codec and the output object also records `averageBitrate` in bits per second.
 - GIF, and a scene of either format whose interior color is not black, use schema
@@ -266,7 +287,7 @@ and ends the session at `frameCount / fps`. It waits for AVFoundation to
 signal input readiness and finalization. Bounded waits let the export worker
 check cancellation even if no signal arrives. Once finalization has started,
 cancellation waits for it to finish before discarding the staged file.
-The version 2 JSON manifest is
+The versioned JSON manifest is
 embedded as the MP4 user comment, so the job description and video publish in
 one atomic replacement. A unique staging directory sits beside the chosen
 destination; failures and cancellation drain the writer, discard staging and

@@ -11,6 +11,7 @@ import com.shangin.fractal.scene.IterationSettings;
 import com.shangin.fractal.scene.JuliaParameters;
 import com.shangin.fractal.scene.JuliaVideo;
 import com.shangin.fractal.scene.JuliaVideoPath;
+import com.shangin.fractal.scene.JuliaVideoTimeline;
 import com.shangin.fractal.scene.JuliaVideoTiming;
 import com.shangin.fractal.scene.VideoFormat;
 import com.shangin.fractal.scene.VideoRenderQuality;
@@ -153,5 +154,19 @@ class JuliaVideoPlaybackClockTest {
         var path = new JuliaVideoPath(List.of(new JuliaParameters(-0.8, 0.156), new JuliaParameters(0.285, 0.01)));
         return new JuliaVideo(scene, path, JuliaVideoTiming.uniform(), new BigDecimal(duration), fps,
                 JuliaVideo.MIN_SIDE, JuliaVideo.MIN_SIDE, VideoRenderQuality.BASE, format);
+    }
+
+    @Test
+    void latePulsesCannotSkipTheReversal() {
+        var base = video("1", 10, VideoFormat.GIF);
+        var path = JuliaVideoPath.of(base.path().points(), JuliaVideoPath.Playback.PING_PONG);
+        var video = new JuliaVideo(base.baseScene(), path, base.timing(), base.durationSeconds(), 10,
+                16, 16, base.quality(), base.format());
+        var clock = new JuliaVideoPlaybackClock(JuliaVideoTimeline.of(video));
+        assertEquals(0, clock.pulse(0, true));
+        assertEquals(JuliaVideoPlaybackClock.NONE, clock.pulse(1, true));
+        assertEquals(5, clock.pulse(800_000_000, true));
+        assertEquals(JuliaVideoPlaybackClock.NONE, clock.pulse(850_000_000, false));
+        assertEquals(9, clock.pulse(950_000_000, true));
     }
 }

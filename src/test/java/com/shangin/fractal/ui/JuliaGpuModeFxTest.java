@@ -57,6 +57,7 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
@@ -1557,8 +1558,9 @@ class JuliaGpuModeFxTest {
         }
     }
 
-    @Test
-    void videoPathEditorDrawsAndPlaysTheEditedTimelineWithoutChangingTheScene() throws Exception {
+    @ParameterizedTest
+    @EnumSource(JuliaVideoPath.Playback.class)
+    void videoPathEditorDrawsAndPlaysTheEditedTimelineWithoutChangingTheScene(JuliaVideoPath.Playback mode) throws Exception {
         try (var window = new MainWindow()) {
             var original = fx(window.view::sceneSnapshot);
             var explorer = openExplorer(window);
@@ -1568,16 +1570,23 @@ class JuliaGpuModeFxTest {
             var first = JuliaExplorer.point(55, 50);
             var middle = JuliaExplorer.point(120, 42);
             var last = JuliaExplorer.point(224, 86);
-            var video = new JuliaVideo(original, new JuliaVideoPath(List.of(first, middle, last)),
-                    JuliaVideoTiming.uniform(), BigDecimal.valueOf(5),
+            var settings = mode == JuliaVideoPath.Playback.ONE_WAY ? null : JuliaVideoTiming.BoundaryFieldSettings.DEFAULT;
+            var timing = settings == null ? JuliaVideoTiming.uniform() : JuliaVideoTiming.boundarySlowdown(settings);
+            var video = new JuliaVideo(original, JuliaVideoPath.of(List.of(first, middle, last), mode),
+                    timing, BigDecimal.valueOf(5),
                     Integer.parseInt(JuliaVideoExportSettings.Draft.DEFAULT.frameRate()), 16, 16,
                     VideoRenderQuality.BASE, VideoFormat.GIF);
-            var timeline = JuliaVideoTimeline.of(video);
+            var timeline = JuliaVideoTimeline.of(video,
+                    settings == null ? null : JuliaVideoBoundaryField.compute(settings, () -> false));
 
             var preview = fx(() -> {
                 var scene = explorer.getScene();
                 var edit = (ToggleButton) scene.lookup("#julia-mode-path");
                 edit.fire();
+                var playback = (ChoiceBox<?>) scene.lookup("#julia-video-playback");
+                assertEquals(JuliaVideoPath.Playback.ONE_WAY, playback.getValue());
+                playback.getSelectionModel().select(playback.getItems().indexOf(mode));
+                ((CheckBox) scene.lookup("#julia-video-boundary-slowdown")).setSelected(settings != null);
                 var play = (Button) scene.lookup("#julia-video-preview");
                 assertTrue(play.isDisabled());
                 var map = explorer.map();
@@ -1604,6 +1613,7 @@ class JuliaGpuModeFxTest {
                     if (!active) published.add(window.view.displayedJuliaPoint());
                 });
                 play.fire();
+                assertTrue(playback.isDisabled());
                 return play;
             });
             awaitCondition(() -> fx(() -> "Preview".equals(preview.getText()) && window.view.isLatencyIdle()
@@ -1614,7 +1624,13 @@ class JuliaGpuModeFxTest {
                 // Replacing the keyframe frame in flight reports the committed frame still on screen.
                 assertEquals(first, published.stream().filter(point -> !original.juliaParameters().equals(point))
                         .findFirst().orElseThrow(), "The keyframe frame in flight must not precede the preview");
-                assertTrue(published.contains(last), "The final keyframe was published");
+                assertFalse(explorer.getScene().lookup("#julia-video-playback").isDisabled());
+                assertTrue(published.contains(timelinePoints.getLast()), "The last sampled frame was published");
+                if (mode == JuliaVideoPath.Playback.PING_PONG) {
+                    assertTrue(published.contains(last), "The reversal was published");
+                    assertTrue(published.indexOf(last) < published.lastIndexOf(timelinePoints.getLast()),
+                            "The preview returned after the reversal");
+                }
                 assertTrue(published.size() > 3, "The live renderer published intermediate points");
                 assertTrue(published.stream().filter(point -> !original.juliaParameters().equals(point))
                         .allMatch(point -> timelinePoints.stream().anyMatch(expected ->

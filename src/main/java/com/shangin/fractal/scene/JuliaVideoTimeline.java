@@ -11,7 +11,7 @@ import java.util.Objects;
  * <p>The path is a centripetal Catmull-Rom spline; two points give a straight segment, evaluated
  * as a weighted sum of its ends. It is sampled at {@value #SAMPLES_PER_SEGMENT}
  * points per segment to build a cumulative travel-time table: path length, divided by the
- * boundary speed for boundary slowdown. Frame {@code i} of {@code N} reaches the eased fraction
+ * boundary speed for boundary slowdown. One-way frame {@code i} of {@code N} reaches the eased fraction
  * {@code ease(i / (N - 1))} of the total travel time; the table is inverted by linear
  * interpolation between samples. Coordinates are divided by a power of two that brings them
  * below 2 before any spline or length arithmetic, so a curve that stays finite is timed
@@ -21,10 +21,17 @@ import java.util.Objects;
  */
 public final class JuliaVideoTimeline {
     /**
-     * Identifies this algorithm (spline, sampling, easing, slowdown) in job manifests; change it
+     * Identifies the one-way algorithm (spline, sampling, easing, slowdown) in job manifests; change it
      * whenever any frame's constant could change.
      */
     public static final String ALGORITHM = "centripetal-catmull-rom/arc-length-256/ease-0.15/v1";
+
+    /** Identifier written by both encoders for the selected playback mode. */
+    public static String algorithmFor(JuliaVideo video) {
+        return video.path().playback() == JuliaVideoPath.Playback.ONE_WAY ? ALGORITHM
+                : "centripetal-catmull-rom/arc-length-256/cycle/v2";
+    }
+
     static final int SAMPLES_PER_SEGMENT = 256;
     /** Fraction of the motion time spent accelerating at the start, and braking at the end. */
     static final double EASE_FRACTION = 0.15;
@@ -95,13 +102,30 @@ public final class JuliaVideoTimeline {
         return video.frameCount();
     }
 
-    /** The Julia constant of {@code frame}; the first and last frames give the path's end points exactly. */
+    /** The exact reversal frame, or -1 for motion without a reversal. */
+    public int turnaroundFrame() {
+        return video.path().playback() == JuliaVideoPath.Playback.ONE_WAY || video.path().periodicSpline()
+                ? -1 : frameCount() / 2;
+    }
+
+    /** Looping paths reserve the return to the start for frame zero of the next cycle. */
     public JuliaParameters parameterAt(int frame) {
         int frames = frameCount();
         Objects.checkIndex(frame, frames);
         if (frame == 0) return video.path().first();
-        if (frame == frames - 1) return video.path().last();
-        double target = ease((double) frame / (frames - 1)) * travel[travel.length - 1];
+        double fraction;
+        int turn = turnaroundFrame();
+        if (turn >= 0) {
+            if (frame == turn) return video.path().last();
+            // Split odd cycles into two whole legs, giving the return one extra interval.
+            fraction = ease(frame < turn ? (double) frame / turn : (double) (frames - frame) / (frames - turn));
+        } else if (video.path().periodicSpline()) {
+            fraction = (double) frame / frames;
+        } else {
+            if (frame == frames - 1) return video.path().last();
+            fraction = ease((double) frame / (frames - 1));
+        }
+        double target = fraction * travel[travel.length - 1];
         return spline.parameterOf(sampleParameter(target));
     }
 
@@ -131,7 +155,7 @@ public final class JuliaVideoTimeline {
     }
 
     private double[] travelTable(BoundaryField field) {
-        int segments = video.path().points().size() - 1;
+        int segments = video.path().segments();
         double[] table = new double[segments * SAMPLES_PER_SEGMENT + 1];
         double previousReal = spline.firstReal();
         double previousImaginary = spline.firstImaginary();

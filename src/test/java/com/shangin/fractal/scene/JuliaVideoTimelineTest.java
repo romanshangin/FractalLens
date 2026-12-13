@@ -3,6 +3,7 @@ package com.shangin.fractal.scene;
 import com.shangin.fractal.scene.JuliaVideoTiming.BoundaryFieldSettings;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.function.DoubleBinaryOperator;
 
 import static com.shangin.fractal.scene.JuliaVideoFixtures.c;
@@ -111,13 +112,13 @@ class JuliaVideoTimelineTest {
             fieldInputs.add(new double[] {real, imaginary});
             return 4;
         });
-        for (JuliaVideoPath path : java.util.List.of(
+        for (JuliaVideoPath path : List.of(
                 path(c(1e308, 0), c(1.1e308, 0)),
                 path(c(1e308, 0), c(1.1e308, 0), c(1.2e308, 0)))) {
             JuliaVideoTimeline uniform = JuliaVideoTimeline.of(video(path, "1", 30));
             JuliaVideoTimeline slowdown = JuliaVideoTimeline.of(
                     video(path, JuliaVideoTiming.boundarySlowdown(FIELD), "1", 30), recording);
-            for (JuliaVideoTimeline timeline : java.util.List.of(uniform, slowdown)) {
+            for (JuliaVideoTimeline timeline : List.of(uniform, slowdown)) {
                 double previous = path.first().real();
                 for (int frame = 0; frame < timeline.frameCount(); frame++) {
                     double real = timeline.parameterAt(frame).real();
@@ -350,5 +351,55 @@ class JuliaVideoTimelineTest {
                 return pixels.applyAsDouble(real, imaginary);
             }
         };
+    }
+
+    @Test
+    void reversalSamplesBothEndsOnceEvenForOddAndMinimalCycles() {
+        for (var mode : List.of(JuliaVideoPath.Playback.PING_PONG, JuliaVideoPath.Playback.CLOSED_PATH)) {
+            var line = JuliaVideoPath.of(List.of(c(0, 0), c(1, 0)), mode);
+            for (int frames : new int[]{2, 3, 5, 8}) {
+                var timeline = JuliaVideoTimeline.of(video(line, "1", frames));
+                assertEquals(line.first(), timeline.parameterAt(0));
+                assertEquals(line.last(), timeline.parameterAt(frames / 2));
+                for (int i = 1; i < frames; i++) {
+                    double x = timeline.parameterAt(i).real();
+                    double previous = timeline.parameterAt(i - 1).real();
+                    assertTrue(x > 0 && (i <= frames / 2 ? x > previous : x < previous));
+                    if (frames % 2 == 0) assertEquals(timeline.parameterAt(i), timeline.parameterAt(frames - i));
+                }
+            }
+        }
+    }
+
+    @Test
+    void closedSplineWrapsThroughTheFirstPointWithContinuousMotion() {
+        var start = c(1, 0);
+        var path = JuliaVideoPath.of(List.of(start, c(0, 1), c(-1, 0), c(0, -1), start),
+                JuliaVideoPath.Playback.CLOSED_PATH);
+        assertEquals(4, path.points().size());
+        assertEquals(start, path.outline().getLast());
+        var loop = JuliaVideoTimeline.of(video(path, "10", 100));
+        assertEquals(-1, loop.turnaroundFrame());
+        assertEquals(-1, loop.parameterAt(500).real(), 1e-12);
+        var before = loop.parameterAt(999);
+        var after = loop.parameterAt(1);
+        assertTrue(before.imaginary() < -0.005 && after.imaginary() > 0.005);
+        assertEquals(-before.imaginary(), after.imaginary(), 1e-12);
+        assertEquals(1, before.real(), 0.0001);
+        assertEquals(1, after.real(), 0.0001);
+    }
+
+    @Test
+    void boundarySlowdownIncludesTheClosingSegmentAndBothLegs() {
+        var points = List.of(c(0, 0), c(1, 0), c(1, 1), c(0, 1));
+        var field = field(FIELD, (x, y) -> x < 0 ? 0 : FIELD.range());
+        var loop = JuliaVideoPath.of(points, JuliaVideoPath.Playback.CLOSED_PATH);
+        var slow = JuliaVideoTiming.boundarySlowdown(FIELD);
+        var timeline = JuliaVideoTimeline.of(video(loop, slow, "1", 100), field);
+        assertTrue(timeline.parameterAt(50).real() < 0, "Most time is spent on the closing segment");
+        var line = JuliaVideoPath.of(points.subList(0, 2), JuliaVideoPath.Playback.PING_PONG);
+        var back = JuliaVideoTimeline.of(video(line, slow, "1", 100), field(FIELD, (x, y) -> x < 0.5 ? 0 : 8));
+        assertTrue(back.parameterAt(25).real() < 0.3);
+        assertEquals(back.parameterAt(25), back.parameterAt(75));
     }
 }

@@ -13,7 +13,6 @@ import com.shangin.fractal.scene.JuliaParameters;
 import com.shangin.fractal.scene.JuliaVideo;
 import com.shangin.fractal.scene.JuliaVideoJobManifest;
 import com.shangin.fractal.scene.JuliaVideoPath;
-import com.shangin.fractal.scene.JuliaVideoTimeline;
 import com.shangin.fractal.scene.JuliaVideoTiming;
 import com.shangin.fractal.scene.VideoFormat;
 import com.shangin.fractal.scene.VideoRenderQuality;
@@ -24,6 +23,8 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -58,12 +59,22 @@ class JuliaVideoMp4ExportTest {
                 "-framework", "CoreVideo", "src/test/macos/ReadMp4.m", "-o", tools.resolve("read-mp4").toString());
     }
 
-    @Test void decodesH264WithTheSharedTimeline() throws Exception {
-        verifyDecodedVideo(VideoFormat.MP4_H264, VideoRenderQuality.BASE, 0x61766331); // avc1
+    @ParameterizedTest
+    @EnumSource(JuliaVideoPath.Playback.class)
+    void decodesH264WithTheSharedTimeline(JuliaVideoPath.Playback mode) throws Exception {
+        var video = video(VideoFormat.MP4_H264, VideoRenderQuality.BASE);
+        if (mode != JuliaVideoPath.Playback.ONE_WAY) {
+            var path = JuliaVideoPath.of(List.of(video.path().first(), new JuliaParameters(-0.4, 0.6),
+                    video.path().last()), mode);
+            var timing = JuliaVideoTiming.boundarySlowdown(new JuliaVideoTiming.BoundaryFieldSettings(44, 32, 60, 4, 0.1));
+            video = new JuliaVideo(video.baseScene(), path, timing, video.durationSeconds(), video.framesPerSecond(),
+                    video.width(), video.height(), video.quality(), video.format());
+        }
+        verifyDecodedVideo(video, 0x61766331); // avc1
     }
 
     @Test void decodesHevcWithTheSharedTimeline() throws Exception {
-        verifyDecodedVideo(VideoFormat.MP4_HEVC, VideoRenderQuality.ANTIALIASED, 0x68766331); // hvc1
+        verifyDecodedVideo(video(VideoFormat.MP4_HEVC, VideoRenderQuality.ANTIALIASED), 0x68766331); // hvc1
     }
 
     @Test void cancellationOrFailurePreservesTheDestinationAndRemovesStaging() throws Exception {
@@ -150,7 +161,7 @@ class JuliaVideoMp4ExportTest {
         assertEquals(new JuliaVideoJobManifest.GpuDraft(GpuJuliaPreviewRequest.ALGORITHM,
                 JuliaBrightPointFilter.ALGORITHM, "fake (Vulkan 1.1)",
                 "vendor=0x0000;device=0x0000;driver=0x00000000;vulkan=1.1"), manifest.gpuDraft());
-        var timeline = JuliaVideoTimeline.of(video);
+        var timeline = JuliaVideoFramePipeline.timeline(video, () -> false);
         var pixels = ByteBuffer.wrap(Files.readAllBytes(decoded)).order(ByteOrder.LITTLE_ENDIAN);
         try (var reader = new Scanner(info)) {
             assertEquals(0x68766331, reader.nextInt()); // hvc1
@@ -188,8 +199,7 @@ class JuliaVideoMp4ExportTest {
         assertOnlyDestination(destination);
     }
 
-    private void verifyDecodedVideo(VideoFormat format, VideoRenderQuality quality, int codec) throws Exception {
-        var video = video(format, quality);
+    private void verifyDecodedVideo(JuliaVideo video, int codec) throws Exception {
         Path destination = Files.writeString(temporary.resolve("Julia – render.mp4"), "replace on success");
         var progress = new ArrayList<Integer>();
         JuliaVideoMp4Export.export(video, destination, BITRATE, () -> false,
@@ -204,10 +214,10 @@ class JuliaVideoMp4ExportTest {
         var manifest = JuliaVideoJobManifest.read(Files.readString(manifestPath));
         assertEquals(video, manifest.video());
         assertEquals(BITRATE, manifest.averageBitrate());
-        boolean aa = quality == VideoRenderQuality.ANTIALIASED;
+        boolean aa = video.quality() == VideoRenderQuality.ANTIALIASED;
         assertEquals(aa ? AdaptivePngExportService.ALGORITHM_VERSION : null, manifest.antialiasAlgorithm());
 
-        var timeline = JuliaVideoTimeline.of(video);
+        var timeline = JuliaVideoFramePipeline.timeline(video, () -> false);
         var target = new RenderTarget(video.width(), video.height());
         var pixels = ByteBuffer.wrap(Files.readAllBytes(decoded)).order(ByteOrder.LITTLE_ENDIAN);
         try (var reader = new Scanner(info); var renderer = new AdaptivePngExportService()) {

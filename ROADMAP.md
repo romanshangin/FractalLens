@@ -772,7 +772,7 @@ Tasks:
   timeline shared by preview and export:
   - frame count is `round(duration × fps)` (half up, at least 2); frame `i`
     has timestamp `i / fps`, so 5 s at 30 fps gives 150 frames, frame 0 shows
-    the first point, frame 149 shows the last point exactly and stays on screen
+    the first point. In One way, frame 149 shows the last point exactly and stays on screen
     until the end of the fifth second;
   - the actual duration is `N / fps` for the rounded frame count `N` (1.05 s at
     30 fps gives 32 frames, about 1.067 s); the dialog shows it, and preview,
@@ -1012,6 +1012,10 @@ macOS and the JavaFX fallback.
   closed spline's seam. Verify direction changes, continuity across the loop,
   short paths and boundary slowdown in Preview and decoded GIF/MP4 playback.
   Keep older manifests reproducible.
+  Implemented (2026-12-12): Path selects one cycle for Preview and Export.
+  Ping-pong samples the turn once. Closed path wraps the spline, or retraces
+  a two-point line. See [Timeline](docs/architecture/JULIA_VIDEO_JOB.md#timeline).
+  Manual appearance and interaction checks remain open.
 - [ ] **UX-9. Scrub and preview framing.** Add a time slider to Path and
   show the export crop in the dialog or as a main-view overlay. Preserve
   center and vertical span. Compare scrubbed positions and framing with

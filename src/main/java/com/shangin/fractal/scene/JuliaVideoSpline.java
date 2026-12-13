@@ -21,22 +21,26 @@ final class JuliaVideoSpline {
     JuliaVideoSpline(JuliaVideoPath path) {
         List<JuliaParameters> points = path.points();
         int count = points.size();
-        segments = count - 1;
+        segments = path.segments();
         scale = normalizingScale(points);
         constantReal = constant(points, true);
         constantImaginary = constant(points, false);
-        // Mirrored phantom points at both ends: P(-1) = P(0) + (P(0) - P(1)), P(n) likewise.
-        controlReal = new double[count + 2];
-        controlImaginary = new double[count + 2];
-        for (int index = 0; index < count; index++) {
-            controlReal[index + 1] = points.get(index).real() / scale;
-            controlImaginary[index + 1] = points.get(index).imaginary() / scale;
+        controlReal = new double[segments + 3];
+        controlImaginary = new double[segments + 3];
+        // Periodic controls wrap both sides of the seam: last, first, ..., last, first, second.
+        for (int index = 0; index < controlReal.length; index++) {
+            if (!path.periodicSpline() && (index == 0 || index == count + 1)) continue;
+            JuliaParameters point = points.get(Math.floorMod(index - 1, count));
+            controlReal[index] = point.real() / scale;
+            controlImaginary[index] = point.imaginary() / scale;
         }
-        controlReal[0] = controlReal[1] + (controlReal[1] - controlReal[2]);
-        controlImaginary[0] = controlImaginary[1] + (controlImaginary[1] - controlImaginary[2]);
-        controlReal[count + 1] = controlReal[count] + (controlReal[count] - controlReal[count - 1]);
-        controlImaginary[count + 1] = controlImaginary[count] + (controlImaginary[count] - controlImaginary[count - 1]);
-        knots = new double[count + 2];
+        if (!path.periodicSpline()) {
+            for (double[] axis : List.of(controlReal, controlImaginary)) {
+                axis[0] = axis[1] + (axis[1] - axis[2]);
+                axis[count + 1] = axis[count] + (axis[count] - axis[count - 1]);
+            }
+        }
+        knots = new double[controlReal.length];
         for (int index = 1; index < knots.length; index++) {
             double chord = StrictMath.hypot(controlReal[index] - controlReal[index - 1],
                     controlImaginary[index] - controlImaginary[index - 1]);
