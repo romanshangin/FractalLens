@@ -1,5 +1,6 @@
 package com.shangin.fractal.ui;
 
+import com.shangin.fractal.app.FractalLauncher;
 import com.shangin.fractal.app.LastSessionStore;
 import com.shangin.fractal.render.DirectDoubleRenderBackend;
 import com.shangin.fractal.render.FractalRenderService;
@@ -8,6 +9,7 @@ import com.shangin.fractal.render.RenderFrame;
 import com.shangin.fractal.render.RenderJob;
 import com.shangin.fractal.render.RenderRegion;
 import com.shangin.fractal.render.TileTimingStats;
+import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.event.EventType;
@@ -37,15 +39,24 @@ public final class SpaceSwitchProbe {
         if (args.length != 1 || !System.getProperty("os.name", "").startsWith("Mac")) {
             throw new IllegalArgumentException("Expected an isolated session-file path on macOS");
         }
-        String pipeline = System.getProperty("prism.order", "");
-        if (!pipeline.equals("es2") && !pipeline.equals("mtl")) {
-            throw new IllegalArgumentException("Request exactly one pipeline: es2 or mtl");
-        }
-        Platform.startup(() -> start(Path.of(args[0])));
+        validatePipeline(System.getProperty("prism.order"));
+        FractalLauncher.launch(ProbeApplication.class, args);
     }
 
-    private static void start(Path sessionFile) {
-        Stage stage = new Stage();
+    static void validatePipeline(String pipeline) {
+        if (pipeline != null && !pipeline.equals("es2") && !pipeline.equals("mtl") && !pipeline.equals("sw")) {
+            throw new IllegalArgumentException("Leave prism.order unset or request exactly one of es2, mtl, sw");
+        }
+    }
+
+    public static final class ProbeApplication extends Application {
+        @Override
+        public void start(Stage stage) {
+            openWindow(stage, Path.of(getParameters().getRaw().getFirst()));
+        }
+    }
+
+    private static void openWindow(Stage stage, Path sessionFile) {
         FocusGatedBackend backend = new FocusGatedBackend();
         MainView main = new MainView(stage, new LastSessionStore(sessionFile),
                 new FractalRenderService(backend));

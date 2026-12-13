@@ -369,6 +369,7 @@ def jpackage_common(jpackage, version, module_path, input_dir, icon):
         options += [
             "--mac-package-identifier", "com.shangin.fractal",
             "--mac-package-name", "FractalLens",
+            "--java-options", "--add-exports=javafx.graphics/com.sun.prism=com.shangin.fractal",
             "--java-options", "--add-exports=javafx.graphics/com.sun.glass.ui=com.shangin.fractal",
             "--java-options", "--add-opens=javafx.graphics/com.sun.glass.ui.mac=com.shangin.fractal",
         ]

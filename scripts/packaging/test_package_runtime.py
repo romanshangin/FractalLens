@@ -73,6 +73,15 @@ class PackageRuntimeContractTest(unittest.TestCase):
             "jpackage", "1.0", "modules", "input", "icon")
         self.assertEqual(expected, options[options.index("--module") + 1])
 
+    def test_prism_pipeline_access_for_macos_focus_repaint(self):
+        export = "--add-exports=javafx.graphics/com.sun.prism=com.shangin.fractal"
+        root = ElementTree.parse(package_runtime.ROOT / "pom.xml").getroot()
+        self.assertIn(export, [element.text for element in root.iter() if element.tag.endswith("}option")])
+        for platform in ("darwin", "win32"):
+            with mock.patch.object(package_runtime.sys, "platform", platform):
+                options = package_runtime.jpackage_common("jpackage", "1.0", "modules", "input", "icon")
+                self.assertEqual(platform == "darwin", export in options)
+
     def jdk_without_jmods(self):
         jdk = (self.root / "JDK with spaces").resolve()
         (jdk / "lib").mkdir(parents=True, exist_ok=True)

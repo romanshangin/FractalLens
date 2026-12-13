@@ -35,7 +35,7 @@ export and pointer movement over the canvas must not precede that verdict.
 
 ## Build and launch
 
-Use the same compiled sources and dependencies for both pipelines. In the
+Use the same compiled sources and dependencies for all pipelines. In the
 repository root, build with the checked-in Maven Wrapper:
 
 ```shell
@@ -45,31 +45,47 @@ repository root, build with the checked-in Maven Wrapper:
 
 Run the following in an active graphical macOS session. `JAVA_HOME` must be the
 JDK used for compilation; use a fresh private `OUTPUT` directory. Raw logs and
-desktop captures remain private. Set `PIPELINE=es2`, then repeat with `mtl`,
-using different session files and caches. Do not rebuild between those runs.
+desktop captures remain private. Run the block in Bash for `es2`,
+`default` and `sw`, with a fresh output directory per process. Use `mtl` for an
+isolated Metal control. Do not rebuild between runs. The probe now calls
+`FractalLauncher.launch` before toolkit startup, so `default` exercises the
+production order without a property override.
 
 ```shell
 PIPELINE=es2
-OUTPUT="${TMPDIR}/fractallens-spaces-new-run"
-mkdir -p "$OUTPUT"
-scripts/macos/macos-java "--fractal-java-home=$JAVA_HOME" \
+OUTPUT=$(mktemp -d "${TMPDIR}/fractallens-spaces.XXXXXXXX") || exit 1
+echo "$OUTPUT"
+unset JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS
+order=()
+if [[ $PIPELINE != default ]]; then order=("-Dprism.order=$PIPELINE"); fi
+caffeinate -di scripts/macos/macos-java "--fractal-java-home=$JAVA_HOME" \
   --module-path "target/classes:$(cat target/space-probe-classpath.txt)" \
   --patch-module com.shangin.fractal=target/test-classes \
   --enable-native-access=javafx.graphics,org.lwjgl,com.shangin.fractal \
   --add-exports=javafx.graphics/com.sun.glass.ui=com.shangin.fractal \
   --add-opens=javafx.graphics/com.sun.glass.ui.mac=com.shangin.fractal \
   --add-exports=javafx.graphics/com.sun.javafx.stage=com.shangin.fractal \
+  --add-exports=javafx.graphics/com.sun.prism=com.shangin.fractal \
   --add-exports=javafx.graphics/com.sun.javafx.tk=com.shangin.fractal \
   -Dfractal.gpu.enabled=false -Dfractal.gpu.mandelbrot.enabled=false \
-  -Dprism.verbose=true "-Dprism.order=$PIPELINE" \
+  -Dprism.verbose=true "${order[@]}" \
   "-Djavafx.cachedir=$OUTPUT/cache-$PIPELINE" \
   -m com.shangin.fractal/com.shangin.fractal.ui.SpaceSwitchProbe \
   "$OUTPUT/session-$PIPELINE.json" > "$OUTPUT/$PIPELINE.log" 2>&1
 ```
 
-Check that each log initializes exactly the requested `ES2Pipeline` or
-`MTLPipeline`. Remove inherited JVM environment overrides for the campaign;
-do not infer the active pipeline from the requested property alone.
+Check the verbose initialization line for `ES2Pipeline`, `MTLPipeline` or
+`SWPipeline`. For `default`, record both the requested `mtl,es2,sw` order and
+the actual pipeline. A fallback is not a Metal trial. Follow the
+[sleep and display checks](../docs/development/LONG_RUNS.md).
+
+## Focus recovery on current builds
+
+The production surface now invalidates its attached frame buffers when a
+macOS ES2 window regains focus. Record the return `focus=true` event after
+offscreen completion and inspect the window before further input. A return
+without focus cannot exercise this listener. Keep pre-focus thumbnail and
+swipe verdicts separate. Historical ES2 runs below predate recovery.
 
 ## Trial matrix and verdicts
 
@@ -326,3 +342,18 @@ ES2 processes were overwritten after recording. The pipeline was selected with
 `-Dprism.order`, not through the startup selection for a default switch. The final
 candidate must repeat this check before section 4 of the
 [checklist](../docs/platform/METAL_MIGRATION_CHECKLIST.md) closes.
+
+### Owner manual checks (2026-12-13)
+
+Separate from the controlled matrix above. On the development Mac the owner
+used the current candidate sources, with the restored ES2 focus repaint,
+through the development launch rather than `SpaceSwitchProbe`. Rendering
+completed on another Space and the owner returned without further input.
+
+- Regular build on default Metal: the full completed frame was visible.
+- `JAVA_TOOL_OPTIONS="-Dprism.order=es2 -Dprism.verbose=true" ./mvnw compile javafx:run`,
+  log-confirmed `ES2Pipeline`: the full completed frame was visible.
+
+Not recorded: attempt counts, the return focus event, Mission Control thumbnail
+and partial-swipe verdicts, and the installed DMG on ES2. No trial counts or
+verdicts are added to the tables above for these checks.

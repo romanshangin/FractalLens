@@ -85,6 +85,10 @@ public final class FractalSurface extends Region {
     private final ChangeListener<Number> outputScaleListener =
             (observable, oldScale, newScale) -> updateWindowScale();
 
+    private final ChangeListener<Boolean> windowFocusListener = (observable, wasFocused, focused) -> {
+        if (focused) repaintVisibleLayers();
+    };
+
     private int renderWidth;
     private int renderHeight;
     private double outputScaleX = 1.0;
@@ -904,12 +908,38 @@ public final class FractalSurface extends Region {
         if (observedWindow != null) {
             observedWindow.outputScaleXProperty().removeListener(outputScaleListener);
             observedWindow.outputScaleYProperty().removeListener(outputScaleListener);
+            observedWindow.focusedProperty().removeListener(windowFocusListener);
         }
         observedWindow = window;
         if (window != null) {
             window.outputScaleXProperty().addListener(outputScaleListener);
             window.outputScaleYProperty().addListener(outputScaleListener);
+            if (usesMacEs2()) window.focusedProperty().addListener(windowFocusListener);
             updateWindowScale();
+        }
+    }
+
+    private static boolean usesMacEs2() {
+        if (!System.getProperty("os.name", "").startsWith("Mac")) return false;
+        // prism.order is a preference list. Only the installed pipeline identifies an ES2 fallback.
+        try {
+            Object pipeline = Class.forName("com.sun.prism.GraphicsPipeline").getMethod("getPipeline").invoke(null);
+            return pipeline != null && pipeline.getClass().getName().equals("com.sun.prism.es2.ES2Pipeline");
+        } catch (ReflectiveOperationException | LinkageError | SecurityException unavailable) {
+            // Custom launches without the qualified Prism export retain ordinary JavaFX painting.
+            return false;
+        }
+    }
+
+    // ES2 can leave a stale drawable after off-Space completion. Dirty only attached images
+    // on the FX thread, without requesting a render or promoting any in-flight frame.
+    private void repaintVisibleLayers() {
+        for (SurfaceBuffer buffer : new SurfaceBuffer[]{displayedFrame, retainedProgressFrame, stagingFrame}) {
+            if (buffer != null && (baseImageView.getImage() == buffer.image()
+                    || retainedImageView.getImage() == buffer.image()
+                    || progressiveImageView.getImage() == buffer.image())) {
+                buffer.update();
+            }
         }
     }
 

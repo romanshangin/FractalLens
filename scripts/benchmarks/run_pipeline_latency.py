@@ -19,6 +19,7 @@ MAIN = "com.shangin.fractal/com.shangin.fractal.ui.InteractionLatencyBenchmark"
 MACOS_ACCESS = ("--add-exports=javafx.graphics/com.sun.glass.ui=com.shangin.fractal",
                 "--add-opens=javafx.graphics/com.sun.glass.ui.mac=com.shangin.fractal",
                 "--add-exports=javafx.graphics/com.sun.javafx.stage=com.shangin.fractal",
+                "--add-exports=javafx.graphics/com.sun.prism=com.shangin.fractal",
                 "--add-exports=javafx.graphics/com.sun.javafx.tk=com.shangin.fractal")
 
 
