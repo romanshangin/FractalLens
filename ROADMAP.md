@@ -901,12 +901,24 @@ Within this workflow, follow the UX items in numerical order by local priority.
 - **High** (UX-3–UX-7) — improve editing, preview and export.
 - **Normal** (UX-8–UX-9) — add playback and framing tools.
 
-These are planned changes to the [current map and export workflow](docs/platform/MACOS_UI.md#julia-parameter-video-path).
+These changes define the [current map and export workflow](docs/platform/MACOS_UI.md#julia-parameter-video-path).
 Keep the existing video acceptance checks above. Check each visible change
 in light and dark appearance, with keyboard and pointer input, on native
 macOS and the JavaFX fallback.
 
-- [ ] **UX-1. Diagnose and fix map disappearance.** Trace clicks on the
+Accepted (2026-12-12, M3 Pro, macOS, candidate `e3c6f49`): `./mvnw clean test`
+(1236 tests, 340 opt-in skips), `scripts/ci/run-fx-tests` (362 tests, 7
+skips), `scripts/ci/run-fx-tests --fallback` with the default routing classes
+plus `JuliaGpuModeFxTest` and `JuliaVideoExportFxTest` (233 tests, 7 skips) and
+`JuliaGpuModeFxTest#mapRemainsVisibleAboveFullScreenOwner` with
+`-Dfractal.fx.fullscreen=true` passed. The running app was checked by hand in
+dark and light appearance, natively and as the JavaFX fallback
+(`-P!macos-native-menu`); exported GIF and MP4 files were decoded with
+ImageIO/AVFoundation. GPU failure injection, Shift-drag, signed zeros,
+adjacent doubles, overlapping points and CPU/GPU keyframe cancellation rely on
+the FX and unit tests. Windows and Linux were not checked.
+
+- [x] **UX-1. Diagnose and fix map disappearance.** Trace clicks on the
   Mandelbrot map and main canvas separately. Distinguish window closure,
   loss of stacking order and render failure before choosing a fix. Keep one
   non-modal utility panel above its owner, including in full screen. Allow
@@ -916,7 +928,10 @@ macOS and the JavaFX fallback.
   continue interactive exploration on CPU when supported. Otherwise pause
   with a reason and a way to resume. Preserve the last visible point and
   draft. Fast GPU draft export still fails explicitly on GPU loss.
-- [ ] **UX-2. Keep the draft for the session.** Store ordered points,
+  Accepted: the map stayed above its owner during main-window clicks, repeated
+  clicks in full screen, resize and export; it went behind another app and
+  returned with FractalLens.
+- [x] **UX-2. Keep the draft for the session.** Store ordered points,
   selection, duration, motion options and last export settings independently
   of the panel. Restore them after closing and reopening, switching away
   from Julia and back, or recovering from a render failure. Confirm **Clear
@@ -926,10 +941,13 @@ macOS and the JavaFX fallback.
   window's `FractalView`, holds keyframes, selection and boundary slowdown;
   duration and other export settings stay in the window's
   `JuliaVideoExportWindow`. **Clear Path** uses a JavaFX confirmation owned by
-  the map, which is itself JavaFX until UX-3. Manual light/dark, keyboard and
-  fallback checks belong to acceptance; see
+  the map, which is itself JavaFX until UX-3. See
   [Julia parameter video path](docs/platform/MACOS_UI.md#julia-parameter-video-path).
-- [ ] **UX-3. Separate Explore and Path.** Open **Explore Julia…** with an
+  Accepted: points, selection, playback mode, duration and frame rate
+  survived closing the map and switching to Mandelbrot and back; **Clear Path**
+  asked first, Escape kept the draft, and clearing during a fallback export
+  left the export rendering.
+- [x] **UX-3. Separate Explore and Path.** Open **Explore Julia…** with an
   **Explore / Path** segmented control and a stable window width. Try a
   360 × 247 logical-point map. Use native macOS controls, spacing, accent
   and accessible system symbols where available. Keep rendering and path
@@ -945,8 +963,9 @@ macOS and the JavaFX fallback.
   on every platform, with no AppKit control or SF Symbol. Acceptance checks
   this styled control instead of a native one. A native `NSSegmentedControl`
   over the JavaFX window, with its Tab-focus hand-off and JavaFX fallback, is
-  deferred.
-- [ ] **UX-4. Edit precise keyframe coordinates.** Show **Point i of n**,
+  deferred. Accepted with this deviation in both appearances; the menu item
+  keeps the name **Explore Julia Parameters…** used by the documentation.
+- [x] **UX-4. Edit precise keyframe coordinates.** Show **Point i of n**,
   previous/next, add from current Julia and remove controls. Keep click to
   append or select, drag to move and Shift-drag at one-tenth sensitivity.
   Update Re/Im and the spline during dragging. Use shared Julia validation
@@ -955,7 +974,9 @@ macOS and the JavaFX fallback.
   reverts the edit, and Delete removes a point only outside text editing.
   Keep invalid drafts with inline errors. Test overlapping points, signed
   zero, adjacent doubles and edits that leave fewer than two distinct points.
-- [ ] **UX-5. Show the selected Julia frame.** Temporarily render the
+  Accepted: click, drag, arrows, Delete, pasted and typed negative and
+  exponent values, Enter, Escape and the inline error behaved as specified.
+- [x] **UX-5. Show the selected Julia frame.** Temporarily render the
   selected or edited keyframe in the main view without changing scene
   history. Reject stale frames on rapid selection, drag or preview start.
   Restore the committed view on exit unless a newer main-window action
@@ -968,10 +989,11 @@ macOS and the JavaFX fallback.
   deselecting the last point restores the committed view; a main-window
   render, including one still waiting after a resize or navigation,
   supersedes the display. FX tests cover CPU and GPU, cancellation
-  during rendering and history. Manual light/dark, CPU keyframe quality and
-  fallback checks belong to acceptance; see
+  during rendering and history. See
   [Julia parameter video path](docs/platform/MACOS_UI.md#julia-parameter-video-path).
-- [ ] **UX-6. Share timing between Preview and Export.** Use one duration
+  Accepted: selecting, dragging and applying edits showed the keyframe;
+  Explore, closing the map and a resize restored or superseded it.
+- [x] **UX-6. Share timing between Preview and Export.** Use one duration
   (initially 5 seconds), target fps, boundary slowdown and timeline. Keep
   **Move speed** exclusive to Explore. Reflect export edits back in Path.
   Preview may skip intermediate frames under load while preserving endpoints
@@ -982,10 +1004,12 @@ macOS and the JavaFX fallback.
   back to Path, which shows the frame rate beside **Duration**. Preview plays
   the job timeline on `JuliaVideoPlaybackClock`, whose frame starts and end
   match MP4 timestamps and encoded GIF delays to the nearest hundredth in unit
-  tests. FX tests cover the round trip and a changed frame rate. Manual
-  light/dark, fallback and playback-under-load checks belong to acceptance; see
+  tests. FX tests cover the round trip and a changed frame rate. See
   [Julia parameter video path](docs/platform/MACOS_UI.md#julia-parameter-video-path).
-- [ ] **UX-7. Simplify Export Julia Animation.** Put format first. Default
+  Accepted: Preview played and restored the view; Path took 20 fps back from
+  GIF settings; decoded MP4 (2.5 s, 30 fps) had 75 frames at `i / 30` and a
+  2.500 s duration; decoded GIFs had 100 frames of 0.05 s.
+- [x] **UX-7. Simplify Export Julia Animation.** Put format first. Default
   to MP4 when available on macOS, otherwise GIF. Remember the last available
   format and separate resolution, fps and quality choices per format.
   - MP4 defaults to 1080p at 30 fps. Keep 720p through 4K and Custom.
@@ -1005,8 +1029,11 @@ macOS and the JavaFX fallback.
   Implemented (2026-12-12): both dialogs use shared format-specific settings,
   conditional fields and estimates. Continue updates Path and remembers the
   submitted format in this window. See [Export a Julia parameter video](docs/platform/MACOS_UI.md#export-a-julia-parameter-video).
-  Manual appearance and interaction checks remain open.
-- [ ] **UX-8. Add playback modes.** Keep **One way** as the existing path.
+  Accepted: defaults, per-format settings, **Advanced**, quality labels,
+  draft-only fields, estimates, invalid custom size, Escape, Enter, save-dialog
+  Cancel, background progress and export cancellation (no file left) in the
+  native sheet and the JavaFX dialog.
+- [x] **UX-8. Add playback modes.** Keep **One way** as the existing path.
   Add **Ping-pong** and **Closed path** to the shared timeline and versioned
   job description. Define duration per cycle, endpoint sampling and the
   closed spline's seam. Verify direction changes, continuity across the loop,
@@ -1015,15 +1042,18 @@ macOS and the JavaFX fallback.
   Implemented (2026-12-12): Path selects one cycle for Preview and Export.
   Ping-pong samples the turn once. Closed path wraps the spline, or retraces
   a two-point line. See [Timeline](docs/architecture/JULIA_VIDEO_JOB.md#timeline).
-  Manual appearance and interaction checks remain open.
-- [ ] **UX-9. Scrub and preview framing.** Add a time slider to Path and
+  Accepted: decoded Closed path (three points), two-point Closed path with
+  boundary slowdown and Ping-pong MP4 frames turned once and ended next to
+  their first frame.
+- [x] **UX-9. Scrub and preview framing.** Add a time slider to Path and
   show the export crop in the dialog or as a main-view overlay. Preserve
   center and vertical span. Compare scrubbed positions and framing with
   exported frames at matching and differing aspect ratios, including custom
   sizes. Check rapid seeking, resize, cancellation and restoration of the view.
   Implemented (2026-12-12): Path seeks by export frame and both settings
-  dialogs show a main-view framing guide. Manual interaction, appearance and
-  comparison with decoded exports remain open.
+  dialogs show a main-view framing guide. Accepted: frame 30 of a decoded
+  640 × 360 GIF matched the view scrubbed to 1.500 s; a 300 × 300 custom size
+  shaded the sides, and an invalid size hid the guide.
 
 #### Journey video export
 
