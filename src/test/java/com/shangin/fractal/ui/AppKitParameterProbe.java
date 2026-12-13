@@ -1,6 +1,7 @@
 package com.shangin.fractal.ui;
 
 import java.lang.foreign.Arena;
+import java.lang.foreign.MemoryLayout;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.Linker;
 import java.lang.foreign.SymbolLookup;
@@ -112,6 +113,22 @@ final class AppKitParameterProbe {
     static MemorySegment textField(MacParameterSheet<?> sheet, int index) throws Exception {
         return (MemorySegment) AppKitMenuProbe.message(field(sheet, "textFields"), "objectAtIndex:", ADDRESS,
                 new java.lang.foreign.MemoryLayout[]{JAVA_LONG}, (long) index);
+    }
+
+    record ScreenFrame(double y, double height) {}
+
+    /** Read the boxed NSRect so the probe works with both Intel and Apple Silicon calling conventions. */
+    static ScreenFrame screenFrame(MemorySegment view) {
+        try (Arena arena = Arena.ofConfined()) {
+            var key = (MemorySegment) AppKitMenuProbe.message(objcClass("NSString", arena), "stringWithUTF8String:",
+                    ADDRESS, new MemoryLayout[]{ADDRESS}, arena.allocateFrom("accessibilityFrame"));
+            var value = (MemorySegment) AppKitMenuProbe.message(view, "valueForKey:", ADDRESS,
+                    new MemoryLayout[]{ADDRESS}, key);
+            var rect = arena.allocate(JAVA_DOUBLE, 4);
+            AppKitMenuProbe.message(value, "getValue:size:", null, new MemoryLayout[]{ADDRESS, JAVA_LONG},
+                    rect, rect.byteSize());
+            return new ScreenFrame(rect.getAtIndex(JAVA_DOUBLE, 1), rect.getAtIndex(JAVA_DOUBLE, 3));
+        }
     }
 
     static String stringValue(MemorySegment control) {

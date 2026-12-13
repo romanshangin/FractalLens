@@ -80,7 +80,7 @@ class JuliaVideoExportFxTest {
     @Test void fallbackKeepsInvalidDraftsAndUpdatesRoundedDuration() throws Exception {
         fx(() -> {
             var dialog = JuliaVideoExportWindow.settingsDialog(owner, job(JuliaVideoTiming.uniform()),
-                    JuliaVideoExportSettings.Draft.DEFAULT, JuliaVideoExportSettings.HINT);
+                    new JuliaVideoExportSettings.Form(JuliaVideoExportSettings.Draft.GIF), JuliaVideoExportSettings.HINT);
             dialog.show();
             try {
                 var pane = dialog.getDialogPane();
@@ -108,6 +108,8 @@ class JuliaVideoExportFxTest {
                 assertTrue(error.getText().contains("duration"));
                 duration.setText("1.05");
                 var fps = (TextField) pane.lookup("#video-fps");
+                assertTrue(fps.isDisabled());
+                ((MenuButton) pane.lookup("#video-rate")).getItems().getLast().fire();
                 fps.setText("60");
                 submit.fire();
                 assertTrue(dialog.isShowing());
@@ -132,7 +134,7 @@ class JuliaVideoExportFxTest {
         var job = job(JuliaVideoTiming.uniform(), fakeGpu(runtime));
         JuliaVideoExportSettings.Draft accepted = fx(() -> {
             var dialog = JuliaVideoExportWindow.settingsDialog(owner, job,
-                    JuliaVideoExportSettings.Draft.DEFAULT, JuliaVideoExportSettings.HINT);
+                    new JuliaVideoExportSettings.Form(JuliaVideoExportSettings.Draft.GIF), JuliaVideoExportSettings.HINT);
             dialog.show();
             try {
                 var pane = dialog.getDialogPane();
@@ -143,7 +145,7 @@ class JuliaVideoExportFxTest {
                 assertTrue(quality.getItems().stream().noneMatch(MenuItem::isDisable));
                 assertTrue(brightPoints.isDisabled());
                 quality.getItems().get(2).fire();
-                assertEquals("Fast GPU draft", quality.getText());
+                assertEquals("Draft (GPU)", quality.getText());
                 assertFalse(brightPoints.isDisabled());
                 assertTrue(summary.getText().endsWith("· Approximate GPU draft"), summary.getText());
                 brightPoints.getItems().get(1).fire();
@@ -174,11 +176,56 @@ class JuliaVideoExportFxTest {
         assertTrue(runtime.lastFilterBrightPoints());
     }
 
+    @Test void reopeningRestoresBothFormatsAndIgnoresHiddenCustomFields() throws Exception {
+        assumeTrue(JuliaVideoMp4Export.unavailableReason().isEmpty());
+        fx(() -> {
+            var gif = new JuliaVideoExportSettings.Draft(2, 1, 0, 0, "bad", "bad", "2", "17", "20");
+            var mp4 = new JuliaVideoExportSettings.Draft(0, 0, 1, 1, "bad", "bad", "3", "60", "8");
+            var form = new JuliaVideoExportSettings.Form(gif).accepted(mp4);
+            var job = job(JuliaVideoTiming.uniform());
+            var dialog = JuliaVideoExportWindow.settingsDialog(owner, job, form, JuliaVideoExportSettings.HINT);
+            dialog.show();
+            try {
+                var pane = dialog.getDialogPane();
+                var format = (MenuButton) pane.lookup("#video-format");
+                assertEquals("MP4", format.getText());
+                assertEquals("720p (1280 × 720)", ((MenuButton) pane.lookup("#video-mp4-size")).getText());
+                assertEquals("60", ((MenuButton) pane.lookup("#video-mp4-rate")).getText());
+                assertEquals("Standard", ((MenuButton) pane.lookup("#video-mp4-quality")).getText());
+                var summary = (Label) pane.lookup("#video-export-estimate");
+                assertTrue(summary.getText().contains("180 frames"));
+                format.getItems().getFirst().fire();
+                assertEquals("800 × 450", ((MenuButton) pane.lookup("#video-size")).getText());
+                assertEquals("High", ((MenuButton) pane.lookup("#video-quality")).getText());
+                assertEquals("Custom", ((MenuButton) pane.lookup("#video-rate")).getText());
+                var fps = (TextField) pane.lookup("#video-fps");
+                assertFalse(fps.isDisabled());
+                assertEquals("17", fps.getText());
+                assertTrue(summary.getText().contains("51 frames"));
+                fps.setText("bad");
+                ((MenuButton) pane.lookup("#video-rate")).getItems().get(2).fire();
+                assertTrue(fps.isDisabled());
+                format.getItems().get(1).fire();
+                assertTrue(summary.getText().contains("180 frames"));
+                format.getItems().getFirst().fire();
+                ((Button) pane.lookupButton(pane.getButtonTypes().getLast())).fire();
+                var video = job.validate(dialog.getResult());
+                assertEquals(800, video.width());
+                assertEquals(450, video.height());
+                assertEquals(60, video.frameCount());
+                assertEquals(VideoRenderQuality.ANTIALIASED, video.quality());
+            } finally {
+                dialog.close();
+            }
+            return null;
+        });
+    }
+
     @Test void mp4CompressionFollowsFormatAndValidatesDrafts() throws Exception {
         assumeTrue(JuliaVideoMp4Export.unavailableReason().isEmpty());
         fx(() -> {
             var dialog = JuliaVideoExportWindow.settingsDialog(owner, job(JuliaVideoTiming.uniform()),
-                    JuliaVideoExportSettings.Draft.DEFAULT, JuliaVideoExportSettings.HINT);
+                    new JuliaVideoExportSettings.Form(JuliaVideoExportSettings.Draft.GIF), JuliaVideoExportSettings.HINT);
             dialog.show();
             try {
                 var pane = dialog.getDialogPane();
@@ -191,10 +238,22 @@ class JuliaVideoExportFxTest {
                 assertNull(pane.lookup("#video-mode"), "GIF and MP4 both save a single file");
                 assertTrue(((Label) pane.lookup("#video-export-estimate")).getText().contains("for GIF"));
                 format.getItems().get(1).fire();
+                var advanced = (javafx.scene.control.CheckBox) pane.lookup("#video-advanced");
+                assertTrue(advanced.isVisible());
+                assertTrue(codec.isDisabled());
+                assertEquals("30", ((MenuButton) pane.lookup("#video-mp4-rate")).getText());
+                assertEquals("20", bitrate.getText());
+                advanced.fire();
                 assertFalse(codec.isDisabled());
                 assertFalse(bitrate.isDisabled());
                 codec.getItems().get(1).fire();
                 bitrate.setText("0");
+                advanced.fire();
+                format.getItems().getFirst().fire();
+                assertFalse(advanced.isVisible());
+                assertEquals("20", ((MenuButton) pane.lookup("#video-rate")).getText());
+                assertTrue(((Label) pane.lookup("#video-export-estimate")).getText().contains("100 frames"));
+                format.getItems().get(1).fire();
                 submit.fire();
                 assertTrue(dialog.isShowing());
                 assertEquals("0", bitrate.getSelectedText());
@@ -251,7 +310,7 @@ class JuliaVideoExportFxTest {
 
     @Test void cancelClosesProgressAndLeavesTheOwnerOpen() throws Exception {
         var timing = JuliaVideoTiming.boundarySlowdown(JuliaVideoTiming.BoundaryFieldSettings.DEFAULT);
-        var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, 0, "320", "240", "5", "30", "20");
+        var draft = new JuliaVideoExportSettings.Draft(5, 0, 0, 0, "320", "240", "5", "30", "20");
         Path output = Files.writeString(destination.resolve("Julia.gif"), "earlier");
         Window progress = fx(() -> {
             new JuliaVideoExportWindow(owner, new JuliaVideoPathDraft()).start(job(timing), draft, output);
@@ -284,8 +343,8 @@ class JuliaVideoExportFxTest {
             await(() -> fx(() -> MacParameterSheet.hasOpenSheet(owner)));
             fx(() -> {
                 var sheet = assertInstanceOf(MacJuliaVideoSheet.class, AppKitParameterProbe.activeSheet(owner));
-                assertEquals("0.1", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 2)));
-                assertEquals("32", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 0)));
+                assertEquals("0.1", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 0)));
+                assertEquals("32", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 1)));
                 AppKitParameterProbe.action(sheet, "cancel");
                 return null;
             });
@@ -306,7 +365,7 @@ class JuliaVideoExportFxTest {
     }
 
     private static JuliaVideoExportSettings.Draft shortDraft() {
-        return new JuliaVideoExportSettings.Draft(4, 0, 0, 0, "32", "24", "0.1", "20", "20");
+        return new JuliaVideoExportSettings.Draft(5, 0, 0, 0, "32", "24", "0.1", "20", "20");
     }
 
     static JuliaVideoExportWindow.JobSnapshot job(JuliaVideoTiming timing) {

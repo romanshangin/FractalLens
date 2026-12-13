@@ -1002,6 +1002,10 @@ macOS and the JavaFX fallback.
     GIF) before **Continue…** opens the save dialog. Check format switching,
     hidden-field validation, cancellation, background progress and retry
     with the submitted values in both dialogs.
+  Implemented (2026-12-12): both dialogs use shared format-specific settings,
+  conditional fields and estimates. Continue updates Path and remembers the
+  submitted format in this window. See [Export a Julia parameter video](docs/platform/MACOS_UI.md#export-a-julia-parameter-video).
+  Manual appearance and interaction checks remain open.
 - [ ] **UX-8. Add playback modes.** Keep **One way** as the existing path.
   Add **Ping-pong** and **Closed path** to the shared timeline and versioned
   job description. Define duration per cycle, endpoint sampling and the

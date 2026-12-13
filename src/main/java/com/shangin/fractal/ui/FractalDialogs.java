@@ -683,7 +683,7 @@ final class FractalDialogs {
         if (changed) resizeForValidation(dialog);
     }
 
-    private static void resizeForValidation(Dialog<?> dialog) {
+    static void resizeForValidation(Dialog<?> dialog) {
         if (!dialog.isShowing()) return;
         // Establish the wrapped label's width before measuring the window.
         var pane = dialog.getDialogPane();

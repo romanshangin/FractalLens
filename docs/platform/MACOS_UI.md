@@ -1475,9 +1475,9 @@ boundary** setting and timeline. **Duration** (5 seconds by default) accepts
 the same values as the export dialog, more than 0 and up to 3600 seconds with
 up to nine decimal places; an invalid entry stays in the field with an inline
 message and disables **Preview** until corrected. The caption beside it shows
-the frame rate (30 fps by default), which is chosen in the export settings.
+the frame rate (30 fps with MP4 available, otherwise 20 fps, by default), which is chosen in the export settings.
 The primary **Export…** button opens the export settings with Path's duration
-and frame rate; choosing **Choose Destination…** there writes the accepted
+and frame rate; choosing **Continue…** there writes the accepted
 duration and frame rate back to Path, even while the map is open, whereas
 Cancel leaves Path unchanged. **Move speed** belongs to **Explore** only and
 does not affect Preview or Export. **Slow near boundary** uses the video job's
@@ -1501,14 +1501,27 @@ frames and playback leave scene history unchanged.
 
 #### Export a Julia parameter video
 
-After adding at least two distinct keyframes, choose **Export…** in **Path**. The macOS sheet or its JavaFX fallback lets you choose a frame size
-(720p, 1080p, 1440p, 4K, or Custom), duration, frame rate, and Base,
-Antialiased or Fast GPU draft render quality. It shows the rounded frame count,
-actual duration, and estimated storage. The job uses the current Julia scene and
-the map's **Slow near boundary** setting. Base and Antialiased render offline on
-the CPU.
+After adding at least two distinct keyframes, choose **Export…** in **Path**.
+**Export Julia Animation** keeps **Duration** directly below **Format**
+when you switch between GIF and MP4. The macOS sheet shrinks to fit the
+visible rows when you collapse **Advanced** or switch to GIF from expanded MP4
+settings. The macOS sheet and JavaFX dialog start with MP4 when the native encoder is available, otherwise
+GIF. The main window remembers the last submitted format and keeps separate
+resolution, frame rate and quality settings for each format. Switching formats
+retains unfinished edits while the dialog is open. Duration stays common.
+Choose **Custom** to enter dimensions or a frame rate. Only active values
+are validated. **Continue…** accepts the settings and opens the save dialog.
+Cancelling the save dialog returns to those settings.
 
-The default format is **GIF**, available on every platform: select a `.gif`
+- **MP4** starts at 1080p and 30 fps. Other sizes are 720p, 1440p, 4K and Custom.
+- **GIF** starts at 640 × 360 and 20 fps. Other sizes are 480 × 270,
+  800 × 450, 960 × 540, 1280 × 720 and Custom.
+
+The live estimate shows frame count, actual duration and estimated storage.
+The job uses the current Julia scene and the map's **Slow near boundary**
+setting. **Standard** (Base) and **High** (Antialiased) render offline on the CPU.
+
+For **GIF**, available on every platform, select a `.gif`
 file in the save dialog. The animation loops forever, each frame has its own
 palette of up to 256 colors, and the frame rate is limited to 50 frames per
 second because GIF stores frame delays in hundredths of a second. For GIF the
@@ -1523,8 +1536,8 @@ export starts from the first frame. Closing the main window also cancels the
 job. A failed export returns to the settings in the main window
 with the submitted values so you can correct them or choose another destination.
 
-For a full-color video on macOS, choose **MP4** and use **MP4 Compression** to set
-the codec (**H.264** or **HEVC**) and target average bitrate (1–240 Mbps,
+For a full-color video on macOS, choose **MP4** and use **Advanced** to set
+the codec (**H.264** by default, or **HEVC**) and target average bitrate (1–240 Mbps,
 default 20 Mbps). Select an `.mp4` file in the save dialog. Custom dimensions
 must be even, and AVFoundation checks the selected size, frame rate and bitrate
 before rendering. The size estimate uses the target bitrate and can differ
@@ -1533,14 +1546,14 @@ preserved. Each MP4 export starts from the first frame. When the native encoder
 bridge is unavailable, the format menu explains why MP4 is disabled and GIF
 remains available.
 
-**Fast GPU draft** renders approximate single-precision frames with the Julia
+**Draft (GPU)** (Fast GPU draft) renders approximate single-precision frames with the Julia
 GPU kernel to check the motion quickly. It is offered only while the main
 window's GPU runtime is available (otherwise the quality menu shows it disabled
 with the reason); it is never replaced by CPU frames. Boundary details can
 differ from Base and flicker, the estimate ends with "Approximate GPU draft",
 and the job manifest (the GIF comment or the MP4 user comment) records the
-draft quality, GPU kernel, bright-point filter and device. **Bright points**
-applies to the draft only: **Dim isolated bright points** runs the bright-point
+draft quality, GPU kernel, bright-point filter and device. **Reduce isolated bright points**
+appears only for this quality and runs the bright-point
 filter of Explore Julia Parameters on every frame. The settings are checked at
 the keyframes; before rendering, the export checks every frame of the timeline
 (orbit traps, palette, at most 10,000 iterations, the view's single-precision

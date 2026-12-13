@@ -19,36 +19,44 @@ import java.util.stream.Stream;
 
 /** Shared drafts and validation for the native sheet and JavaFX form. */
 final class JuliaVideoExportSettings {
-    static final String TITLE = "Export Julia Video";
-    static final String CONFIRM = "Choose Destination…";
+    static final String TITLE = "Export Julia Animation";
+    static final String CONFIRM = "Continue…";
     static final String HISTOGRAM_ERROR =
             "Histogram coloring is not available for video: each frame would normalize its colors separately.";
-    static final String HINT = "The Julia view keeps its center and vertical span. "
-            + "GIF loops forever with up to 256 colors per frame and at most 50 frames per second. "
-            + "MP4 saves a full-color video file.";
-    static final String DRAFT_QUALITY = "Fast GPU draft renders approximate single-precision frames on the GPU "
-            + "to check the motion. Details near the set boundary can differ from Base and flicker. "
-            + "The job manifest labels the output as an approximate GPU draft.";
-    static final String DRAFT_UNAVAILABLE = "Fast GPU draft needs an available GPU runtime.";
-    static final String BRIGHT_POINTS = "Fast GPU draft only. Dimming isolated bright points reduces sparkle "
-            + "near the boundary, as in Explore Julia Parameters.";
+    static final String HINT = "The Julia view keeps its center and vertical span.";
+    private static final String GIF_HINT = "Loops continuously · Up to 256 colors per frame · Maximum 50 fps";
+    private static final String DRAFT_QUALITY = "Approximate GPU rendering can flicker near the boundary.";
+    private static final String DRAFT_UNAVAILABLE = "Draft (GPU) requires an available GPU runtime.";
     private static final int FAST_GPU_DRAFT = 2;
-
-    private static final List<SizePreset> PRESETS = List.of(new SizePreset("720p", 1280, 720),
+    private static final List<String> GIF_RATES = List.of("10", "15", "20", "24", "25", "30", "50", "Custom");
+    private static final List<String> MP4_RATES = List.of("24", "25", "30", "50", "60", "120", "Custom");
+    private static final List<SizePreset> GIF_SIZES = List.of(new SizePreset("", 480, 270),
+            new SizePreset("", 640, 360), new SizePreset("", 800, 450),
+            new SizePreset("", 960, 540), new SizePreset("", 1280, 720));
+    private static final List<SizePreset> MP4_SIZES = List.of(new SizePreset("720p", 1280, 720),
             new SizePreset("1080p", 1920, 1080), new SizePreset("1440p", 2560, 1440),
             new SizePreset("4K", 3840, 2160));
-    private static final List<String> SIZES = Stream.concat(
-            PRESETS.stream().map(SizePreset::label), Stream.of("Custom")).toList();
-    private static final int CUSTOM = PRESETS.size();
 
     private record SizePreset(String name, int width, int height) {
-        String label() { return name + " (" + width + " × " + height + ")"; }
+        String label() {
+            String dimensions = width + " × " + height;
+            return name.isEmpty() ? dimensions : name + " (" + dimensions + ")";
+        }
     }
 
     enum Input {
         WIDTH, HEIGHT, DURATION, FRAME_RATE, BITRATE;
 
-        int index() { return ordinal() + 1; }
+        // Native and JavaFX forms serialize text fields in display order.
+        int index(boolean mp4) {
+            return switch (this) {
+                case WIDTH -> mp4 ? 5 : 2;
+                case HEIGHT -> mp4 ? 6 : 3;
+                case DURATION -> 1;
+                case FRAME_RATE -> mp4 ? 7 : 4;
+                case BITRATE -> 8;
+            };
+        }
     }
 
     static final class InvalidInput extends IllegalArgumentException {
@@ -66,66 +74,25 @@ final class JuliaVideoExportSettings {
     record Draft(int size, int quality, int format, int codec,
                  String width, String height, String duration, String frameRate, String bitrate,
                  int brightPoints) {
-        static final Draft DEFAULT = new Draft(1, 0, 0, 0, "1920", "1080", "5", "30",
+        static final Draft GIF = new Draft(1, 0, 0, 0, "640", "360", "5", "20",
                 Integer.toString(JuliaVideoJobManifest.DEFAULT_MP4_BITRATE / 1_000_000));
+        static final Draft MP4 = new Draft(1, 0, 1, 0, "1920", "1080", "5", "30", GIF.bitrate);
+        static final Draft DEFAULT = JuliaVideoMp4Export.unavailableReason().isEmpty() ? MP4 : GIF;
 
         Draft(int size, int quality, int format, int codec,
               String width, String height, String duration, String frameRate, String bitrate) {
             this(size, quality, format, codec, width, height, duration, frameRate, bitrate, 0);
         }
 
-        /** Choices in {@link #fields} order: size, quality, bright points, format and codec. */
-        static Draft from(List<Integer> choices, List<String> texts) {
-            return new Draft(choices.get(0), choices.get(1), choices.get(3),
-                    choices.size() > 4 ? choices.get(4) : DEFAULT.codec,
-                    texts.get(0), texts.get(1), texts.get(2), texts.get(3),
-                    texts.size() > 4 ? texts.get(4) : DEFAULT.bitrate, choices.get(2));
-        }
-
-        /** @param gpuDraftAvailable whether Fast GPU draft quality can be chosen */
-        List<SettingsWindow.Field> fields(boolean gpuDraftAvailable) {
-            String unavailable = JuliaVideoMp4Export.unavailableReason();
-            boolean mp4Available = unavailable.isEmpty();
-            List<String> qualities = gpuDraftAvailable ? List.of("Base", "Antialiased", "Fast GPU draft")
-                    : List.of("Base", "Antialiased");
-            int selectedQuality = quality < qualities.size() ? quality : 0;
-            var fields = new ArrayList<SettingsWindow.Field>(List.of(
-                    new SettingsWindow.ChoiceField("Frame", "video-size", "Size", "", SIZES, size),
-                    text("Frame", "video-width", "Custom width (px)", width, DEFAULT.width),
-                    text("Frame", "video-height", "Custom height (px)", height, DEFAULT.height),
-                    text("Timing", "video-duration", "Duration (seconds)", duration, DEFAULT.duration),
-                    text("Timing", "video-fps", "Frames per second", frameRate, DEFAULT.frameRate),
-                    new SettingsWindow.ChoiceField("Output", "video-quality", "Render quality",
-                            gpuDraftAvailable ? DRAFT_QUALITY : DRAFT_UNAVAILABLE, qualities, selectedQuality,
-                            gpuDraftAvailable ? List.of() : List.of("Fast GPU draft")),
-                    new SettingsWindow.ChoiceField("Output", "video-bright-points", "Bright points", BRIGHT_POINTS,
-                            List.of("Keep", "Dim isolated bright points"), brightPoints),
-                    new SettingsWindow.ChoiceField("Output", "video-format", "Format", unavailable,
-                            mp4Available ? List.of("GIF", "MP4") : List.of("GIF"),
-                            mp4Available ? format : 0, mp4Available ? List.of() : List.of("MP4"))));
-            if (mp4Available) {
-                fields.add(new SettingsWindow.ChoiceField("MP4 Compression", "video-codec", "Codec", "",
-                        List.of("H.264", "HEVC"), codec));
-                fields.add(text("MP4 Compression", "video-bitrate", "Average bitrate (Mbps)", bitrate,
-                        DEFAULT.bitrate));
-            }
-            return fields;
-        }
-
-        private static SettingsWindow.TextField text(String section, String id, String label,
-                                                     String value, String defaultValue) {
-            return new SettingsWindow.TextField(section, id, label, "", value, defaultValue);
-        }
-
-        /** This draft with the duration and frame rate shared with Path. */
         Draft withTiming(String duration, String frameRate) {
             return new Draft(size, quality, format, codec, width, height, duration, frameRate, bitrate,
                     brightPoints);
         }
 
-        boolean customSize() { return size == CUSTOM; }
         boolean fastGpuDraft() { return quality == FAST_GPU_DRAFT; }
         boolean mp4() { return format == 1; }
+        List<SizePreset> sizes() { return mp4() ? MP4_SIZES : GIF_SIZES; }
+        boolean customSize() { return size == sizes().size(); }
 
         int averageBitrate() {
             return integer(bitrate, 1, JuliaVideoJobManifest.MAX_MP4_BITRATE / 1_000_000, Input.BITRATE,
@@ -133,8 +100,8 @@ final class JuliaVideoExportSettings {
         }
 
         private JuliaVideo video(FractalScene scene, JuliaVideoPath path, JuliaVideoTiming timing) {
-            int w = customSize() ? side(width, Input.WIDTH) : PRESETS.get(size).width();
-            int h = customSize() ? side(height, Input.HEIGHT) : PRESETS.get(size).height();
+            int w = customSize() ? side(width, Input.WIDTH) : sizes().get(size).width();
+            int h = customSize() ? side(height, Input.HEIGHT) : sizes().get(size).height();
             if (mp4()) {
                 if (customSize() && w % 2 != 0) throw new InvalidInput(Input.WIDTH, "Enter an even width for MP4.");
                 if (customSize() && h % 2 != 0) throw new InvalidInput(Input.HEIGHT, "Enter an even height for MP4.");
@@ -174,6 +141,97 @@ final class JuliaVideoExportSettings {
                 throw new InvalidInput(customSize() ? Input.HEIGHT : null, invalid.getMessage());
             }
             return video;
+        }
+    }
+
+    /** Each window remembers only submitted settings. Both sets of controls keep their
+     * own unfinished edits while the dialog is open. Duration is shared across formats. */
+    record Form(Draft gif, Draft mp4, Draft selected) {
+        Form(Draft initial) {
+            this(initial.mp4() ? Draft.GIF : initial, initial.mp4() ? initial : Draft.MP4, initial);
+        }
+
+        Form accepted(Draft draft) {
+            return new Form(draft.mp4() ? gif : draft, draft.mp4() ? draft : mp4, draft);
+        }
+
+        Form withTiming(String duration, String rate) {
+            return accepted(selected.withTiming(duration, rate));
+        }
+
+        List<SettingsWindow.Field> fields(boolean gpuAvailable) {
+            String unavailable = JuliaVideoMp4Export.unavailableReason();
+            boolean available = unavailable.isEmpty();
+            var fields = new ArrayList<SettingsWindow.Field>();
+            fields.add(new SettingsWindow.ChoiceField("", "video-format", "Format", unavailable,
+                    available ? List.of("GIF", "MP4") : List.of("GIF"), available ? selected.format : 0,
+                    available ? List.of() : List.of("MP4")));
+            fields.add(text("video-duration", "Duration (seconds)", selected.duration));
+            addFormat(fields, gif, gpuAvailable);
+            if (available) {
+                addFormat(fields, mp4, gpuAvailable);
+                fields.add(new SettingsWindow.ChoiceField("", "video-codec", "Codec", "",
+                        List.of("H.264", "HEVC"), mp4.codec));
+                fields.add(text("video-bitrate", "Average bitrate (Mbps)", mp4.bitrate));
+            }
+            return fields;
+        }
+
+        private static void addFormat(List<SettingsWindow.Field> fields, Draft draft, boolean gpuAvailable) {
+            String prefix = draft.mp4() ? "video-mp4-" : "video-";
+            List<String> sizes = Stream.concat(draft.sizes().stream().map(SizePreset::label),
+                    Stream.of("Custom")).toList();
+            fields.add(new SettingsWindow.ChoiceField("", prefix + "size", "Resolution",
+                    draft.mp4() ? "" : GIF_HINT, sizes, draft.size));
+            fields.add(text(prefix + "width", "Width (px)", draft.width));
+            fields.add(text(prefix + "height", "Height (px)", draft.height));
+            var rates = draft.mp4() ? MP4_RATES : GIF_RATES;
+            int rate = rates.indexOf(draft.frameRate);
+            fields.add(new SettingsWindow.ChoiceField("", prefix + "rate", "Frame rate (fps)", "",
+                    rates, rate < 0 ? rates.size() - 1 : rate));
+            fields.add(text(prefix + "fps", "Custom fps", draft.frameRate));
+            fields.add(new SettingsWindow.ChoiceField("", prefix + "quality", "Quality",
+                    gpuAvailable ? "" : DRAFT_UNAVAILABLE,
+                    gpuAvailable ? List.of("Standard", "High", "Draft (GPU)") : List.of("Standard", "High"),
+                    !gpuAvailable && draft.fastGpuDraft() ? 0 : draft.quality,
+                    gpuAvailable ? List.of() : List.of("Draft (GPU)")));
+            fields.add(new SettingsWindow.ChoiceField("", prefix + "bright-points", "Reduce isolated bright points",
+                    DRAFT_QUALITY, List.of("Off", "On"), draft.brightPoints));
+        }
+
+        private static SettingsWindow.TextField text(String id, String label, String value) {
+            return new SettingsWindow.TextField("", id, label, "", value, value);
+        }
+    }
+
+    // Choice order: format, then size/rate/quality/filter for GIF and MP4, then codec.
+    record Selection(List<Integer> choices) {
+        boolean mp4() { return choices.getFirst() == 1; }
+        private int offset() { return mp4() ? 5 : 1; }
+        private int size() { return choices.get(offset()); }
+        private int quality() { return choices.get(offset() + 2); }
+        private String rate() { return (mp4() ? MP4_RATES : GIF_RATES).get(choices.get(offset() + 1)); }
+
+        boolean visible(String id) {
+            if (id.equals("video-format") || id.equals("video-duration")) return true;
+            if (id.equals("video-codec") || id.equals("video-bitrate")) return mp4();
+            if (id.startsWith("video-mp4-") != mp4()) return false;
+            if (id.endsWith("-width") || id.endsWith("-height"))
+                return size() == (mp4() ? MP4_SIZES : GIF_SIZES).size();
+            if (id.endsWith("-fps")) return rate().equals("Custom");
+            if (id.endsWith("-bright-points")) return quality() == FAST_GPU_DRAFT;
+            return true;
+        }
+
+        Draft draft(List<String> texts) {
+            return new Draft(size(), quality(), choices.getFirst(), mp4() ? choices.get(9) : 0,
+                    text(texts, Input.WIDTH), text(texts, Input.HEIGHT), text(texts, Input.DURATION),
+                    rate().equals("Custom") ? text(texts, Input.FRAME_RATE) : rate(),
+                    mp4() ? text(texts, Input.BITRATE) : Draft.GIF.bitrate, choices.get(offset() + 3));
+        }
+
+        private String text(List<String> texts, Input input) {
+            return texts.get(input.index(mp4()) - 1);
         }
     }
 

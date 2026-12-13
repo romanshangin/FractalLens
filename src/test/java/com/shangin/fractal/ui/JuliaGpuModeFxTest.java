@@ -961,7 +961,7 @@ class JuliaGpuModeFxTest {
             var explorer = openExplorer(window);
             var status = fx(() -> {
                 var job = JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform());
-                var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, 0, "32", "24", "0.1", "20", "20");
+                var draft = new JuliaVideoExportSettings.Draft(5, 0, 0, 0, "32", "24", "0.1", "20", "20");
                 window.view.juliaVideoExport(window.stage).start(job, draft, destination.resolve("Julia.gif"));
                 Label progress = Window.getWindows().stream().filter(Window::isShowing)
                         .map(shown -> shown.getScene().lookup("#video-export-progress-status"))
@@ -1266,7 +1266,7 @@ class JuliaGpuModeFxTest {
                 clickMap(explorer.map(), 230, 110);
                 var job = new JuliaVideoExportWindow.JobSnapshot(window.view.sceneSnapshot(),
                         window.view.juliaVideoPathDraft().path(), JuliaVideoTiming.uniform());
-                var custom = new JuliaVideoExportSettings.Draft(4, 0, 0, 0, "40", "30", "0.3", "20", "20");
+                var custom = new JuliaVideoExportSettings.Draft(5, 0, 0, 0, "40", "30", "0.3", "20", "20");
                 window.view.juliaVideoExport(window.stage).start(job, custom, destination.resolve("Julia.gif"));
                 var scene = explorer.getScene();
                 assertEquals("0.3", ((TextField) scene.lookup("#julia-video-duration")).getText(),
@@ -1302,15 +1302,16 @@ class JuliaGpuModeFxTest {
                 ((Button) scene.lookup("#julia-video-export")).fire();
                 if (MacParameterSheet.isAvailable()) {
                     var sheet = assertInstanceOf(MacJuliaVideoSheet.class, AppKitParameterProbe.activeSheet(window.stage));
-                    assertEquals("40", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 0)));
-                    assertEquals("30", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 1)));
-                    assertEquals("1.25", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 2)));
+                    assertEquals("40", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 1)));
+                    assertEquals("30", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 2)));
+                    assertEquals("1.25", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 0)));
                     assertEquals("20", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 3)));
                     // Cancelled edits must not reach Path.
-                    AppKitParameterProbe.setText(AppKitParameterProbe.textField(sheet, 2), "2.5");
-                    AppKitParameterProbe.setText(AppKitParameterProbe.textField(sheet, 3), "24");
-                    assertEquals("2.5", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 2)));
-                    assertEquals("24", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 3)));
+                    AppKitParameterProbe.select(AppKitParameterProbe.choice(sheet, 2), 3);
+                    AppKitParameterProbe.action(sheet, "choiceChanged");
+                    AppKitParameterProbe.setText(AppKitParameterProbe.textField(sheet, 0), "2.5");
+                    assertEquals("2.5", AppKitParameterProbe.stringValue(AppKitParameterProbe.textField(sheet, 0)));
+                    assertEquals(3, AppKitParameterProbe.selectedIndex(AppKitParameterProbe.choice(sheet, 2)));
                     AppKitParameterProbe.action(sheet, "cancel");
                 } else {
                     var pane = Window.getWindows().stream().filter(Window::isShowing)
@@ -1324,7 +1325,7 @@ class JuliaGpuModeFxTest {
                     assertEquals("20", ((javafx.scene.control.TextField) pane.lookup("#video-fps")).getText());
                     // Cancelled edits must not reach Path.
                     ((javafx.scene.control.TextField) pane.lookup("#video-duration")).setText("2.5");
-                    ((javafx.scene.control.TextField) pane.lookup("#video-fps")).setText("24");
+                    ((javafx.scene.control.MenuButton) pane.lookup("#video-rate")).getItems().get(3).fire();
                     ((Button) pane.lookupButton(ButtonType.CANCEL)).fire();
                 }
                 return null;
@@ -1417,7 +1418,7 @@ class JuliaGpuModeFxTest {
                 var points = path.points();
                 var job = new JuliaVideoExportWindow.JobSnapshot(window.view.sceneSnapshot(), path,
                         JuliaVideoTiming.uniform());
-                var draft = new JuliaVideoExportSettings.Draft(4, 0, 0, 0, "32", "24", "0.5", "20", "20");
+                var draft = new JuliaVideoExportSettings.Draft(5, 0, 0, 0, "32", "24", "0.5", "20", "20");
                 window.view.juliaVideoExport(window.stage).start(job, draft, destination.resolve("Julia.gif"));
                 ((Button) scene.lookup("#julia-video-clear-path")).fire();
                 confirmClear(clearDialog(explorer));
@@ -1568,7 +1569,8 @@ class JuliaGpuModeFxTest {
             var middle = JuliaExplorer.point(120, 42);
             var last = JuliaExplorer.point(224, 86);
             var video = new JuliaVideo(original, new JuliaVideoPath(List.of(first, middle, last)),
-                    JuliaVideoTiming.uniform(), BigDecimal.valueOf(5), 30, 16, 16,
+                    JuliaVideoTiming.uniform(), BigDecimal.valueOf(5),
+                    Integer.parseInt(JuliaVideoExportSettings.Draft.DEFAULT.frameRate()), 16, 16,
                     VideoRenderQuality.BASE, VideoFormat.GIF);
             var timeline = JuliaVideoTimeline.of(video);
 
@@ -1643,7 +1645,7 @@ class JuliaGpuModeFxTest {
                 ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
                 var duration = (TextField) scene.lookup("#julia-video-duration");
                 assertEquals("5", duration.getText());
-                assertEquals("seconds at 30 fps", ((Label) scene.lookup("#julia-video-frame-rate")).getText());
+                assertEquals("seconds at " + JuliaVideoExportSettings.Draft.DEFAULT.frameRate() + " fps", ((Label) scene.lookup("#julia-video-frame-rate")).getText());
                 // As if accepted in the export settings: Path shows the shared timing at once.
                 window.view.juliaVideoPathDraft().setTiming("0.55", "10");
                 assertEquals("0.55", duration.getText());

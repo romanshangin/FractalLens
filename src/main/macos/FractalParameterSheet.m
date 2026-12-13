@@ -20,10 +20,11 @@
 @property NSMutableArray<NSTextField *> *textFields;
 @property NSArray<NSString *> *textDefaults;
 @property NSView *firstControl;
-@property NSPopUpButton *videoFormat;
-@property NSPopUpButton *videoCodec;
-@property NSPopUpButton *videoQuality;
-@property NSPopUpButton *videoBrightPoints;
+@property jmethodID visibleRows;
+@property NSMutableArray<NSView *> *videoRows;
+@property NSArray<NSControl *> *videoControls;
+@property NSButton *videoAdvanced;
+@property NSUInteger codecRow;
 @property NSTextField *videoBitrate;
 @property NSWindow *owner;
 @property NSTextField *first;
@@ -251,13 +252,23 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
 
 @implementation FractalParameterSession
 - (void)updatePreview {
-    if (self.videoCodec) {
-        BOOL mp4 = self.videoFormat.indexOfSelectedItem == 1;
-        self.videoCodec.enabled = mp4;
-        self.videoBitrate.enabled = mp4;
+    if (self.visibleRows) {
+        NSString *mask = stringWithDrafts(self, self.visibleRows);
+        BOOL changed = NO;
+        for (NSUInteger i = 0; i < self.videoRows.count && i < mask.length; i++) {
+            BOOL visible = [mask characterAtIndex:i] == '1';
+            if (self.videoAdvanced && i >= self.codecRow) {
+                self.videoAdvanced.hidden = !visible;
+                visible = visible && self.videoAdvanced.state == NSControlStateValueOn;
+            }
+            if (self.videoRows[i].hidden == visible) {
+                self.videoRows[i].hidden = !visible;
+                self.videoControls[i].enabled = visible;
+                changed = YES;
+            }
+        }
+        if (changed) [self.panel recalculateKeyViewLoop];
     }
-    // The third quality is Fast GPU draft, the only one the bright-point choice applies to.
-    if (self.videoBrightPoints) self.videoBrightPoints.enabled = self.videoQuality.indexOfSelectedItem == 2;
     if (!self.preview && !self.estimate) return;
     BOOL attached;
     JNIEnv *env = sheetEnvironment(self.vm, &attached);
@@ -309,10 +320,21 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
     if (second) (*env)->DeleteLocalRef(env, second);
     (*env)->DeleteLocalRef(env, type);
     if (attached) (*self.vm)->DetachCurrentThread(self.vm);
+    if (self.videoRows) {
+        // AppKit grows the sheet for new rows but can stretch the first row when they disappear.
+        // Measure after updating the estimate so wrapped text and validation errors count too.
+        NSView *content = self.panel.contentView;
+        [content layoutSubtreeIfNeeded];
+        NSSize size = content.frame.size;
+        CGFloat height = ceil(content.fittingSize.height);
+        if (height != size.height) [self.panel setContentSize:NSMakeSize(size.width, height)];
+    }
 }
 - (void)choiceChanged:(id)sender {
     (void)sender;
     if (invalidField(self) == 0) self.error.hidden = YES;
+    else if (self.visibleRows && !self.error.hidden)
+        self.error.stringValue = stringWithDrafts(self, self.validationMessage) ?: self.validationError;
     [self updatePreview];
 }
 - (void)colorChanged:(id)sender {
@@ -338,6 +360,10 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
         NSTextField *invalid = self.positions ? self.positions[MIN((NSUInteger)invalidIndex - 1, self.positions.count - 1)]
                 : self.textFields.count ? self.textFields[MIN((NSUInteger)invalidIndex - 1, self.textFields.count - 1)]
                 : invalidIndex == 1 ? self.first : invalidIndex == 3 && self.third ? self.third : self.second;
+        if (invalid == self.videoBitrate && !invalid.enabled) {
+            self.videoAdvanced.state = NSControlStateValueOn;
+            [self updatePreview];
+        }
         [self.panel makeFirstResponder:invalid];
         [invalid selectText:nil];
         return;
@@ -832,7 +858,7 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
     NSMutableArray<NSPopUpButton *> *popups = [NSMutableArray arrayWithCapacity:count];
     NSMutableArray<NSTextField *> *textFields = [NSMutableArray new];
     NSMutableArray<NSString *> *textDefaults = [NSMutableArray new];
-    NSMutableArray<NSView *> *controls = [NSMutableArray arrayWithCapacity:count];
+    NSMutableArray<NSControl *> *controls = [NSMutableArray arrayWithCapacity:count];
     FractalParameterSession *session = [FractalParameterSession new];
     for (NSUInteger i = 0; i < count; i++) {
         jobjectArray titles = (jobjectArray)(*env)->GetObjectArrayElement(env, fieldChoices, (jsize)i);
@@ -869,10 +895,6 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
             popup.target = session;
             popup.action = @selector(choiceChanged:);
         }
-        if ([ids[i] isEqualToString:@"video-format"]) session.videoFormat = popup;
-        if ([ids[i] isEqualToString:@"video-codec"]) session.videoCodec = popup;
-        if ([ids[i] isEqualToString:@"video-quality"]) session.videoQuality = popup;
-        if ([ids[i] isEqualToString:@"video-bright-points"]) session.videoBrightPoints = popup;
         [popups addObject:popup];
         [controls addObject:popup];
     }
@@ -882,6 +904,13 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
     jclass type = (*env)->GetObjectClass(env, callback);
     session.completion = (*env)->GetMethodID(env, type, "completed", "(ZLjava/lang/String;Ljava/lang/String;)V");
     session.validation = (*env)->GetMethodID(env, type, "invalidField", "(Ljava/lang/String;Ljava/lang/String;)I");
+    if ([ids.firstObject isEqualToString:@"video-format"]) {
+        session.visibleRows = (*env)->GetMethodID(env, type, "visibleRows",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+        if (!session.visibleRows) return 0;
+        session.videoRows = [NSMutableArray new];
+        session.videoControls = controls;
+    }
     if (liveSummary)
         session.validationMessage = (*env)->GetMethodID(env, type, "validationMessage",
                 "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
@@ -915,17 +944,25 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
     NSLayoutDimension *labelWidth = nil;
     NSString *currentSection = nil;
     for (NSUInteger i = 0; i < count; i++) {
-        if (![sections[i] isEqualToString:currentSection]) {
+        if ([ids[i] isEqualToString:@"video-codec"]) {
+            session.codecRow = i;
+            session.videoAdvanced = [NSButton checkboxWithTitle:@"Advanced" target:session action:@selector(choiceChanged:)];
+            session.videoAdvanced.identifier = @"video-advanced";
+            [rows addObject:session.videoAdvanced];
+        }
+        if (sections[i].length && ![sections[i] isEqualToString:currentSection]) {
             currentSection = sections[i];
             [rows addObject:sectionLabel(currentSection)];
         }
         NSTextField *fieldLabel = [NSTextField labelWithString:[labels[i] stringByAppendingString:@":"]];
         fieldLabel.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
         fieldLabel.alignment = NSTextAlignmentRight;
-        [fieldLabel setContentHuggingPriority:NSLayoutPriorityRequired
+        [fieldLabel setContentHuggingPriority:session.videoRows ? NSLayoutPriorityDefaultLow : NSLayoutPriorityRequired
                                forOrientation:NSLayoutConstraintOrientationHorizontal];
         // Labels share the widest width so the pop-up buttons line up as in System Settings.
-        if (labelWidth) [constraints addObject:[fieldLabel.widthAnchor constraintEqualToAnchor:labelWidth]];
+        // Hidden video rows detach from the stack. Keep their constraints local to the row.
+        if (session.videoRows) [constraints addObject:[fieldLabel.widthAnchor constraintEqualToConstant:200]];
+        else if (labelWidth) [constraints addObject:[fieldLabel.widthAnchor constraintEqualToAnchor:labelWidth]];
         else labelWidth = fieldLabel.widthAnchor;
         [constraints addObject:[fieldLabel.widthAnchor constraintGreaterThanOrEqualToConstant:
                 fieldLabel.intrinsicContentSize.width]];
@@ -945,6 +982,7 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
             [constraints addObject:[fieldHint.leadingAnchor constraintEqualToAnchor:controls[i].leadingAnchor]];
             [constraints addObject:[fieldHint.trailingAnchor constraintEqualToAnchor:field.trailingAnchor]];
         }
+        [session.videoRows addObject:field];
         [rows addObject:field];
         [wide addObject:field];
     }
@@ -981,25 +1019,30 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
     NSStackView *body = [NSStackView stackViewWithViews:rows];
     body.orientation = NSUserInterfaceLayoutOrientationVertical;
     body.alignment = NSLayoutAttributeLeading;
-    body.spacing = 12;
+    body.spacing = session.videoRows ? 8 : 12;
     [body setCustomSpacing:20 afterView:hint];
     [body setCustomSpacing:20 afterView:lastField];
     [body setCustomSpacing:20 afterView:session.error];
     body.translatesAutoresizingMaskIntoConstraints = NO;
     [session.panel.contentView addSubview:body];
-    for (NSView *view in wide) [constraints addObject:[view.widthAnchor constraintEqualToAnchor:body.widthAnchor]];
+    for (NSView *view in wide) {
+        if ([session.videoRows containsObject:view])
+            [constraints addObject:[view.widthAnchor constraintEqualToConstant:480]];
+        else [constraints addObject:[view.widthAnchor constraintEqualToAnchor:body.widthAnchor]];
+    }
     [constraints addObjectsFromArray:@[
         [body.leadingAnchor constraintEqualToAnchor:session.panel.contentView.leadingAnchor constant:20],
         [body.trailingAnchor constraintEqualToAnchor:session.panel.contentView.trailingAnchor constant:-20],
         [body.topAnchor constraintEqualToAnchor:session.panel.contentView.topAnchor constant:20],
         [body.bottomAnchor constraintEqualToAnchor:session.panel.contentView.bottomAnchor constant:-20]]];
     [NSLayoutConstraint activateConstraints:constraints];
+    if (session.videoRows) [session updatePreview];
     [session.panel recalculateKeyViewLoop];
     if (controls[0].canBecomeKeyView) session.panel.initialFirstResponder = controls[0];
     [owner beginSheet:session.panel completionHandler:^(NSModalResponse response) {
         complete(session, response == NSModalResponseOK && invalidField(session) == 0);
     }];
     [session focusFirstChoice];
-    [session updatePreview];
+    if (!session.videoRows) [session updatePreview];
     return (jlong)(intptr_t)(__bridge_retained void *)session;
 }
