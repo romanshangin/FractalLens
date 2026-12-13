@@ -1021,6 +1021,9 @@ macOS and the JavaFX fallback.
   center and vertical span. Compare scrubbed positions and framing with
   exported frames at matching and differing aspect ratios, including custom
   sizes. Check rapid seeking, resize, cancellation and restoration of the view.
+  Implemented (2026-12-12): Path seeks by export frame and both settings
+  dialogs show a main-view framing guide. Manual interaction, appearance and
+  comparison with decoded exports remain open.
 
 #### Journey video export
 

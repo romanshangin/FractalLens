@@ -78,7 +78,7 @@ class MacModalWindowsFxTest {
     void videoSheetShrinksAfterHidingCompression(String appearance, boolean switchToGif) throws Exception {
         var sheet = fx(() -> MacJuliaVideoSheet.show(owner, JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform()),
                 new JuliaVideoExportSettings.Form(JuliaVideoExportSettings.Draft.MP4),
-                JuliaVideoExportSettings.HINT, ignored -> {}));
+                JuliaVideoExportSettings.HINT, null, ignored -> {}));
         try {
             fx(() -> { AppKitParameterProbe.appearance(sheet, appearance); return null; });
             var initial = videoLayout(sheet);
@@ -112,7 +112,7 @@ class MacModalWindowsFxTest {
         assertEquals("", JuliaVideoMp4Export.unavailableReason());
         var result = new CompletableFuture<JuliaVideoExportSettings.Draft>();
         var sheet = fx(() -> MacJuliaVideoSheet.show(owner, JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform()),
-                new JuliaVideoExportSettings.Form(JuliaVideoExportSettings.Draft.DEFAULT), JuliaVideoExportSettings.HINT, result::complete));
+                new JuliaVideoExportSettings.Form(JuliaVideoExportSettings.Draft.DEFAULT), JuliaVideoExportSettings.HINT, null, result::complete));
         try {
             fx(() -> {
                 var format = AppKitParameterProbe.choice(sheet, 0);
@@ -427,9 +427,11 @@ class MacModalWindowsFxTest {
     @Test void videoSheetValidatesTextAndDisablesFastGpuDraft() throws Exception {
         var result = new CompletableFuture<JuliaVideoExportSettings.Draft>();
         var job = JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform());
+        var framing = fx(() -> new JuliaVideoFraming(() -> 601, () -> 401));
         var sheet = fx(() -> MacJuliaVideoSheet.show(owner, job, new JuliaVideoExportSettings.Form(JuliaVideoExportSettings.Draft.GIF),
-                JuliaVideoExportSettings.HINT, result::complete));
+                JuliaVideoExportSettings.HINT, framing, result::complete));
         fx(() -> {
+            assertTrue(framing.isVisible());
             var quality = AppKitParameterProbe.choice(sheet, 3);
             var fastGpuDraft = (MemorySegment) AppKitMenuProbe.message(quality, "itemAtIndex:",
                     ADDRESS, new MemoryLayout[]{JAVA_LONG}, 2L);
@@ -453,6 +455,7 @@ class MacModalWindowsFxTest {
             return null;
         });
         assertEquals("1.05", result.get(10, TimeUnit.SECONDS).duration());
+        assertFalse(fx(framing::isVisible));
     }
 
     @Test void videoSheetOffersFastGpuDraftWithAGpuAndEnablesItsBrightPointChoice() throws Exception {
@@ -460,7 +463,7 @@ class MacModalWindowsFxTest {
         var job = JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform(),
                 JuliaVideoExportFxTest.fakeGpu(new FakeJuliaPreviewRuntime()));
         var sheet = fx(() -> MacJuliaVideoSheet.show(owner, job, new JuliaVideoExportSettings.Form(JuliaVideoExportSettings.Draft.GIF),
-                JuliaVideoExportSettings.HINT, result::complete));
+                JuliaVideoExportSettings.HINT, null, result::complete));
         fx(() -> {
             var quality = AppKitParameterProbe.choice(sheet, 3);
             var brightPoints = AppKitParameterProbe.choice(sheet, 4);

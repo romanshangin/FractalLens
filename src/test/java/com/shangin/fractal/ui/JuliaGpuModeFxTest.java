@@ -28,6 +28,7 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.Image;
@@ -1798,6 +1799,139 @@ class JuliaGpuModeFxTest {
             if (!current.isVisible()) return false;
         }
         return true;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void scrubUsesExportFramesAndRestoresTheCommittedScene(boolean gpu) throws Exception {
+        try (var window = new MainWindow()) {
+            window.runtime.setAvailable(gpu);
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            boolean undo = fx(window.view::canUndo);
+            var path = JuliaVideoPath.of(List.of(JuliaExplorer.point(45, 40), JuliaExplorer.point(230, 110)),
+                    JuliaVideoPath.Playback.PING_PONG);
+            var settings = JuliaVideoTiming.BoundaryFieldSettings.DEFAULT;
+            var video = new JuliaVideo(original, path, JuliaVideoTiming.boundarySlowdown(settings),
+                    new BigDecimal("1.05"), 10, 301, 201, VideoRenderQuality.BASE, VideoFormat.GIF);
+            var timeline = JuliaVideoTimeline.of(video, JuliaVideoBoundaryField.compute(settings, () -> false));
+            var slider = fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                var scrub = (Slider) scene.lookup("#julia-video-scrub");
+                assertTrue(scrub.isDisabled());
+                clickMap(explorer.map(), 45, 40);
+                clickMap(explorer.map(), 230, 110);
+                window.view.juliaVideoPathDraft().setTiming("1.05", "10");
+                ((CheckBox) scene.lookup("#julia-video-boundary-slowdown")).setSelected(true);
+                var mode = (ChoiceBox<?>) scene.lookup("#julia-video-playback");
+                mode.getSelectionModel().select(mode.getItems().indexOf(path.playback()));
+                assertFalse(scrub.isDisabled());
+                assertEquals(video.frameCount() - 1, scrub.getMax());
+                scrub.setValue(2);
+                scrub.setValue(4);
+                scrub.setValue(7.8);
+                return scrub;
+            });
+            awaitShown(window, timeline.parameterAt(8));
+            fx(() -> {
+                assertEquals("0.800 s", ((Label) explorer.getScene().lookup("#julia-video-time")).getText());
+                assertFalse(explorer.getScene().lookup("#julia-video-export").isDisabled());
+                slider.setValue(0);
+                slider.setValue(3);
+                slider.setValue(slider.getMax());
+                return null;
+            });
+            awaitShown(window, timeline.parameterAt(video.frameCount() - 1));
+            fx(() -> {
+                ((Button) explorer.getScene().lookup("#julia-video-preview")).fire();
+                assertEquals(0, slider.getValue());
+                assertFalse(explorer.showsTransientPathFrame());
+                return null;
+            });
+            awaitShown(window, original.juliaParameters());
+            assertEquals(original, fx(window.view::sceneSnapshot));
+            assertEquals(undo, fx(window.view::canUndo));
+        }
+    }
+
+    @Test
+    void continuousCpuScrubbingPublishesTheInFlightFrameThenOnlyTheLatestRequest() throws Exception {
+        var backend = new CountingBackend();
+        try (var window = new MainWindow(new JuliaCpuPreview(backend))) {
+            window.runtime.setAvailable(false);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            assertTrue(fx(window.view::explorerOnCpu));
+            var slider = fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                clickMap(explorer.map(), 45, 40);
+                clickMap(explorer.map(), 230, 110);
+                window.view.juliaVideoPathDraft().setTiming("1", "10");
+                return (Slider) scene.lookup("#julia-video-scrub");
+            });
+            awaitShown(window, JuliaExplorer.point(230, 110));
+            var video = new JuliaVideo(fx(window.view::sceneSnapshot), fx(() -> window.view.juliaVideoPathDraft().path()),
+                    JuliaVideoTiming.uniform(), BigDecimal.ONE, 10, 320, 240, VideoRenderQuality.BASE, VideoFormat.GIF);
+            var timeline = JuliaVideoTimeline.of(video);
+            var published = new ArrayList<JuliaParameters>();
+            int calls = backend.calls.get();
+            var gate = new CountDownLatch(1);
+            backend.gate = gate;
+            try {
+                fx(() -> {
+                    window.view.setOnRenderingChanged(active -> {
+                        if (!active) published.add(window.view.displayedJuliaPoint());
+                    });
+                    slider.setValue(1);
+                    return null;
+                });
+                awaitCondition(() -> backend.calls.get() > calls);
+                // Input outruns the CPU regardless of the machine's render speed.
+                fx(() -> {
+                    for (int frame = 2; frame <= 8; frame++) slider.setValue(frame);
+                    return null;
+                });
+            } finally {
+                backend.gate = null;
+                gate.countDown();
+            }
+            awaitShown(window, timeline.parameterAt(8));
+            assertEquals(List.of(timeline.parameterAt(1), timeline.parameterAt(8)), fx(() -> List.copyOf(published)));
+        }
+    }
+
+    @Test
+    void resizeSupersedesScrubbingAndStopCancelsPendingPreparation() throws Exception {
+        try (var window = new MainWindow()) {
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            var slider = fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                clickMap(explorer.map(), 45, 40);
+                clickMap(explorer.map(), 230, 110);
+                ((CheckBox) scene.lookup("#julia-video-boundary-slowdown")).setSelected(true);
+                var scrub = (Slider) scene.lookup("#julia-video-scrub");
+                scrub.setValue(5);
+                ((Button) scene.lookup("#julia-video-preview")).fire();
+                assertFalse(explorer.showsTransientPathFrame());
+                return scrub;
+            });
+            awaitShown(window, original.juliaParameters());
+            fx(() -> { slider.setValue(slider.getMax()); return null; });
+            awaitShown(window, JuliaExplorer.point(230, 110));
+            fx(() -> {
+                window.stage.setWidth(window.stage.getWidth() + 40);
+                return null;
+            });
+            awaitShown(window, original.juliaParameters());
+            assertFalse(fx(explorer::showsTransientPathFrame));
+            assertEquals(0.0, fx(slider::getValue));
+        }
     }
 
     @ParameterizedTest

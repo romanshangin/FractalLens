@@ -57,6 +57,7 @@ public class FractalView extends StackPane {
     private boolean navigationKeepsExplorerFrame;
     private JuliaExplorer juliaExplorer;
     private JuliaVideoExportWindow juliaVideoExport;
+    private JuliaVideoFraming framing;
     private final JuliaVideoPathDraft juliaVideoPathDraft = new JuliaVideoPathDraft();
     /**
      * Whether the latest parameter map renders its frames with the CPU preview because the
@@ -708,6 +709,11 @@ public class FractalView extends StackPane {
         return interactionRender.hasPendingRender() || panning && panChanged;
     }
 
+    /** A seek may need a boundary field before it can replace the previous transient frame. */
+    void cancelExplorerPointForSeek() {
+        if (rendering && !hasPendingMainViewRender()) renderController.cancelCurrent();
+    }
+
     boolean hasPendingMainViewRender() {
         return resizePending || hasDeferredNavigationRender() || renderController.isRenderingExplorerMainView();
     }
@@ -1291,6 +1297,7 @@ public class FractalView extends StackPane {
             showResizePreview();
         }
         fractalSurface.resizeBuffer(width, height);
+        if (framing != null && framing.isVisible()) framing.requestLayout();
         camera.resize(width, height, oldRenderHeight, fractalSurface.renderHeight());
         resizePending = false;
         boolean keepExplorerFrame = resizeKeepsExplorerFrame;
@@ -1494,7 +1501,14 @@ public class FractalView extends StackPane {
     }
 
     JuliaVideoExportWindow juliaVideoExport(Window mainWindow) {
-        if (juliaVideoExport == null) juliaVideoExport = new JuliaVideoExportWindow(mainWindow, juliaVideoPathDraft);
+        if (juliaVideoExport == null) {
+            framing = new JuliaVideoFraming(this::renderGridWidth, this::renderGridHeight);
+            framing.visibleProperty().addListener((observable, before, visible) -> {
+                if (visible) getChildren().add(framing);
+                else getChildren().remove(framing);
+            });
+            juliaVideoExport = new JuliaVideoExportWindow(mainWindow, juliaVideoPathDraft, framing);
+        }
         return juliaVideoExport;
     }
 

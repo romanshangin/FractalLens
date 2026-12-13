@@ -77,6 +77,47 @@ class JuliaVideoExportFxTest {
         fx(() -> { owner.close(); return null; });
     }
 
+    @Test void framingFollowsCustomSampleSpansAndClosesWithSettings() throws Exception {
+        fx(() -> {
+            var guide = new JuliaVideoFraming(() -> 601, () -> 401);
+            var root = (StackPane) owner.getScene().getRoot();
+            root.getChildren().add(guide);
+            var dialog = JuliaVideoExportWindow.settingsDialog(owner, job(JuliaVideoTiming.uniform()),
+                    new JuliaVideoExportSettings.Form(JuliaVideoExportSettings.Draft.GIF),
+                    JuliaVideoExportSettings.HINT, guide);
+            dialog.show();
+            try {
+                var pane = dialog.getDialogPane();
+                ((MenuButton) pane.lookup("#video-size")).getItems().getLast().fire();
+                var width = (TextField) pane.lookup("#video-width");
+                var height = (TextField) pane.lookup("#video-height");
+                width.clear();
+                assertFalse(guide.isVisible());
+                height.setText("21");
+                width.setText("31");
+                assertTrue(guide.isVisible());
+                var snapshot = new javafx.scene.SnapshotParameters();
+                snapshot.setFill(javafx.scene.paint.Color.TRANSPARENT);
+                root.layout();
+                assertEquals(0, guide.snapshot(snapshot, null).getPixelReader().getColor(5, 50).getOpacity());
+                width.setText("16");
+                // 15/20 spans exactly half of 600/400. The outer quarters are shaded.
+                var pixels = guide.snapshot(snapshot, null).getPixelReader();
+                int edge = (int) (guide.getWidth() / 4);
+                assertTrue(pixels.getColor(edge - 2, 50).getOpacity() > 0.5);
+                assertEquals(0, pixels.getColor(edge + 2, 50).getOpacity());
+                assertTrue(pixels.getColor(3 * edge + 2, 50).getOpacity() > 0.5);
+                width.setText("61");
+                assertEquals(0, guide.snapshot(snapshot, null).getPixelReader().getColor(5, 50).getOpacity());
+                ((Button) pane.lookupButton(ButtonType.CANCEL)).fire();
+                assertFalse(guide.isVisible());
+            } finally {
+                dialog.close();
+            }
+            return null;
+        });
+    }
+
     @Test void fallbackKeepsInvalidDraftsAndUpdatesRoundedDuration() throws Exception {
         fx(() -> {
             var dialog = JuliaVideoExportWindow.settingsDialog(owner, job(JuliaVideoTiming.uniform()),
