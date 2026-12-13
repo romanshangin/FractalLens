@@ -9,7 +9,9 @@ import com.shangin.fractal.scene.JuliaVideo;
 import com.shangin.fractal.scene.JuliaVideoPath;
 import com.shangin.fractal.scene.JuliaVideoTiming;
 import com.shangin.fractal.ui.JuliaVideoExportSettings.Draft;
+import com.shangin.fractal.ui.JuliaVideoExportSettings.Form;
 import com.shangin.fractal.ui.JuliaVideoExportSettings.InvalidInput;
+import com.shangin.fractal.ui.JuliaVideoExportSettings.Selection;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
@@ -26,7 +28,8 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.GridPane;
+import javafx.scene.control.CheckBox;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
@@ -60,8 +63,8 @@ final class JuliaVideoExportWindow {
             return draft.validatedVideo(scene, path, timing, gpu);
         }
 
-        List<SettingsWindow.Field> fields(Draft draft) {
-            return draft.fields(gpu.isAvailableSnapshot());
+        List<SettingsWindow.Field> fields(Form form) {
+            return form.fields(gpu.isAvailableSnapshot());
         }
 
         String summary(Draft draft) {
@@ -75,7 +78,7 @@ final class JuliaVideoExportWindow {
 
     private final Window owner;
     private final JuliaVideoPathDraft timing;
-    private Draft draft = Draft.DEFAULT;
+    private Form form = new Form(Draft.DEFAULT);
     private File folder;
     private ExportRun active;
 
@@ -101,16 +104,16 @@ final class JuliaVideoExportWindow {
             FractalDialogs.message(owner, TITLE, JuliaVideoExportSettings.HISTOGRAM_ERROR);
             return;
         }
+        form = form.withTiming(timing.duration(), timing.frameRate());
         showSettings(job, "");
     }
 
     @SuppressWarnings("resource") // The active native sheet owns its session.
     private void showSettings(JobSnapshot job, String failure) {
         String hint = failure.isEmpty() ? HINT : failure + "\n\n" + HINT;
-        draft = draft.withTiming(timing.duration(), timing.frameRate());
-        if (!FractalDialogs.nativeDialog(() -> MacJuliaVideoSheet.show(owner, job, draft, hint,
+        if (!FractalDialogs.nativeDialog(() -> MacJuliaVideoSheet.show(owner, job, form, hint,
                 accepted -> chooseDestination(job, accepted)))) {
-            Dialog<Draft> dialog = settingsDialog(owner, job, draft, hint);
+            Dialog<Draft> dialog = settingsDialog(owner, job, form, hint);
             dialog.setOnHidden(event -> {
                 if (dialog.getResult() != null && owner.isShowing()) {
                     Platform.runLater(() -> chooseDestination(job, dialog.getResult()));
@@ -125,7 +128,7 @@ final class JuliaVideoExportWindow {
         accept(accepted);
         File selected;
         try {
-            selected = chooseFile();
+            selected = chooseFile(accepted);
         } catch (IllegalArgumentException unavailable) {
             folder = null;
             if (owner.isShowing()) showSettings(job, "The previously selected folder could not be opened.");
@@ -136,17 +139,17 @@ final class JuliaVideoExportWindow {
             showSettings(job, "");
             return;
         }
-        String extension = draft.mp4() ? ".mp4" : ".gif";
+        String extension = accepted.mp4() ? ".mp4" : ".gif";
         if (!selected.getName().toLowerCase(Locale.ROOT).endsWith(extension)) {
             showSettings(job, "Choose a filename ending in " + extension + ".");
             return;
         }
-        start(job, draft, selected.toPath());
+        start(job, accepted, selected.toPath());
     }
 
-    private File chooseFile() {
+    private File chooseFile(Draft draft) {
         var chooser = new FileChooser();
-        chooser.setTitle("Save Julia Video");
+        chooser.setTitle("Save Julia Animation");
         String name = draft.fastGpuDraft() ? "Julia draft" : "Julia";
         chooser.setInitialFileName(name + (draft.mp4() ? ".mp4" : ".gif"));
         chooser.getExtensionFilters().add(draft.mp4() ? new FileChooser.ExtensionFilter("MP4 video", "*.mp4")
@@ -166,41 +169,45 @@ final class JuliaVideoExportWindow {
 
     // Accepted settings become the window's draft and Path's shared timing.
     private void accept(Draft accepted) {
-        draft = accepted;
+        form = form.accepted(accepted);
         timing.setTiming(accepted.duration(), accepted.frameRate());
     }
 
-    static Dialog<Draft> settingsDialog(Window owner, JobSnapshot job, Draft initial, String hint) {
+    static Dialog<Draft> settingsDialog(Window owner, JobSnapshot job, Form initial, String hint) {
         var dialog = new Dialog<Draft>();
         dialog.setTitle(TITLE);
-        var grid = new GridPane(12, 8);
+        var grid = new VBox(8);
         var choices = new ArrayList<SettingChoice>();
         var texts = new ArrayList<TextField>();
-        int row = 0;
-        for (var field : job.fields(initial)) {
-            if (field.id().equals("video-codec")) {
-                var group = new Label(field.section());
-                grid.add(group, 0, row++, 2, 1);
-            }
-            switch (field) {
+        var rows = new ArrayList<VBox>();
+        var advanced = new CheckBox("Advanced");
+        advanced.setId("video-advanced");
+        var fields = job.fields(initial);
+        for (var field : fields) {
+            if (field.id().equals("video-codec")) grid.getChildren().add(advanced);
+            Node control = switch (field) {
                 case SettingsWindow.ChoiceField option -> {
                     var choice = new SettingChoice(option);
                     choices.add(choice);
-                    addRow(grid, row++, option.label(), choice);
+                    yield choice;
                 }
                 case SettingsWindow.TextField input -> {
                     var text = new TextField(input.text());
                     text.setId(input.id());
                     text.setPrefColumnCount(10);
                     texts.add(text);
-                    addRow(grid, row++, input.label(), text);
+                    yield text;
                 }
-            }
-            if (!field.hint().isEmpty()) {
-                var detail = wrapped(field.hint(), "dialog-hint");
-                detail.setPrefWidth(300);
-                grid.add(detail, 1, row++);
-            }
+            };
+            var label = new Label(field.label());
+            label.setLabelFor(control);
+            label.setMinWidth(205);
+            var line = new HBox(12, label, control);
+            line.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+            var row = new VBox(4, line);
+            if (!field.hint().isEmpty()) row.getChildren().add(wrapped(field.hint(), "dialog-hint"));
+            rows.add(row);
+            grid.getChildren().add(row);
         }
 
         var summary = wrapped("", "dialog-hint");
@@ -217,13 +224,15 @@ final class JuliaVideoExportWindow {
         var primary = DialogAppearance.buttons(dialog, confirm, ButtonType.CANCEL);
 
         Runnable update = () -> {
-            Draft draft = readDraft(choices, texts);
-            texts.get(0).setDisable(!draft.customSize());
-            texts.get(1).setDisable(!draft.customSize());
-            choices.get(2).setDisable(!draft.fastGpuDraft());
-            if (choices.size() > 4) {
-                choices.get(4).setDisable(!draft.mp4());
-                texts.get(4).setDisable(!draft.mp4());
+            var selection = selection(choices);
+            Draft draft = selection.draft(texts.stream().map(TextField::getText).toList());
+            showRow(advanced, draft.mp4());
+            for (int i = 0; i < rows.size(); i++) {
+                String id = fields.get(i).id();
+                boolean compression = id.equals("video-codec") || id.equals("video-bitrate");
+                boolean visible = selection.visible(id) && (!compression || advanced.isSelected());
+                showRow(rows.get(i), visible);
+                rows.get(i).setDisable(!visible);
             }
             summary.setText(job.summary(draft));
             if (error.isVisible()) {
@@ -234,7 +243,9 @@ final class JuliaVideoExportWindow {
                     FractalDialogs.showError(dialog, error, invalid.getMessage());
                 }
             }
+            FractalDialogs.resizeForValidation(dialog);
         };
+        advanced.selectedProperty().addListener(ignored -> update.run());
         choices.forEach(choice -> choice.selectedProperty().addListener(ignored -> update.run()));
         texts.forEach(text -> text.textProperty().addListener(ignored -> update.run()));
         primary.addEventFilter(ActionEvent.ACTION, event -> {
@@ -245,7 +256,8 @@ final class JuliaVideoExportWindow {
                 FractalDialogs.showError(dialog, error, invalid.getMessage());
                 if (invalid.input() == null) choices.getFirst().requestFocus();
                 else {
-                    var field = texts.get(invalid.input().ordinal());
+                    if (invalid.input() == JuliaVideoExportSettings.Input.BITRATE) advanced.setSelected(true);
+                    var field = texts.get(invalid.input().index(selection(choices).mp4()) - 1);
                     field.requestFocus();
                     field.selectAll();
                 }
@@ -257,14 +269,16 @@ final class JuliaVideoExportWindow {
     }
 
     private static Draft readDraft(List<SettingChoice> choices, List<TextField> texts) {
-        return Draft.from(choices.stream().map(choice -> choice.selectedProperty().get()).toList(),
-                texts.stream().map(TextField::getText).toList());
+        return selection(choices).draft(texts.stream().map(TextField::getText).toList());
     }
 
-    private static void addRow(GridPane grid, int row, String caption, Node control) {
-        var label = new Label(caption);
-        label.setLabelFor(control);
-        grid.addRow(row, label, control);
+    private static Selection selection(List<SettingChoice> choices) {
+        return new Selection(choices.stream().map(choice -> choice.selectedProperty().get()).toList());
+    }
+
+    private static void showRow(Node row, boolean visible) {
+        row.setVisible(visible);
+        row.setManaged(visible);
     }
 
     private static Label wrapped(String text, String style) {

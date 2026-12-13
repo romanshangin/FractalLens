@@ -1,7 +1,9 @@
 package com.shangin.fractal.ui;
 
 import com.shangin.fractal.ui.JuliaVideoExportSettings.Draft;
+import com.shangin.fractal.ui.JuliaVideoExportSettings.Form;
 import com.shangin.fractal.ui.JuliaVideoExportSettings.InvalidInput;
+import com.shangin.fractal.ui.JuliaVideoExportSettings.Selection;
 import javafx.stage.Window;
 
 import java.util.Arrays;
@@ -11,13 +13,15 @@ import java.util.function.Consumer;
 final class MacJuliaVideoSheet extends MacParameterSheet<Draft> {
     private final JuliaVideoExportWindow.JobSnapshot job;
 
-    static MacJuliaVideoSheet show(Window owner, JuliaVideoExportWindow.JobSnapshot job, Draft draft,
+    private List<SettingsWindow.Field> fields;
+
+    static MacJuliaVideoSheet show(Window owner, JuliaVideoExportWindow.JobSnapshot job, Form form,
                                    String hint, Consumer<Draft> apply) {
         var sheet = new MacJuliaVideoSheet(owner, job, apply);
-        sheet.showChoicesNative(JuliaVideoExportSettings.TITLE, hint, job.fields(draft),
-                new int[]{Draft.DEFAULT.size(), 0, 0, 0, 0},
-                List.of(Draft.DEFAULT.width(), Draft.DEFAULT.height(), Draft.DEFAULT.duration(),
-                        Draft.DEFAULT.frameRate(), Draft.DEFAULT.bitrate()),
+        sheet.fields = job.fields(form);
+        sheet.showChoicesNative(JuliaVideoExportSettings.TITLE, hint, sheet.fields,
+                new int[sheet.fields.size()], sheet.fields.stream().filter(SettingsWindow.TextField.class::isInstance)
+                        .map(SettingsWindow.TextField.class::cast).map(SettingsWindow.TextField::text).toList(),
                 "", "", JuliaVideoExportSettings.CONFIRM, true);
         return sheet;
     }
@@ -27,8 +31,20 @@ final class MacJuliaVideoSheet extends MacParameterSheet<Draft> {
         this.job = job;
     }
 
+    private Selection selection(String first) {
+        return new Selection(Arrays.stream(first.split(",", -1)).map(Integer::parseInt).toList());
+    }
+
+    // Called synchronously by the AppKit sheet, in the same order as openChoices.
+    private String visibleRows(String first, String second) {
+        var selection = selection(first);
+        var mask = new StringBuilder();
+        for (var field : fields) mask.append(selection.visible(field.id()) ? '1' : '0');
+        return mask.toString();
+    }
+
     @Override Draft parse(String first, String second) {
-        return Draft.from(Arrays.stream(first.split(",", -1)).map(Integer::parseInt).toList(),
+        return selection(first).draft(
                 List.of(second.split(THIRD_DRAFT_SEPARATOR, -1)));
     }
 
@@ -37,7 +53,7 @@ final class MacJuliaVideoSheet extends MacParameterSheet<Draft> {
             job.validate(parse(first, second));
             return 0;
         } catch (InvalidInput invalid) {
-            return invalid.input() == null ? -1 : invalid.input().index();
+            return invalid.input() == null ? -1 : invalid.input().index(selection(first).mp4());
         }
     }
 

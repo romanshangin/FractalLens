@@ -16,6 +16,8 @@ import javafx.stage.Stage;
 import javafx.stage.Modality;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.lang.foreign.MemoryLayout;
 import java.lang.foreign.MemorySegment;
@@ -56,24 +58,83 @@ class MacModalWindowsFxTest {
         fx(() -> { FractalDialogs.close(owner); owner.close(); return null; });
     }
 
+    private record VideoLayout(double height, double rowDistance) {}
+
+    private static VideoLayout videoLayout(MacJuliaVideoSheet sheet) throws Exception {
+        return fx(() -> {
+            var panel = AppKitParameterProbe.field(sheet, "panel");
+            var content = (MemorySegment) AppKitMenuProbe.message(panel, "contentView", ADDRESS);
+            AppKitMenuProbe.message(content, "layoutSubtreeIfNeeded", null);
+            var format = AppKitParameterProbe.screenFrame(AppKitParameterProbe.choice(sheet, 0));
+            var duration = AppKitParameterProbe.screenFrame(AppKitParameterProbe.textField(sheet, 0));
+            return new VideoLayout(AppKitParameterProbe.screenFrame(panel).height(),
+                    Math.abs(format.y() - duration.y()));
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"NSAppearanceNameAqua, false", "NSAppearanceNameAqua, true",
+            "NSAppearanceNameDarkAqua, false", "NSAppearanceNameDarkAqua, true"})
+    void videoSheetShrinksAfterHidingCompression(String appearance, boolean switchToGif) throws Exception {
+        var sheet = fx(() -> MacJuliaVideoSheet.show(owner, JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform()),
+                new JuliaVideoExportSettings.Form(JuliaVideoExportSettings.Draft.MP4),
+                JuliaVideoExportSettings.HINT, ignored -> {}));
+        try {
+            fx(() -> { AppKitParameterProbe.appearance(sheet, appearance); return null; });
+            var initial = videoLayout(sheet);
+            assertTrue(initial.rowDistance() > 0, initial::toString);
+            var advanced = fx(() -> AppKitParameterProbe.field(sheet, "videoAdvanced"));
+            fx(() -> AppKitMenuProbe.message(advanced, "performClick:", null,
+                    new MemoryLayout[]{ADDRESS}, MemorySegment.NULL));
+            var expanded = videoLayout(sheet);
+            assertTrue(expanded.height() > initial.height(), initial + " -> " + expanded);
+            fx(() -> {
+                if (switchToGif) {
+                    AppKitParameterProbe.select(AppKitParameterProbe.choice(sheet, 0), 0);
+                    AppKitParameterProbe.action(sheet, "choiceChanged");
+                } else {
+                    AppKitMenuProbe.message(advanced, "performClick:", null,
+                            new MemoryLayout[]{ADDRESS}, MemorySegment.NULL);
+                }
+                return null;
+            });
+            var compact = videoLayout(sheet);
+            String trace = initial + " -> " + expanded + " -> " + compact;
+            if (!switchToGif) assertEquals(initial.height(), compact.height(), 1.0, trace);
+            assertAll(() -> assertTrue(compact.height() < expanded.height(), trace),
+                    () -> assertEquals(initial.rowDistance(), compact.rowDistance(), 1.0, trace));
+        } finally {
+            fx(() -> { sheet.close(); return null; });
+        }
+    }
+
     @Test void juliaVideoSheetEnablesCompressionAndKeepsInvalidBitrate() throws Exception {
         assertEquals("", JuliaVideoMp4Export.unavailableReason());
         var result = new CompletableFuture<JuliaVideoExportSettings.Draft>();
         var sheet = fx(() -> MacJuliaVideoSheet.show(owner, JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform()),
-                JuliaVideoExportSettings.Draft.DEFAULT, JuliaVideoExportSettings.HINT, result::complete));
+                new JuliaVideoExportSettings.Form(JuliaVideoExportSettings.Draft.DEFAULT), JuliaVideoExportSettings.HINT, result::complete));
         try {
             fx(() -> {
-                var format = AppKitParameterProbe.choice(sheet, 3);
-                var codec = AppKitParameterProbe.choice(sheet, 4);
-                var bitrate = AppKitParameterProbe.textField(sheet, 4);
+                var format = AppKitParameterProbe.choice(sheet, 0);
+                var codec = AppKitParameterProbe.choice(sheet, 9);
+                var bitrate = AppKitParameterProbe.textField(sheet, 7);
                 assertFalse(AppKitParameterProbe.enabled(codec));
                 assertFalse(AppKitParameterProbe.enabled(bitrate));
-                AppKitParameterProbe.select(format, 1);
+                assertEquals(1, AppKitParameterProbe.selectedIndex(format));
+                var advanced = AppKitParameterProbe.field(sheet, "videoAdvanced");
+                AppKitMenuProbe.message(advanced, "performClick:", null, new MemoryLayout[]{ADDRESS}, MemorySegment.NULL);
                 AppKitParameterProbe.action(sheet, "choiceChanged");
                 assertTrue(AppKitParameterProbe.enabled(codec));
                 assertTrue(AppKitParameterProbe.enabled(bitrate));
                 AppKitParameterProbe.select(codec, 1);
                 AppKitParameterProbe.text(sheet, "videoBitrate", "241");
+                AppKitParameterProbe.select(format, 0);
+                AppKitParameterProbe.action(sheet, "choiceChanged");
+                assertTrue(AppKitParameterProbe.hidden(advanced));
+                assertTrue(AppKitParameterProbe.text(sheet, "estimate").contains("100 frames"));
+                AppKitParameterProbe.select(format, 1);
+                AppKitParameterProbe.action(sheet, "choiceChanged");
+                AppKitMenuProbe.message(advanced, "performClick:", null, new MemoryLayout[]{ADDRESS}, MemorySegment.NULL);
                 AppKitParameterProbe.action(sheet, "apply");
                 assertTrue(sheet.isOpen());
                 assertTrue(AppKitParameterProbe.editing(bitrate));
@@ -366,15 +427,15 @@ class MacModalWindowsFxTest {
     @Test void videoSheetValidatesTextAndDisablesFastGpuDraft() throws Exception {
         var result = new CompletableFuture<JuliaVideoExportSettings.Draft>();
         var job = JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform());
-        var sheet = fx(() -> MacJuliaVideoSheet.show(owner, job, JuliaVideoExportSettings.Draft.DEFAULT,
+        var sheet = fx(() -> MacJuliaVideoSheet.show(owner, job, new JuliaVideoExportSettings.Form(JuliaVideoExportSettings.Draft.GIF),
                 JuliaVideoExportSettings.HINT, result::complete));
         fx(() -> {
-            var quality = AppKitParameterProbe.choice(sheet, 1);
+            var quality = AppKitParameterProbe.choice(sheet, 3);
             var fastGpuDraft = (MemorySegment) AppKitMenuProbe.message(quality, "itemAtIndex:",
                     ADDRESS, new MemoryLayout[]{JAVA_LONG}, 2L);
             assertFalse(AppKitParameterProbe.enabled(fastGpuDraft));
-            assertFalse(AppKitParameterProbe.enabled(AppKitParameterProbe.choice(sheet, 2)));
-            var duration = AppKitParameterProbe.textField(sheet, 2);
+            assertFalse(AppKitParameterProbe.enabled(AppKitParameterProbe.choice(sheet, 4)));
+            var duration = AppKitParameterProbe.textField(sheet, 0);
             AppKitParameterProbe.setText(duration, "0");
             for (String appearance : List.of("NSAppearanceNameAqua", "NSAppearanceNameDarkAqua")) {
                 AppKitParameterProbe.appearance(sheet, appearance);
@@ -384,6 +445,8 @@ class MacModalWindowsFxTest {
                 assertEquals("0", AppKitParameterProbe.stringValue(duration));
                 assertTrue(AppKitParameterProbe.text(sheet, "error").contains("duration"));
             }
+            AppKitParameterProbe.select(AppKitParameterProbe.choice(sheet, 2), 5);
+            AppKitParameterProbe.action(sheet, "choiceChanged");
             AppKitParameterProbe.typeIntoEditor(duration, "1.05");
             assertTrue(AppKitParameterProbe.text(sheet, "estimate").contains("32 frames · 1.07 seconds"));
             AppKitParameterProbe.alertKey(sheet, "\r", (short) 36);
@@ -396,11 +459,11 @@ class MacModalWindowsFxTest {
         var result = new CompletableFuture<JuliaVideoExportSettings.Draft>();
         var job = JuliaVideoExportFxTest.job(JuliaVideoTiming.uniform(),
                 JuliaVideoExportFxTest.fakeGpu(new FakeJuliaPreviewRuntime()));
-        var sheet = fx(() -> MacJuliaVideoSheet.show(owner, job, JuliaVideoExportSettings.Draft.DEFAULT,
+        var sheet = fx(() -> MacJuliaVideoSheet.show(owner, job, new JuliaVideoExportSettings.Form(JuliaVideoExportSettings.Draft.GIF),
                 JuliaVideoExportSettings.HINT, result::complete));
         fx(() -> {
-            var quality = AppKitParameterProbe.choice(sheet, 1);
-            var brightPoints = AppKitParameterProbe.choice(sheet, 2);
+            var quality = AppKitParameterProbe.choice(sheet, 3);
+            var brightPoints = AppKitParameterProbe.choice(sheet, 4);
             var fastGpuDraft = (MemorySegment) AppKitMenuProbe.message(quality, "itemAtIndex:",
                     ADDRESS, new MemoryLayout[]{JAVA_LONG}, 2L);
             assertTrue(AppKitParameterProbe.enabled(fastGpuDraft));
