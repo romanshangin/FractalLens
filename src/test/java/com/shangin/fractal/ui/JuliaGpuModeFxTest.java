@@ -1857,6 +1857,44 @@ class JuliaGpuModeFxTest {
     }
 
     @Test
+    void invalidTimingDisablesSeekingUntilBothValuesAreValid() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                clickMap(explorer.map(), 45, 40);
+                clickMap(explorer.map(), 230, 110);
+                var draft = window.view.juliaVideoPathDraft();
+                var scrub = (Slider) scene.lookup("#julia-video-scrub");
+                var preview = scene.lookup("#julia-video-preview");
+                var error = (Label) scene.lookup("#julia-video-duration-error");
+                var caption = (Label) scene.lookup("#julia-video-frame-rate");
+                draft.setTiming("", "0");
+                assertTrue(scrub.isDisabled() && preview.isDisabled());
+                assertTrue(error.getText().startsWith("Enter a duration"));
+                draft.setTiming("0.55", "0");
+                assertTrue(scrub.isDisabled() && preview.isDisabled());
+                assertTrue(error.getText().contains("frame rate"));
+                assertEquals("seconds", caption.getText());
+                draft.setTiming("", "10");
+                assertTrue(scrub.isDisabled() && preview.isDisabled());
+                assertEquals("seconds at 10 fps", caption.getText());
+                draft.setTiming("0.55", "10");
+                assertFalse(error.isVisible());
+                assertFalse(scrub.isDisabled() || preview.isDisabled());
+                assertEquals(5, scrub.getMax());
+                scrub.setValue(1);
+                assertEquals("0.100 s", ((Label) scene.lookup("#julia-video-time")).getText());
+                scrub.setValue(0);
+                return null;
+            });
+            awaitShown(window, JuliaExplorer.point(45, 40));
+        }
+    }
+
+    @Test
     void continuousCpuScrubbingPublishesTheInFlightFrameThenOnlyTheLatestRequest() throws Exception {
         var backend = new CountingBackend();
         try (var window = new MainWindow(new JuliaCpuPreview(backend))) {
