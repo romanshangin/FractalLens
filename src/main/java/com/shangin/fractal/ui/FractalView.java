@@ -57,6 +57,7 @@ public class FractalView extends StackPane {
     private boolean navigationKeepsExplorerFrame;
     private JuliaExplorer juliaExplorer;
     private JuliaVideoExportWindow juliaVideoExport;
+    final JuliaProjectFiles juliaProjects = new JuliaProjectFiles();
     private JuliaVideoFraming framing;
     private final JuliaVideoPathDraft juliaVideoPathDraft = new JuliaVideoPathDraft();
     /**
@@ -352,6 +353,7 @@ public class FractalView extends StackPane {
         cancelSceneInteraction();
         renderController.cancelCurrent();
         showLoadingScreen(true);
+        rememberProjectScene();
         rememberedViews.put(scene.fractal(), camera.viewport());
         resizeKeepsExplorerFrame = false;
         camera.setPreset(preset, width, height);
@@ -615,6 +617,19 @@ public class FractalView extends StackPane {
     void retryJuliaExplorer() {
         renderController.cancelCurrent();
         recalculate(true);
+    }
+
+    private void rememberProjectScene() {
+        if (juliaVideoExport != null && scene.fractal() == FractalPreset.JULIA && supportsJuliaExplorer()) {
+            juliaProjects.remember(sceneSnapshot());
+        }
+    }
+
+    void applyProjectScene(FractalScene replacement) {
+        if (!supportsJuliaExplorer(replacement, false) && !supportsJuliaExplorer(replacement, true)) {
+            throw new IllegalArgumentException("This project cannot be explored at the current window size.");
+        }
+        applyScene(replacement);
     }
 
     /** Whether the parameter map can open for the current scene, on the GPU or on the CPU. */
@@ -1454,6 +1469,7 @@ public class FractalView extends StackPane {
     }
 
     private void restoreScene(FractalScene replacement) {
+        rememberProjectScene();
         dismissContextMenu();
         stopColorCyclingForSceneChange();
         cancelSceneInteraction();
@@ -1491,6 +1507,8 @@ public class FractalView extends StackPane {
     }
 
     public void close() {
+        rememberProjectScene();
+        juliaProjects.close(juliaVideoExport);
         if (loadingScreen != null) loadingScreen.close();
         modeIndicator.close();
         contextMenu.close();

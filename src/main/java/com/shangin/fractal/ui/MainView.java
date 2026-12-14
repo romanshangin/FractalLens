@@ -93,6 +93,7 @@ public class MainView extends BorderPane {
                 ? new FractalView(initialScene, initial.restored(), renderService)
                 : new FractalView(initialScene, initial.restored(), renderService, recolorOperation);
         fractalView.setOnRenderError(this::renderFailed);
+        fractalView.juliaProjects.setRecoveryFile(sessionStore.path().resolveSibling("last-julia.fljp"));
         preferences = PreferencesStore.besides(sessionStore);
         restoreWidePreview();
         fractalViews = FractalViewStore.besides(sessionStore);

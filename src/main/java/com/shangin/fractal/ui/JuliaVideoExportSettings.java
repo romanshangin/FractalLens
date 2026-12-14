@@ -94,6 +94,18 @@ final class JuliaVideoExportSettings {
         List<SizePreset> sizes() { return mp4() ? MP4_SIZES : GIF_SIZES; }
         boolean customSize() { return size == sizes().size(); }
 
+        void validateProjectSettings(int expectedFormat) {
+            if (format != expectedFormat || size < 0 || size > sizes().size()
+                    || quality < 0 || quality > FAST_GPU_DRAFT || codec < 0 || codec > expectedFormat
+                    || brightPoints < 0 || brightPoints > 1) {
+                throw new IllegalArgumentException("Invalid project export choices.");
+            }
+            outputSize();
+            if (mp4()) averageBitrate();
+            int limit = mp4() ? JuliaVideo.MAX_FRAMES_PER_SECOND : VideoFormat.GIF.maxFramesPerSecond();
+            integer(frameRate, 1, limit, Input.FRAME_RATE, "Invalid project frame rate.");
+        }
+
         int averageBitrate() {
             return integer(bitrate, 1, JuliaVideoJobManifest.MAX_MP4_BITRATE / 1_000_000, Input.BITRATE,
                     "Enter an average bitrate from 1 to 240 Mbps.") * 1_000_000;

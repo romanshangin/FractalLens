@@ -1265,6 +1265,82 @@ class JuliaGpuModeFxTest {
     }
 
     @Test
+    void projectRecoveryAcrossWindowsAndRestorePreviousDuringPreview(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("last-julia.fljp");
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            fx(() -> {
+                window.view.juliaProjects.setRecoveryFile(file);
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                window.view.setJuliaParameters(new JuliaParameters(-0.62, 0.38));
+                clickMap(explorer.map(), 45, 40);
+                ((TextField) scene.lookup("#julia-video-duration")).setText("7.");
+                ((TextField) scene.lookup("#julia-video-real")).setText("1e-");
+                return null;
+            });
+        }
+        awaitCondition(() -> java.nio.file.Files.exists(file));
+        var saved = JuliaVideoProject.read(file);
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            var menu = fx(() -> {
+                window.view.juliaProjects.setRecoveryFile(file);
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                clickMap(explorer.map(), 90, 80);
+                clickMap(explorer.map(), 200, 130);
+                ((Button) scene.lookup("#julia-video-preview")).fire();
+                var projects = (javafx.scene.control.MenuButton) scene.lookup("#julia-video-project");
+                assertFalse(projects.isDisabled());
+                projects.getItems().get(2).fire();
+                return projects;
+            });
+            awaitCondition(() -> fx(() -> projectConfirmation(explorer) != null));
+            fx(() -> {
+                confirmProject(explorer);
+                var scene = explorer.getScene();
+                assertEquals("Preview", ((Button) scene.lookup("#julia-video-preview")).getText());
+                assertEquals(new JuliaParameters(-0.62, 0.38), window.view.sceneSnapshot().juliaParameters());
+                assertEquals(saved.points(), window.view.juliaVideoPathDraft().points());
+                assertEquals("1e-", ((TextField) scene.lookup("#julia-video-real")).getText());
+                assertEquals("7.", ((TextField) scene.lookup("#julia-video-duration")).getText());
+                var export = window.view.juliaVideoExport(window.stage);
+                var unsupported = JuliaVideoProject.capture(saved.scene().withViewport(
+                        new Viewport("0", "0", "1e-100")), new JuliaVideoPathDraft(), saved.form());
+                var current = export.project(window.view.sceneSnapshot());
+                assertThrows(IllegalArgumentException.class, () -> window.view.juliaProjects.replace(
+                        current, unsupported, window.view::applyProjectScene, export));
+                assertEquals(current, export.project(window.view.sceneSnapshot()));
+                menu.show();
+                menu.hide();
+                menu.getItems().get(3).fire();
+                confirmProject(explorer);
+                assertEquals(List.of(JuliaExplorer.point(90, 80), JuliaExplorer.point(200, 130)),
+                        window.view.juliaVideoPathDraft().points());
+                assertNull(window.view.juliaVideoPathDraft().edit());
+                window.view.juliaProjects.setRecoveryFile(null);
+                return null;
+            });
+        }
+    }
+
+    private static DialogPane projectConfirmation(JuliaExplorer explorer) {
+        return Window.getWindows().stream().filter(Window::isShowing)
+                .filter(shown -> shown instanceof Stage stage && stage.getOwner() == explorer)
+                .map(shown -> shown.getScene().getRoot())
+                .filter(DialogPane.class::isInstance).map(DialogPane.class::cast)
+                .filter(dialog -> "Replace the current scene and path?".equals(dialog.getHeaderText()))
+                .findFirst().orElse(null);
+    }
+
+    private static void confirmProject(JuliaExplorer explorer) {
+        var pane = projectConfirmation(explorer);
+        pane.getButtonTypes().stream().filter(type -> type.getText().equals("Open"))
+                .map(type -> (Button) pane.lookupButton(type)).findFirst().orElseThrow().fire();
+    }
+
+    @Test
     void videoPathDraftSurvivesClosingTheMapAndSwitchingAwayFromJulia() throws Exception {
         try (var window = new MainWindow()) {
             var explorer = openExplorer(window);

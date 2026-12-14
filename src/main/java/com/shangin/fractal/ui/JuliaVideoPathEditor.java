@@ -204,7 +204,19 @@ final class JuliaVideoPathEditor {
         var options = new HBox(8, slowdown, spacer, clear);
         options.setAlignment(Pos.CENTER_LEFT);
         export.getStyleClass().add("primary");
-        actions = new HBox(8, preview, export);
+        var projects = view.juliaProjects.menu(() -> exportWindow.project(view.sceneSnapshot()), project -> {
+            if (!active) return;
+            view.juliaProjects.replace(exportWindow.project(view.sceneSnapshot()), project,
+                    view::applyProjectScene, exportWindow);
+            dragging = false;
+            mode.setValue(draft.playback());
+            slowdown.setSelected(draft.boundarySlowdown());
+            duration.setText(draft.duration());
+            refresh();
+        });
+        var gap = new Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+        actions = new HBox(8, projects, gap, preview, export);
         actions.setAlignment(Pos.CENTER_RIGHT);
         details = new VBox(6, selection, coordinates, guidance, motion, timing, durationError, seekBar, options);
         show(false);
@@ -252,6 +264,7 @@ final class JuliaVideoPathEditor {
         if (this.active == active) return;
         this.active = active;
         if (!active) stop(true);
+        else view.juliaProjects.remember(view.sceneSnapshot());
         dragging = false;
         show(active);
     }
