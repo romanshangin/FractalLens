@@ -124,6 +124,28 @@ and must run off the JavaFX Application Thread. It returns `null` on cancellatio
 which is checked during the map render, once the map completes, and in the distance
 pass after at most 65,536 neighbor tests (or one search row, if longer).
 
+## Editable projects
+
+The Path editor saves a separate binary file with extension `.fljp`.
+Version 1 uses big-endian Java data streams. The header contains ASCII
+`FLJP` and a 32-bit version. A length-prefixed UTF-8 scene from
+`FractalSceneJson` precedes the ordered binary64 point pairs, selection,
+optional pending coordinate strings, playback name, boundary slowdown,
+selected format and GIF and MP4 drafts. Choice indices follow the version 1
+export form order. Changes to that order require migration. Text fields use
+`writeUTF` (at most 65,535 modified UTF-8 bytes each). A trailing CRC32
+covers all preceding bytes. The total limit is 2 MiB.
+
+Incomplete paths and invalid duration or coordinate text are editable.
+The reader checks the checksum, version, structure, bounds and export choices
+before applying the scene through the main view's render and map checks.
+The export dialog still checks local GPU and encoder availability.
+The writer checks a round trip before atomic replacement. No output location,
+rendered frame or job progress is saved. The recovery file `last-julia.fljp`
+beside the last session uses the same format and is written on normal close.
+Both explicit saves and recovery writes run on non-daemon threads so normal
+JVM shutdown waits for atomic replacement even after the last window closes.
+
 ## Job manifest
 
 `scene/JuliaVideoJobManifest` is written with every job as UTF-8 JSON. Schema

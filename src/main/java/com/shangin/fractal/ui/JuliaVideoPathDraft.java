@@ -34,6 +34,17 @@ final class JuliaVideoPathDraft {
         }
     }
 
+    void restore(JuliaVideoProject project) {
+        points.clear();
+        points.addAll(project.points());
+        selected = project.selected();
+        edit = project.edit();
+        playback = project.playback();
+        boundarySlowdown = project.slowdown();
+        duration = project.form().selected().duration();
+        frameRate = project.form().selected().frameRate();
+    }
+
     CoordinateEdit edit() { return edit; }
 
     void editCoordinates(String real, String imaginary) {

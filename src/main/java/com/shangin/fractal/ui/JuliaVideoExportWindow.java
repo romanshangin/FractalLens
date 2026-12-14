@@ -100,6 +100,15 @@ final class JuliaVideoExportWindow {
         });
     }
 
+    JuliaVideoProject project(FractalScene scene) {
+        return JuliaVideoProject.capture(scene, timing, form);
+    }
+
+    void restoreProject(JuliaVideoProject project) {
+        form = project.form();
+        timing.restore(project);
+    }
+
     void show(JobSnapshot job) {
         if (!owner.isShowing() || MacParameterSheet.hasOpenSheet(owner)) return;
         if (active != null) {

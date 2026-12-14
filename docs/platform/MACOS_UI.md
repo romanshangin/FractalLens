@@ -1501,9 +1501,26 @@ render failure keeps it. The other last accepted export settings are kept by
 the same window.
 **Clear Path** removes every keyframe after a confirmation; Cancel, the default
 button, and Escape keep the draft unchanged, while **Playback**, **Slow near boundary** and
-**Duration** stay set. The draft ends with its main window. An export already
+**Duration** stay set. An export already
 in progress renders the path it started with, so editing or clearing the draft
 does not affect it.
+
+In Path, **Project → Save Project As…** saves the committed scene, path,
+selection, pending Re/Im text, playback, timing and both formats’ accepted
+settings to a [.fljp project](../architecture/JULIA_VIDEO_JOB.md#editable-projects).
+The default filename is `Julia.fljp`. On macOS the save panel adds the
+extension from the file type filter. If the chosen name lacks the lowercase
+`.fljp` suffix, the editor shows an error and reopens the panel with a
+suggested filename. Only the confirmed path is written. Cancel writes nothing.
+**Open Project…** asks before replacing work. Cancel keeps the current draft.
+Opening stops preview, shows the saved scene and keeps the saved point selected.
+**Restore Previous Project** swaps back to the work replaced by the last open
+in this window. Scene Undo remains separate. A running export keeps its snapshot.
+
+**Recover Last Session** opens the most recent draft saved on normal main
+window close, even if the map closed earlier. A blank default draft leaves
+the previous recovery copy intact. Recovery is local and optional. Save a
+project explicitly to keep multiple drafts or protect work against a crash.
 
 **Playback** selects one cycle for both Preview and Export. **One way** (default)
 travels from first to last. **Ping-pong** goes there and back within the same

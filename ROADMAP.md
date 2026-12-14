@@ -1177,6 +1177,11 @@ editable work and does not resume an interrupted GIF or MP4 export.
 - [ ] **UX-10. Save and reopen animation projects.** Version the scene, ordered
   points, playback, timing and export settings. Test reopening after restart,
   recovery of unsaved work and invalid files without losing the current draft.
+  Implemented, pending acceptance. The Path **Project** menu saves and opens
+  [editable projects](docs/architecture/JULIA_VIDEO_JOB.md#editable-projects),
+  restores the previous draft and recovers work from normal window close.
+  The restart test closes the last window and reads the recovery file in a
+  fresh application JVM. Check native file choosers and cancellation manually.
 - [ ] **UX-11. Undo and redo path edits.** Group a drag into one edit. Restore
   selection after point edits and Clear Path. Keep scene and text undo independent.
 - [ ] **UX-12. Reorder keyframes.** Insert, duplicate, move and reverse points.
