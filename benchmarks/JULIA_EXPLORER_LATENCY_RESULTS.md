@@ -640,3 +640,53 @@ frames far above the 25 ms budget whose cause was not identified.
 
 **Decision: retain.** Not covered: physical input, the screen-capture proxy,
 displays other than this 120 Hz Retina panel, other hardware.
+
+## Exploration acceptance at 1000 iterations
+
+2026-12-14 UTC, production sources at `46e5a25`. Apple M3 Pro, macOS 27.2.1
+arm64, Java 26.0.1, JavaFX 26.0.2, requested Prism order `mtl,es2,sw`, 2x
+Retina, AC power, 2 GiB heap. No thermal or performance warnings before or
+after. Both sleep assertions held under one command-scoped `caffeinate -di`
+and cleared after the runs. Raw traces remain private.
+
+[Standard driver](JULIA_EXPLORER_LATENCY.md), 360 × 247 map, default sizes,
+`iterations=1000`, `gestures=drag`, `noScreen=true`, GPU then CPU in separate
+JVMs (`fractal.gpu.enabled=true` then `false`). Each size and engine had two
+warmups and ten measured drags with 480 input events. The driver checked
+each delivered target and waited for an exportable CPU frame on CPU.
+Release to commit excludes the subsequent exact CPU render.
+
+Provisional local limits set before this run, based on the preceding
+time-based pacing measurements: for each size, p95 input to publication
+at most 40 ms on GPU or 100 ms on CPU, and p95 publication interval at most
+25 ms on GPU or 40 ms on CPU. Both limits must hold independently.
+These are software regression criteria for this workload only.
+
+| Engine | Physical pixels | Drag input → publication, median / p95 (ms) | Publication interval, median / p95 / max (ms) | Release → commit, median (ms) |
+| --- | --- | ---: | ---: | ---: |
+| GPU | 2400×1520 | 12.5 / 24.7 | 8.5 / 17.2 / 24.8 | 961 |
+| GPU | 3360×2000 | 15.8 / 32.9 | 8.6 / 18.7 / 27.6 | 962 |
+| CPU | 2400×1520 | 31.2 / 50.5 | 24.7 / 30.4 / 86.2 | 988 |
+| CPU | 3360×2000 | 35.5 / 83.2 | 24.9 / 29.7 / 116.3 | 995 |
+
+All four cases met both p95 limits. Long CPU gaps remain possible. Keep
+the 1000-iteration limit on both engines and full resolution on GPU.
+CPU preview varied its grid (median scale 3 and 4 respectively) before
+the exact render. The GPU commits the exact constant but keeps approximate
+pixels. For production, use the existing exact CPU settlement after the
+last GPU preview, preserving that preview until replacement, with one history
+entry and cancellation on the next gesture. This is a proposal for a separate
+change, pending owner agreement. Explicit Julia GPU mode currently keeps
+the GPU image.
+
+A separate Robot screen probe at 2400×1520 and 1000 iterations (one
+warmup, three drags per engine, 144 events each) saw the final markers.
+Median / p95 from FX drag input to the first captured response was
+128.7 / 157.1 ms on GPU and 141.1 / 196.9 ms on CPU. Capture on the FX
+thread perturbed cadence to roughly 50 ms median on both engines. These
+values describe the instrumented compositor capture only.
+
+Physical acceptance remains open. Record the pointer device and display
+together with a high-speed camera and correlate movement onset with the
+first changed Julia pixels on the panel. Report camera rate, refresh rate,
+sample count and latency distribution separately from synthetic FX input.
