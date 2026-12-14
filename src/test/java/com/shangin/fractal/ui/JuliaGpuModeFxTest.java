@@ -819,6 +819,47 @@ class JuliaGpuModeFxTest {
         assertEquals(slow * 16, fast, 1e-9);
     }
 
+    @ParameterizedTest
+    @EnumSource(JuliaClickSpeed.class)
+    void clickSettlesWithinSnapDistanceAndDragKeepsItsFirstStep(JuliaClickSpeed speed) throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(() -> explorer.hasThumbnail() && window.view.isLatencyIdle()
+                    && window.view.showsJuliaGpuFrame()));
+            // A short click near the initial constant, then a horizontal drag of 40 map points.
+            int x = 176, y = 107;
+            var target = JuliaExplorer.point(x, y);
+            var published = new ArrayList<JuliaParameters>();
+            fx(() -> {
+                var choice = (ChoiceBox<?>) explorer.getScene().lookup("#julia-click-speed");
+                choice.getSelectionModel().select(choice.getItems().indexOf(speed));
+                var marker = (javafx.scene.shape.Circle) explorer.map().getChildrenUnmodifiable().get(1);
+                marker.centerXProperty().addListener((observable, before, after) ->
+                        published.add(window.view.displayedJuliaPoint()));
+                clickMap(explorer.map(), x, y);
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.view.sceneSnapshot().juliaParameters().equals(target)));
+            fx(() -> {
+                assertTrue(published.size() >= 2);
+                assertEquals(target, published.getLast());
+                var previous = published.get(published.size() - 2);
+                double gap = Math.hypot(JuliaExplorer.mapX(previous) - x, JuliaExplorer.mapY(previous) - y);
+                assertTrue(gap * JuliaExplorer.PACING_POINTS_PER_MAP_POINT <= JuliaFramePacing.SNAP_DISTANCE);
+                published.clear();
+                var map = explorer.map();
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, x, y, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, x + 40, y, true));
+                return null;
+            });
+            awaitCondition(() -> fx(() -> !published.isEmpty()));
+            fx(() -> {
+                assertEquals(x + 2, JuliaExplorer.mapX(published.getFirst()), 1e-9);
+                return null;
+            });
+        }
+    }
+
     private static double firstClickMarkerStep(JuliaClickSpeed speed) throws Exception {
         try (var window = new MainWindow()) {
             var explorer = openExplorer(window);

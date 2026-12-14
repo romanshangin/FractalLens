@@ -99,3 +99,103 @@ AA pass that the completed frame needs for consistent colors.
   such a frame clears the store before allocating anything for it.
 - Deep-zoom histogram passes and Orbit Trap passes are unchanged.
 - Raw outputs stay private. This report is the selected summary.
+
+## Progressive pan captures
+
+Separate correctness diagnostic, 2026-12-14 UTC. Apple M3 Pro, macOS
+27.2.1 arm64, JDK 26.0.1, JavaFX 26.0.2, graphical session using the FX
+wrapper with sleep inhibition. This comparison uses Base only and measures
+neither AA nor latency. The November AA results above are unchanged.
+
+The private probe `PanProbeFxTest` adapted the gated backend and pixel
+readers of `HistogramInteractionColorsFxTest` at `46e5a25`. The checked-in
+test uses 80×60, center (−0.75, 0.1), span 0.6 and a 20-pixel pan.
+The probe used 640×480, center (−1.1, 0.38), span 0.6 and a 160-pixel pan
+to the right. Both used Mandelbrot, ICE, Histogram Coloring and disabled
+wide preview. The probe held back completion after calculating the panned
+frame and saved the progressive image's ARGB pixels before releasing the
+backend. These are buffer captures, not screen photographs.
+
+| Production revision | Overlap matching shifted source / 230,400 | Revealed matching plain palette / 76,800 | Revealed matching previous histogram / 76,800 |
+| --- | ---: | ---: | ---: |
+| `f778166` | 45,054 | 76,800 | 46,729 |
+| `46e5a25` | 230,400 | 46,729 | 76,800 |
+
+The two mappings agree on 46,729 revealed pixels. The remaining 30,071
+distinguish them. The later build preserved every overlap pixel and used
+the prior histogram throughout the revealed strip. This supports retaining
+the progressive mapping. Visible seam removal and preview timing remain
+separate historical observations in the [roadmap](../ROADMAP.md#implemented-exploration-features-and-evidence).
+
+Private archive on the development Mac: `benchmarks/histogram-pan-private-20261214/`
+contains the original generator `probe.py`, generated `PanProbeFxTest.java`
+and `f778166.png` and `46e5a25.png`. The following replay needs only Git
+history and the normal macOS build environment. From the repository root
+prepare fresh copies with the same probe and the wrapper from `46e5a25`.
+The generated Java source should have SHA-256
+`a1718cb57c2171e734ae60f5593c1a8d0f9ad4181bc62e826363b0212de527ee`.
+
+```sh
+work=$(mktemp -d)
+python3 - "$work" <<'PYTHON'
+from pathlib import Path
+import subprocess
+import sys
+
+source=Path("src/test/java/com/shangin/fractal/ui/HistogramInteractionColorsFxTest.java")
+s = subprocess.check_output(["git", "show", f"46e5a25:{source}"], text=True)
+s=s[:s.index('            int[] expected = colors(second')] + """
+            awaitCondition(() -> {
+                int[] image = progressive(surface);
+                return image.length == WIDTH * HEIGHT && image[WIDTH - 1] != 0 && image[image.length-1] != 0;
+            });
+            int[] shown = progressive(surface);
+            var out = new java.awt.image.BufferedImage(WIDTH, HEIGHT, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            out.setRGB(0, 0, WIDTH, HEIGHT, shown, 0, WIDTH);
+            javax.imageio.ImageIO.write(out,"png",new java.io.File("pan.png"));
+            int[] plain = colors(second.samplePlane(), HISTOGRAM.createStrategy());
+            int[] ref = colors(second.samplePlane(), reference);
+            int same = 0, flat = 0, prior = 0;
+            for (int i=0;i<shown.length;i++) {
+                if (i%WIDTH < WIDTH-PAN_PIXELS) {
+                    if (shown[i] == firstShown[i+PAN_PIXELS]) same++;
+                } else {
+                    if (shown[i] == plain[i]) flat++;
+                    if (shown[i] == ref[i]) prior++;
+                }
+            }
+            System.out.println("Matching overlap " + same + " plain " + flat + " reference " + prior);
+        } finally {
+            backend.release.countDown();
+            fx(() -> { controller.close(); return null; });
+        }
+    }
+""" + s[s.index('    private static ColoringSettings histogram()'):]
+s=s.replace('WIDTH = 80;', 'WIDTH = 640;').replace('HEIGHT = 60;', 'HEIGHT = 480;').replace('PAN_PIXELS = 20;', 'PAN_PIXELS = 160;').replace('HistogramInteractionColorsFxTest','PanProbeFxTest')
+s=s.replace('"-0.75", "0.1"','"-1.1", "0.38"')
+for rev in ("f778166", "46e5a25"):
+    dest = Path(sys.argv[1]) / rev
+    dest.mkdir()
+    data = subprocess.check_output(["git", "archive", rev, "src", "pom.xml", ".mvn", "mvnw", "scripts"])
+    subprocess.run(["tar", "-x", "-C", dest], input=data, check=True)
+    (dest / source.parent / "PanProbeFxTest.java").write_text(s)
+    wrapper = dest / "scripts/ci/run-fx-tests"
+    wrapper.write_bytes(subprocess.check_output(["git", "show", "46e5a25:scripts/ci/run-fx-tests"]))
+    wrapper.chmod(0o755)
+PYTHON
+shasum -a 256 "$work"/*/src/test/java/com/shangin/fractal/ui/PanProbeFxTest.java
+```
+
+In each of `$work/f778166` and `$work/46e5a25`, run the following directly
+in an unlocked graphical session outside the sandbox.
+
+```sh
+scripts/ci/run-fx-tests PanProbeFxTest
+```
+
+Compare the printed `Matching overlap`, `plain` and `reference` counts in
+table order and inspect each build's `pan.png`. A successful exit alone
+does not check the counts. The original probe waits for two nonzero edge
+pixels, so it does not guarantee every queued tile has published. Treat
+a mismatch as needing investigation. The regular test waits for the whole
+expected progressive image on its own fixture.

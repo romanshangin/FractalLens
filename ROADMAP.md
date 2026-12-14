@@ -284,20 +284,38 @@ JavaFX and preserves user overrides and Maven/jpackage entry points.
 The four features below are implemented. Their remaining checks and product
 decisions are listed separately from the implementation history.
 
-- [ ] **Live Julia preview.** Set latency and continuity thresholds for CPU
-  and GPU, check physical input to visible output and confirm the resolution
-  and iteration policy at 1000 iterations. Decide how production GPU exploration
-  should reach an exact final frame. Complete review and owner acceptance of
-  the map's CPU fallback on systems without GPU support, including exact
-  rendering of the settled point.
-  Track other devices and Windows/Linux CPU runs separately.
-- [ ] **Map click speed.** Verify persistence across launches, exact arrival
-  without a final jump, unchanged drag pacing and the control in light and dark.
-- [ ] **Interesting Places.** Finish review and owner acceptance with real
-  keyboard navigation and system light appearance. Track Windows/Linux separately.
-- [ ] **Histogram colors.** Reconcile before/after images, seam removal, preview
-  latency and restored AA pixels with the review evidence below. The owner
-  accepted the remaining AA completion cost on 2026-11-18.
+Development Mac checks on 2026-12-14 UTC used production code at `46e5a25`.
+The keyboard checks used macOS input automation in the running application.
+
+- [ ] **Live Julia preview.** Both engines met the provisional
+  [publication latency and continuity limits at 1000 iterations](benchmarks/JULIA_EXPLORER_LATENCY_RESULTS.md#exploration-acceptance-at-1000-iterations)
+  at both Retina sizes. Keep the iteration limit and full GPU resolution.
+  CPU preview used median scales 3 and 4 and settled on the exact CPU render.
+  Physical input to panel timing, owner approval of the limits and CPU
+  fallback, and independent review remain open. Proposed production policy:
+  settle GPU exploration on the exact CPU frame after motion stops. The
+  current Julia GPU mode still keeps approximate pixels. Track other
+  devices and Windows/Linux CPU runs separately.
+- [x] **Map click speed on the development Mac.** Selected Very slow in
+  system Dark, quit and relaunched with the same isolated profile in system
+  Light. The control remained legible and restored Very slow. For all five
+  speeds the FX test checks the published point before the final snap
+  (within 0.01 pacing points), exact arrival and the first drag step
+  (2 of 40 map points). Time-based drag pacing is covered by `JuliaExplorerTest`.
+- [ ] **Interesting Places.** In system Light, ⌘⇧G opened the native gallery
+  with visible previews and selection. Right, Down, Up selected Seahorse.
+  Return opened it (zoom 150, 661 iterations), Undo restored Julia (zoom 1,
+  300 iterations), and Escape dismissed the reopened gallery. Review and
+  owner acceptance remain open. Track Windows/Linux separately.
+- [ ] **Histogram colors.** A separate [640×480 progressive buffer probe](benchmarks/HISTOGRAM_AA_REUSE_RESULTS.md#progressive-pan-captures)
+  compared `f778166` with `46e5a25`. On the latter, all 76,800 revealed
+  pixels matched the previous histogram and all 230,400 overlap pixels
+  kept their colors. The visible seam removal and unchanged first preview
+  (~34 ms) come from the historical
+  screen comparison below. Its original screenshots were not rechecked.
+  `PersistentAntialiasingFxTest` covers bit-exact restored histogram AA
+  after a Base only restart. The owner accepted the remaining AA completion
+  cost on 2026-11-18. Review of the combined evidence remains open.
 
 #### Implemented exploration features and evidence
 
@@ -307,8 +325,8 @@ decisions are listed separately from the implementation history.
   [GPU Julia results](benchmarks/GPU_JULIA_RESULTS.md) and the follow-up for
   [direct GPU presentation](#98-keep-hardware-and-api-alternatives-conditional).
   Measured on the M3 Pro Retina display (2026-11-23,
-  [results](benchmarks/JULIA_EXPLORER_LATENCY_RESULTS.md)), with no acceptance
-  threshold yet: warm drag input reaches a published frame in 12–21 ms median
+  [results](benchmarks/JULIA_EXPLORER_LATENCY_RESULTS.md)), before the local
+  thresholds above were proposed: warm drag input reaches a published frame in 12–21 ms median
   (26–32 ms p95) at 2400x1520 and 3360x2000, 300 and 1000 iterations, with frames
   every 10–17 ms. The first frame after opening takes about 170 ms (kernel
   creation about 100 ms), and a gesture started at once waits up to about 130 ms.
@@ -368,10 +386,8 @@ decisions are listed separately from the implementation history.
   background-rendered previews, shown in a native AppKit panel on macOS with a
   JavaFX fallback window; see
   [Interesting Places gallery](docs/architecture/SCENE_GALLERY.md). Every
-  place is tested with interactive antialiasing and PNG export. Light
-  appearance was checked only by forcing the window's color scheme in a
-  snapshot, not by switching the system appearance; real keyboard use and
-  Windows/Linux runs are not yet checked.
+  place is tested with interactive antialiasing and PNG export. The initial
+  light snapshot forced the window's color scheme. See Exploration acceptance above for the later system check.
 - **Histogram-consistent colors during interaction.** Previously, progressive
   tiles and wide preview used the plain palette. Reused AA pixels could also
   retain the previous histogram after completion and on disk. Acceptance covers
