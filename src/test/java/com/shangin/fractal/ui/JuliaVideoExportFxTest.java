@@ -145,6 +145,7 @@ class JuliaVideoExportFxTest {
                 duration.setText("0");
                 submit.fire();
                 assertTrue(dialog.isShowing());
+                assertSame(duration, pane.getScene().getFocusOwner());
                 assertEquals("0", duration.getSelectedText());
                 assertTrue(error.getText().contains("duration"));
                 duration.setText("1.05");
@@ -154,6 +155,7 @@ class JuliaVideoExportFxTest {
                 fps.setText("60");
                 submit.fire();
                 assertTrue(dialog.isShowing());
+                assertSame(fps, pane.getScene().getFocusOwner());
                 assertEquals("60", fps.getSelectedText());
                 assertTrue(error.getText().contains("1 to 50 for GIF"), error.getText());
                 fps.setText("30");
