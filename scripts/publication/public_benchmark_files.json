@@ -41,6 +41,7 @@
   "benchmarks/JULIA_EXPLORER_LATENCY.md",
   "benchmarks/JULIA_EXPLORER_LATENCY_RESULTS.md",
   "benchmarks/JULIA_EXPLORER_LATENCY_SUMMARY.csv",
+  "benchmarks/JULIA_VIDEO_EXPORT_RESULTS.md",
   "benchmarks/MEMORY_GATE_V2.md",
   "benchmarks/P1_5_PROMOTION_VALIDATION.md",
   "benchmarks/PALETTE_BENCHMARK_RESULTS.md",

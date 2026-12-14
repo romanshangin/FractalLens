@@ -186,16 +186,18 @@ Missing equipment need not delay independent work on the development Mac.
 | --- | --- | --- |
 | 1 | [P1.7 on the development Mac](#p17-evaluate-metal-as-the-default-macos-prism-pipeline) | Run the controlled Spaces check on the current candidate (window return, Mission Control thumbnail, partial swipe), inspect intermediate AA enlargement and finish local checklist items. |
 | 2 | [Exploration acceptance](#exploration-acceptance) | Check live Julia, click speed, Interesting Places and histogram colors in that order. |
-| 3 | [Julia video acceptance](#julia-video-acceptance) | Close correctness and playback gaps, then measure 1080p and 4K exports. |
-| 4 | [Julia editor proposals](#proposed-julia-editor-work) | Start with saving projects, then path history and point ordering. Follow with timing, recording and export tools. |
-| 5 | [Journey video](#journey-video-export) | Start with a two-keyframe Mandelbrot camera move at a fixed palette. |
-| 6 | [Newton](#61-additional-2d-fractals), then [comparison mode](#comparison-mode) | Define root coloring first. Plan linked views separately. |
+| 3 | [Julia editor proposals](#proposed-julia-editor-work) | Start with saving projects, then path history and point ordering. Follow with timing, recording and export tools. |
+| 4 | [Journey video](#journey-video-export) | Start with a two-keyframe Mandelbrot camera move at a fixed palette. |
+| 5 | [Newton](#61-additional-2d-fractals), then [comparison mode](#comparison-mode) | Define root coloring first. Plan linked views separately. |
 
 **Hardware and release checks.** Run when the required environment or candidate
 is available. Track P1.7 installation, minimum OS, displays and other hosts,
-P2.7 Windows/Linux persistence (accepted on macOS), cross-platform UI and GIF
-checks, and GPU hardware checks (8.7–8.8) independently. Keep final CI tied to
-the reviewed commit. Local results apply only to the tested configuration.
+P2.7 Windows/Linux persistence (accepted on macOS), cross-platform UI checks
+and GPU hardware checks (8.7–8.8) independently. For
+[Julia video acceptance](#julia-video-acceptance), verify GIF-only export on
+Windows and Linux and compare Fast GPU draft output on additional devices.
+Keep final CI tied to the reviewed commit. Local results apply only to the
+tested configuration.
 
 **Performance research.** After higher-priority acceptance gates, use a measured
 bottleneck to select one CPU experiment at a time (9.2–9.5). Refresh the 9.1
@@ -937,27 +939,62 @@ their own acceptance.
 
 ##### Julia video acceptance
 
-UX-1–UX-9 cover the editor on the M3 Pro. Match the recorded evidence below
-to these checks and identify any gaps before scheduling more runs.
+Development Mac, 2026-12-13 (M3 Pro, production revision `4a72cfd`).
+Reproduce the model, CPU, GIF, manifest and native MP4 checks with
+`caffeinate -di ./mvnw -Dfractal.mp4.tests=true '-Dtest=JuliaVideo*,!JuliaVideoGpuDraftNativeTest,!JuliaVideoExportFxTest' test`
+(119 passed) and `caffeinate -di ./mvnw -Pgpu-smoke test` (13 passed).
+The latter includes the 48-frame 640×360 draft comparison against CPU Base
+with the bright-point filter both off and on.
 
-- [ ] **Timeline and rendering.** Check deterministic path and timeline fixtures (frame count,
-  actual duration after rounding, timestamps, endpoints, coincident points,
-  two-point paths, repeatable boundary slowdown); correct frame order and
-  duration. Rendered CPU frames before encoding match standalone export
-  exactly: Base against the export base pass, Antialiased against PNG export
-  with the same adaptive AA algorithm version.
-- [ ] **Encoding.** Check decoded GIF and MP4
-  for dimensions, frame count and order, delays or timestamps and quality
-  against the encoder input, not for exact equality.
-- [ ] **Failure handling.** Cover cancellation during partial work, invalid parameters, encoder/disk
-  failures and destination preservation.
-- [ ] **Export measurements.** Record time, memory and storage for GIF and MP4
-  at 1080p and 4K with 300 and 1000 iterations. Include Base, Antialiased and
-  Fast GPU draft where supported. Run under sleep inhibition, separately from
-  interactive timings (9.9).
-- [ ] **Playback and UI.** Verify exported playback and dialog focus, Enter,
-  Escape, Cancel and validation in light and dark appearance. Check the workflow
-  in `docs/platform/MACOS_UI.md` and manifest in `docs/architecture/JULIA_VIDEO_JOB.md`.
+- [x] **Timeline and rendering.** `JuliaVideoTest`, `JuliaVideoPathTest`,
+  `JuliaVideoTimelineTest`, `JuliaVideoBoundaryFieldTest` and
+  `JuliaVideoPlaybackClockTest` cover rounded counts and durations, timestamps,
+  endpoints, coincident and two-point paths, cyclic playback and repeatable
+  boundary slowdown. Before encoding, `JuliaVideoGifExportTest` compares
+  every Base fixture frame in order against the CPU base pass and Antialiased
+  frames against standalone PNG, including a deep zoom. Both writers use
+  `JuliaVideoFramePipeline`.
+- [x] **Encoding.** `JuliaVideoGifExportTest` decodes all three playback modes
+  with ImageIO and checks dimensions, count, per-index colors, delays and
+  looping. Mean absolute channel error is at most 8 for quantized frames.
+  `JuliaVideoMp4ExportTest` uses AVFoundation for H.264 (all modes) and HEVC
+  (One way), checking dimensions, count, timestamps, total duration and
+  ordering against the corresponding pre-encode frames (mean absolute RGB
+  channel error below 12 and closer than any other fixture frame). Both
+  suites read embedded manifests. `JuliaVideoJobManifestTest` covers schema
+  selection, round trips and rejection of inconsistent jobs against the
+  [job contract](docs/architecture/JULIA_VIDEO_JOB.md).
+- [x] **Failure handling.** The same suites cover invalid inputs, cancellation
+  during render-ahead, GIF encoding and MP4 finalization, injected stream
+  failures during GIF frame and trailer writes, a failing MP4 progress
+  callback, loss of the draft GPU, staging cleanup and preservation of
+  existing destinations. Write errors are simulated. No physical disk was
+  filled and no AVFoundation hardware failure was forced.
+- [x] **Export measurements.** [Results and runnable probes](benchmarks/JULIA_VIDEO_EXPORT_RESULTS.md)
+  cover time and final storage for 1080p and 4K at
+  300 and 1000 iterations, Base, Antialiased and Fast GPU draft, GIF,
+  H.264 and HEVC. Short jobs under sleep inhibition, separate from 9.9.
+  Recorded single-run peak process RSS did not reproduce reliably: in an
+  independent rerun 30 of 36 cases agreed within about 20%, and the other
+  six, four of them GIF, were 1.4–5.7x higher. Decreases were at most
+  about 18%. The cause was not established. It is not
+  comparable across cases and is not a memory budget.
+- [x] **Playback and UI on the development Mac.** All 36 retained clips
+  played through ImageIO (two GIF cycles) or AVPlayer (MP4 to end).
+  `scripts/ci/run-fx-tests 'JuliaVideoExportFxTest,MacModalWindowsFxTest#videoSheet*+juliaVideoSheet*'`
+  passed 16 tests, including focus after invalid input in JavaFX and
+  AppKit, native light/dark validation, Enter, progress and retry.
+  `scripts/ci/run-fx-tests --fallback JuliaVideoExportFxTest` passed six,
+  with three MP4-dependent tests skipped without the bridge (passed above).
+  For visual inspection of both appearances, Escape, Enter, save-dialog
+  Cancel and the [export workflow](docs/platform/MACOS_UI.md#export-a-julia-parameter-video),
+  see the earlier UX-6–UX-9 acceptance below on `e3c6f49`. No new manual
+  walkthrough. Since that candidate through `4a72cfd`, the only production
+  source change was the main canvas focus-gain repaint in `FractalSurface`.
+  To support it, the same commits export `javafx.graphics/com.sun.prism`
+  to the application in the Surefire `argLine` and `javafx:run` options of
+  `pom.xml`, the IntelliJ macOS run configuration, the packaged macOS image
+  and two benchmark launch scripts. The rest are tests and documentation.
 - [ ] **Other environments.** Verify GIF-only export on Windows and Linux and
   compare GPU draft output on additional devices.
 
