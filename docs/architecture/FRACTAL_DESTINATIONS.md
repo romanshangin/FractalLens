@@ -32,5 +32,9 @@ source magnifications are not universally interchangeable.
   (-1.25, 0), 4×; (-1.756, 0), 25×; (-1.9412, 0), 300×;
   (-0.85, 0.145), 30×. Heights use 2.5 / magnification, adapted to our home scale.
 
-Regressions check each bookmark for non-uniform escape structure against its
+- Newton: Central Junction frames the pole at zero. Western Junction and
+  Upper Junction frame two solutions of 2z³ + 1 = 0, which land on the pole
+  after one step. Spans are local framing choices.
+
+Regressions check each bookmark for non-uniform iteration counts against its
 formula and render the catalog as a contact sheet.

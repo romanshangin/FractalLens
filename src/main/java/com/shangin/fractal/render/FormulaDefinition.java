@@ -3,6 +3,7 @@ package com.shangin.fractal.render;
 import com.shangin.fractal.coloring.OrbitTrap;
 import com.shangin.fractal.formula.FractalFormula;
 import com.shangin.fractal.formula.FractalPreset;
+import com.shangin.fractal.formula.NewtonFormula;
 import com.shangin.fractal.scene.FractalScene;
 
 import java.util.Objects;
@@ -47,6 +48,10 @@ public final class FormulaDefinition {
         Map<String, Double> parameters = switch (preset) {
             case JULIA -> Map.of("cReal", -0.8, "cImaginary", 0.156);
             case MULTIBROT_CUBIC -> Map.of("power", 3.0);
+            case NEWTON_CUBIC_V1 -> switch (orbitTrap) {
+                case CROSS, UNIT_CIRCLE -> Map.of("trapRootRadius", NewtonFormula.TRAP_ROOT_RADIUS);
+                case NONE, POINT -> Map.of();
+            };
             default -> Map.of();
         };
         return new FormulaDefinition(

@@ -44,6 +44,14 @@ public enum FractalPreset {
             new Viewport("0", "0", "2.5"),
             3.5,
             2.5,
+            16.0),
+
+    NEWTON_CUBIC_V1(
+            "Newton (z³ − 1)",
+            NewtonFormula::new,
+            new Viewport("0", "0", "3"),
+            3.0,
+            3.0,
             16.0);
 
     private final String displayName;

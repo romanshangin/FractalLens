@@ -18,7 +18,8 @@ class BaselineBenchmarkTest {
             for (int[] size : List.of(new int[]{480, 270}, new int[]{1512, 982}, new int[]{3024, 1964})) {
                 var matrix = BaselineFixtures.matrix(size[0], size[1]);
                 assertEquals(matrix.size(), matrix.stream().map(BaselineFixtures.Fixture::id).distinct().count());
-                assertEquals(Set.of(FractalPreset.values()), matrix.stream().flatMap(f -> f.steps().stream())
+                assertEquals(Set.of(FractalPreset.MANDELBROT, FractalPreset.JULIA,
+                        FractalPreset.MULTIBROT_CUBIC, FractalPreset.BURNING_SHIP, FractalPreset.TRICORN), matrix.stream().flatMap(f -> f.steps().stream())
                         .map(s -> s.job().formula().preset()).collect(java.util.stream.Collectors.toSet()));
                 for (var fixture : matrix) for (var step : fixture.steps()) {
                     expected.append(step.csv(fixture.id())).append('\n');

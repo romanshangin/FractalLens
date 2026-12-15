@@ -11,7 +11,7 @@ class FractalDestinationTest {
     @Test
     void allDestinationsHaveVisibleStructureAndSurviveNavigation() throws IOException {
         int w = 240, h = 160, columns = 4;
-        byte[] pixels = new byte[w * columns * h * 5 * 3];
+        byte[] pixels = new byte[w * columns * h * FractalPreset.values().length * 3];
         int row = 0;
         for (var preset : FractalPreset.values()) {
             var destinations = FractalDestination.forPreset(preset);
@@ -47,7 +47,7 @@ class FractalDestinationTest {
             row++;
         }
         try (var out = Files.newOutputStream(Path.of("target/destinations.ppm"))) {
-            out.write(("P6\n" + w * columns + " " + h * 5 + "\n255\n").getBytes());
+            out.write(("P6\n" + w * columns + " " + h * FractalPreset.values().length + "\n255\n").getBytes());
             out.write(pixels);
         }
     }

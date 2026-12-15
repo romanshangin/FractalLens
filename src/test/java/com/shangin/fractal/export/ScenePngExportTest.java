@@ -93,6 +93,22 @@ class ScenePngExportTest {
     }
 
     @Test
+    void newtonHistogramAndTrapsMatchWholeFrameExport() throws Exception {
+        var scene = FractalScene.create(FractalPreset.NEWTON_CUBIC_V1, PalettePreset.ICE)
+                .withIterations(new IterationSettings(60, 0));
+        verifyReference(scene.withColoring(new ColoringSettings(PalettePreset.ICE, 0.0075, 0.2, true)),
+                new RenderTarget(67, 41));
+        for (var trap : java.util.List.of(OrbitTrap.POINT, OrbitTrap.CROSS, OrbitTrap.UNIT_CIRCLE)) {
+            var image = verifyReference(scene.withColoring(new ColoringSettings(PalettePreset.ICE,
+                            PalettePreset.ICE.stops(), ColoringSettings.DEFAULT_COLOR_SCALE, 0, false, trap)),
+                    new RenderTarget(136, 84));
+            // A patch around z = 1 lies entirely in the real basin.
+            int[] patch = image.getRGB(86, 32, 20, 20, null, 0, 20);
+            assertTrue(java.util.Arrays.stream(patch).distinct().count() > 20, trap.toString());
+        }
+    }
+
+    @Test
     void deepScenesPreserveDecimalCoordinatesAndDimensionParity() throws Exception {
         for (FractalPreset preset : new FractalPreset[]{FractalPreset.MANDELBROT, FractalPreset.JULIA}) {
             FractalScene scene = FractalScene.create(preset, PalettePreset.ICE)
@@ -102,7 +118,7 @@ class ScenePngExportTest {
         }
     }
 
-    private void verifyReference(FractalScene scene, RenderTarget target) throws Exception {
+    private java.awt.image.BufferedImage verifyReference(FractalScene scene, RenderTarget target) throws Exception {
         RenderJob job = new RenderJob(FormulaDefinition.forScene(scene), scene.viewport(),
                 target.width(), target.height(), scene.iterations().baseIterations());
         RenderFrame reference;
@@ -129,6 +145,7 @@ class ScenePngExportTest {
         assertArrayEquals(expectedImage.getRGB(0, 0, target.width(), target.height(), null, 0, target.width()),
                 actualImage.getRGB(0, 0, target.width(), target.height(), null, 0, target.width()));
         assertEquals(scene.viewport(), reference.job().viewport());
+        return actualImage;
     }
 
     @Test

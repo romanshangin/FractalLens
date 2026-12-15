@@ -158,6 +158,30 @@
       "fractal": "TRICORN",
       "viewport": {"centerReal": "-0.85", "centerImaginary": "0.145", "scale": "0.08333333333333333"},
       "coloring": {"palette": "AURORA"}
+    },
+    {
+      "id": "newton-basins",
+      "name": "Three Basins",
+      "description": "Each shade group leads to a different cube root of unity.",
+      "fractal": "NEWTON_CUBIC_V1",
+      "viewport": {"centerReal": "0", "centerImaginary": "0", "scale": "3"},
+      "coloring": {"palette": "PLASMA"}
+    },
+    {
+      "id": "newton-western",
+      "name": "Western Junction",
+      "description": "A preimage of the pole on the negative real axis.",
+      "fractal": "NEWTON_CUBIC_V1",
+      "viewport": {"centerReal": "-0.7937005259840997", "centerImaginary": "0", "scale": "0.25"},
+      "coloring": {"palette": "FIRE"}
+    },
+    {
+      "id": "newton-upper",
+      "name": "Upper Junction",
+      "description": "A closer view of the rotated three-way junction.",
+      "fractal": "NEWTON_CUBIC_V1",
+      "viewport": {"centerReal": "0.3968502629920499", "centerImaginary": "0.6873648184993013", "scale": "0.08"},
+      "coloring": {"palette": "ICE"}
     }
   ]
 }

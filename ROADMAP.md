@@ -758,8 +758,10 @@ implementation; do not assume existing escape-time, deep-zoom or cache rules app
 - [ ] **Burning Ship Julia:** fixed-parameter Julia variant of the Burning Ship
   map; specify the recurrence, pixel initial value, parameter controls and
   supported precision separately from Mandelbrot/Julia perturbation.
-- [ ] **Newton:** root-basin rendering with a defined initial polynomial,
-  convergence/singularity criteria, root identification and basin coloring.
+- [ ] **Newton:** CPU basins for z³ − 1 are implemented with a fixed
+  [versioned definition and coloring rules](docs/architecture/SESSION_FORMAT.md).
+  Check the three basins, navigation, Reset View, palette changes, AA and PNG
+  visually at realistic window sizes before closing acceptance.
 - [ ] **Nova:** define the initial variant, recurrence, starting values and
   parameter controls; implement its convergence and coloring rules explicitly.
 - [ ] **Magnet:** select and document the initial variant(s), parameters,

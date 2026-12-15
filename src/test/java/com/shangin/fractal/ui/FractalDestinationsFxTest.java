@@ -56,7 +56,9 @@ class FractalDestinationsFxTest {
                     Menu go = menu.getMenus().stream().filter(m -> m.getText().equals("Go to")).findFirst().orElseThrow();
                     Menu fractal = menu.getMenus().stream().filter(m -> m.getText().equals("Fractal")).findFirst().orElseThrow();
                     for (var preset : FractalPreset.values()) {
+                        assertEquals(preset.toString(), fractal.getItems().get(preset.ordinal()).getText());
                         fractal.getItems().get(preset.ordinal()).fire();
+                        assertEquals(preset, view.sceneSnapshot().fractal());
                         var destinations = FractalDestination.forPreset(preset);
                         // The gallery command and its separator precede the fractal's destinations.
                         assertEquals(SceneGalleryWindow.MENU_TITLE, go.getItems().get(0).getText());
