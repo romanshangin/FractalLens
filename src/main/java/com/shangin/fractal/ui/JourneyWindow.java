@@ -155,6 +155,14 @@ final class JourneyWindow {
                 aa.isSelected() ? VideoRenderQuality.ANTIALIASED : VideoRenderQuality.BASE);
     }
 
+    /**
+     * An owned chooser is a sheet on macOS, much wider than this narrow window. Without an owner AppKit
+     * shows a standalone application-modal panel instead.
+     */
+    static boolean sheetOwnerAllowed(String osName) {
+        return !osName.startsWith("Mac");
+    }
+
     private void choose(boolean opening, boolean exporting) {
         try {
             var video = opening ? null : draft();
@@ -166,7 +174,8 @@ final class JourneyWindow {
                     exporting ? "GIF" : "FractalLens Journey", "*" + extension));
             if (!opening) chooser.setInitialFileName(System.getProperty("os.name", "").startsWith("Mac")
                     ? "Journey" : "Journey" + extension);
-            var file = opening ? chooser.showOpenDialog(window) : chooser.showSaveDialog(window);
+            var owner = sheetOwnerAllowed(System.getProperty("os.name", "")) ? window : null;
+            var file = opening ? chooser.showOpenDialog(owner) : chooser.showSaveDialog(owner);
             if (file == null || closed) return;
             if (!file.getName().toLowerCase(Locale.ROOT).endsWith(extension))
                 throw new IllegalArgumentException("Choose a file ending in " + extension);
