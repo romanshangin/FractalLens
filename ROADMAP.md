@@ -178,17 +178,24 @@ not a rerun. Evidence selection and archive limits:
 
 ### Execution order
 
-Direct user tasks take precedence. Otherwise start with the first actionable
-check below. Record blocked checks separately and keep their acceptance open.
-Missing equipment need not delay independent work on the development Mac.
+Direct user tasks take precedence. Otherwise take the first actionable step
+in table order. Record blocked checks and pending owner decisions separately,
+leave their boxes open and continue with independent work. Reuse automated results only under the
+[project evidence rules](docs/development/TASK_ORCHESTRATOR.md).
 
-| Order | Scope | Next action |
+| Priority | Scope | Next action |
 | --- | --- | --- |
-| 1 | [P1.7 on the development Mac](#p17-evaluate-metal-as-the-default-macos-prism-pipeline) | Run the controlled Spaces check on the current candidate (window return, Mission Control thumbnail, partial swipe), inspect intermediate AA enlargement and finish local checklist items. |
-| 2 | [Exploration acceptance](#exploration-acceptance) | Check live Julia, click speed, Interesting Places and histogram colors in that order. |
-| 3 | [Julia editor proposals](#proposed-julia-editor-work) | Start with saving projects, then path history and point ordering. Follow with timing, recording and export tools. |
-| 4 | [Journey video](#journey-video-export) | Start with a two-keyframe Mandelbrot camera move at a fixed palette. |
-| 5 | [Newton](#61-additional-2d-fractals), then [comparison mode](#comparison-mode) | Define root coloring first. Plan linked views separately. |
+| High | [Newton](#61-additional-2d-fractals) | Check basin and orbit-trap colors on the development Mac, then navigation, AA and PNG. |
+| High | [Journey video](#journey-video-export) | Check the standalone macOS file panels, then play and resume a two-view Mandelbrot export. |
+| High | [Julia projects (UX-10)](#proposed-julia-editor-work) | Check native save, cancel, reopen and draft recovery. |
+| High | [Exploration acceptance](#exploration-acceptance) | Resolve Live Julia timing and CPU fallback decisions, then review gallery and histogram evidence. Map click speed passed on the development Mac. |
+| High | [Metal (P1.7)](#p17-evaluate-metal-as-the-default-macos-prism-pipeline) | Run controlled Spaces checks (return, Mission Control thumbnail, partial swipe), inspect intermediate AA on enlargement and reconcile the local checklist. |
+| High | [Julia path editing (UX-11–12)](#proposed-julia-editor-work) | Add path undo and redo first, then make keyframe ordering operations undoable. |
+| Normal | [Julia timing and export (UX-13–16)](#proposed-julia-editor-work) | Add segment timing, drag recording, full-quality frame preview and export estimates in order. |
+| Normal | [Comparison mode](#comparison-mode) | Establish two independent views with shared resource limits before linking cameras. |
+| Later | [Additional 2D fractals](#61-additional-2d-fractals) | Start with Burning Ship Julia, then Nova and Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
+| Later | [Performance research](#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) | Select a measured bottleneck and refresh the baseline before the first experiment. |
+| Later | [3D fractals](#62-3d-fractals) | Define the 3D camera and rendering contract before Mandelbulb or Mandelbox. |
 
 **Hardware and release checks.** Run when the required environment or candidate
 is available. Track P1.7 installation, minimum OS, displays and other hosts,
@@ -430,13 +437,16 @@ The keyboard checks used macOS input automation in the running application.
 
 #### Comparison mode
 
-- [ ] **Comparison mode:** show two independently configured views side by side
-  for formulas, Julia parameters, palettes or display quality. Offer explicit
-  linking of compatible viewports; define coordinate/camera mapping and reject
-  incompatible linking. Keep focus, history, cancellation and publication scoped
-  to each view; share bounded worker/memory budgets. Verify independent/linked
-  navigation, resizing, closing and switching without cross-view stale pixels;
-  measure interaction latency with both views rendering.
+- [ ] **Independent views.** Show two views side by side with separate formulas,
+  Julia parameters, palettes and display quality. Scope focus, history,
+  cancellation and frame publication to each view. Bound total worker count
+  and memory across both views.
+- [ ] **Linked navigation.** Define coordinate and camera mapping for compatible
+  views. Make linking explicit, reject incompatible pairs and check that
+  unlinking restores independent navigation.
+- [ ] **Acceptance.** Exercise independent and linked navigation, resizing,
+  switching and closing during rendering. Check both canvases for stale pixels
+  and measure interaction latency while both views render.
 
 ### 5. History and render persistence
 
@@ -748,8 +758,8 @@ its history/settings semantics and the snapshot/serialization design are fixed.
 
 ### 6. New fractal families
 
-These are separate future feature stages. They do not reorder the existing
-acceptance/research priorities or extend the current Mandelbrot/Julia milestone.
+Additional families beyond Newton follow the execution order above and
+remain outside the current Mandelbrot/Julia milestone.
 Define each family's formula, parameters and numerical/rendering contract before
 implementation; do not assume existing escape-time, deep-zoom or cache rules apply.
 
@@ -760,8 +770,11 @@ implementation; do not assume existing escape-time, deep-zoom or cache rules app
   supported precision separately from Mandelbrot/Julia perturbation.
 - [ ] **Newton:** CPU basins for z³ − 1 are implemented with a fixed
   [versioned definition and coloring rules](docs/architecture/SESSION_FORMAT.md).
-  Check the three basins, navigation, Reset View, palette changes, AA and PNG
-  visually at realistic window sizes before closing acceptance.
+  At a realistic window size, check all three basins with traps off. Compare
+  Point, Cross and Unit circle at the home view with ICE and 300 iterations.
+  Check for lost detail in the real basin with Cross and a flat frame with
+  Unit circle. Verify navigation, Reset View, palette changes, AA and PNG
+  against the displayed scene.
 - [ ] **Nova:** define the initial variant, recurrence, starting values and
   parameter controls; implement its convergence and coloring rules explicitly.
 - [ ] **Magnet:** select and document the initial variant(s), parameters,
@@ -1183,7 +1196,10 @@ editable work and does not resume an interrupted GIF or MP4 export.
   [editable projects](docs/architecture/JULIA_VIDEO_JOB.md#editable-projects),
   restores the previous draft and recovers work from normal window close.
   The restart test closes the last window and reads the recovery file in a
-  fresh application JVM. Check native file choosers and cancellation manually.
+  fresh application JVM. In the native panels, confirm a single `.fljp`
+  suffix on the default save and correct an invalid suffix. Cancel both
+  dialogs and try an invalid project without losing the draft. Reopen a
+  saved project after restart and compare the path and settings.
 - [ ] **UX-11. Undo and redo path edits.** Group a drag into one edit. Restore
   selection after point edits and Clear Path. Keep scene and text undo independent.
 - [ ] **UX-12. Reorder keyframes.** Insert, duplicate, move and reverse points.
@@ -1202,23 +1218,26 @@ editable work and does not resume an interrupted GIF or MP4 export.
 
 #### Journey video export
 
-[CPU GIF implementation and restart protocol](docs/architecture/JOURNEY_VIDEO.md)
-are available for review. Start acceptance with the fixed-palette two-view
-Mandelbrot move. Live editing, player checks, failure recovery on actual
-filesystems, cross-platform validation and 9.9 batch gates remain open.
+**Implemented.** [Journey v1](docs/architecture/JOURNEY_VIDEO.md) saves
+versioned `.flj` projects and renders CPU frames in the background for a
+looping GIF using JDK ImageIO. A compatible cache lets rendering resume.
+GIF encoding always starts at frame zero.
 
-- [ ] **Journey video export:** author keyframes for view position/zoom and
-  supported formula, Julia and palette parameters; configure duration, frame
-  rate, output dimensions and quality. Define interpolation, exact deep-zoom
-  coordinate handling and transitions between incompatible scene types.
-- [ ] Save/version the journey and resumable render job. Render frames off the
-  JavaFX thread with bounded memory, progress and cancellation; resume only
-  compatible completed frames. Define the initial video container/codec and
-  encoder distribution/dependency policy before implementation, including
-  platform availability and failure recovery.
+- [ ] **Editor and file panels.** In light and dark appearance, capture two
+  Mandelbrot views with a fixed palette. Check that Open, Save As and Export
+  GIF open as standalone macOS panels with all buttons visible and that
+  cancelling preserves the draft. Save and reopen the project. Compare
+  camera positions, duration, frame rate, dimensions and quality.
+- [ ] **Playback and recovery.** Play the exported GIF and check the first
+  and last views, timing and loop. Interrupt a longer export, reopen the
+  same project and export to the same folder. Check that only compatible,
+  intact frames are reused and compare the result with a fresh export.
+  Exercise disk failure on a real filesystem and verify the original
+  destination survives.
 - [ ] **Acceptance:** deterministic keyframe/interpolation fixtures, correct
   frame count/order/duration and selected decoded-frame comparisons against
-  standalone scene exports. Cover interruption/resume, invalid parameters,
+  standalone scene exports. Include deep-zoom interpolation, Julia and
+  palette changes and cuts between formulas. Cover invalid parameters,
   encoder/disk failures and destination preservation on cancellation/failure.
   Measure realistic sequence time/storage/memory; verify exported playback and
   applicable macOS/Windows/Linux paths. Apply the batch-rendering gates in 9.9;
