@@ -68,10 +68,14 @@ public final class JuliaVideoGifExport {
      * byte per 255-byte data sub-block and fixed per-frame and per-file overhead.
      */
     public static long estimatedBytes(JuliaVideo video) {
-        long pixels = (long) video.width() * video.height();
+        return estimatedBytes(video.width(), video.height(), video.frameCount());
+    }
+
+    static long estimatedBytes(int width, int height, int count) {
+        long pixels = (long) width * height;
         long data = (pixels * 3 + 1) / 2;
         long frameBytes = data + (data + 254) / 255 + FRAME_OVERHEAD_BYTES;
-        return frameBytes * video.frameCount() + FILE_OVERHEAD_BYTES;
+        return frameBytes * count + FILE_OVERHEAD_BYTES;
     }
 
     /**

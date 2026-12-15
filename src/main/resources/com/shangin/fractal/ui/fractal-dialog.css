@@ -102,3 +102,16 @@
 }
 .fractal-dialog .gallery-card-title { -fx-font-weight: bold; -fx-fill: -dialog-text; }
 .fractal-dialog .gallery-card-description { -fx-fill: -dialog-muted; }
+.fractal-dialog.journey-editor { -fx-padding: 16; }
+.journey-editor .list-cell { -fx-background-color: -dialog-input; -fx-text-fill: -dialog-text; }
+.journey-editor .list-cell:filled:selected {
+    -fx-background-color: -fx-accent;
+    -fx-text-fill: -dialog-accent-text;
+}
+.journey-editor .check-box > .box {
+    -fx-background-color: -dialog-input;
+    -fx-border-color: -dialog-border;
+    -fx-border-radius: 3;
+}
+.journey-editor .check-box:focused > .box { -fx-border-color: -fx-accent; }
+.journey-editor .check-box:selected > .box > .mark { -fx-background-color: -dialog-text; }

@@ -1,0 +1,195 @@
+package com.shangin.fractal.export;
+
+import com.shangin.fractal.coloring.PalettePreset;
+import com.shangin.fractal.formula.FractalPreset;
+import com.shangin.fractal.math.Viewport;
+import com.shangin.fractal.render.RenderTarget;
+import com.shangin.fractal.scene.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.imageio.ImageIO;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class JourneyExportTest {
+    @TempDir Path folder;
+    private final FractalScene first = FractalScene.create(FractalPreset.MANDELBROT, PalettePreset.ICE);
+    private final FractalScene last = first.withViewport(new Viewport("-0.6", "0.15", "0.6"));
+
+    private JourneyVideo journey(FractalScene... scenes) {
+        return new JourneyVideo(List.of(scenes), BigDecimal.ONE, 3, 16, 16, VideoRenderQuality.ANTIALIASED);
+    }
+
+    @Test
+    void exactAnchorsGeometricScaleAndReversibleDeepCamera() {
+        var a = first.withViewport(new Viewport("-0.75", "0", "4e-400"));
+        var b = last.withViewport(new Viewport("-0.75", "3e-400", "1e-400"));
+        var video = journey(a, b);
+        assertSame(a, video.sceneAt(0));
+        assertSame(b, video.sceneAt(2));
+        assertEquals(new Viewport("-0.75", "2e-400", "2e-400"), video.sceneAt(1).viewport());
+        assertEquals(video.sceneAt(1), journey(b, a).sceneAt(1));
+        assertEquals(video, JourneyVideo.read(video.write()));
+        assertThrows(IndexOutOfBoundsException.class, () -> video.sceneAt(3));
+    }
+
+    @Test
+    void retainedNavigationPrecisionDoesNotChangeFramesAfterReopening() {
+        var deep = new Viewport("0", "0", "1e-80");
+        var wide = deep.withCalculatedValues(first.viewport().center(), first.viewport().scaleExact());
+        assertNotEquals(first.viewport().mathContext(), wide.mathContext());
+        var video = new JourneyVideo(List.of(first.withViewport(wide), last), BigDecimal.ONE,
+                4, 32, 32, VideoRenderQuality.BASE);
+        var reopened = JourneyVideo.read(video.write());
+        for (int i = 0; i < 4; i++) {
+            assertEquals(reopened.sceneAt(i), video.sceneAt(i));
+            assertEquals(reopened.sceneAt(i).viewport().mathContext(), video.sceneAt(i).viewport().mathContext());
+        }
+    }
+
+    @Test
+    void unevenSegmentsPinAllAnchorsAndAllowCancellationDuringInterpolation() {
+        var middle = first.withViewport(new Viewport("0", "0", "1.2"));
+        var video = new JourneyVideo(List.of(first, middle, last), new BigDecimal("0.55"),
+                10, 32, 32, VideoRenderQuality.BASE);
+        assertEquals(6, video.frameCount());
+        assertSame(middle, video.sceneAt(3));
+        assertSame(last, video.sceneAt(5));
+        assertThrows(CancellationException.class, () -> video.sceneAt(1, () -> true));
+        assertEquals(video.sceneAt(2), JourneyVideo.read(video.write()).sceneAt(2));
+    }
+
+    @Test
+    void cutsBetweenFormulasAndInterpolatesJuliaAndPaletteParameters() {
+        var a = FractalScene.create(FractalPreset.JULIA, PalettePreset.ICE)
+                .withJuliaParameters(new JuliaParameters(0, 0));
+        var b = a.withJuliaParameters(new JuliaParameters(1, -1))
+                .withColoring(new ColoringSettings(PalettePreset.ICE, 2, 1));
+        assertSame(first, journey(first, a).sceneAt(1));
+        assertSame(a, journey(first, a, b).sceneAt(1));
+        var middle = journey(a, b).sceneAt(1);
+        assertEquals(new JuliaParameters(0.5, -0.5), middle.juliaParameters());
+        assertEquals(0.5, middle.coloring().offset());
+    }
+
+    @Test
+    void rejectsBadTimingDimensionsAndVersions() {
+        assertThrows(IllegalArgumentException.class, () -> journey(first));
+        assertThrows(IllegalArgumentException.class, () -> journey(first, last, first, last));
+        var video = journey(first, last);
+        for (String invalid : List.of("\"journeyVersion\":2", "\"fps\":51", "\"seconds\":0", "\"width\":15",
+                "\"quality\":\"FAST_GPU_DRAFT\"")) {
+            String key = invalid.substring(0, invalid.indexOf(':') + 1);
+            assertThrows(IllegalArgumentException.class, () -> JourneyVideo.read(
+                    video.write().replaceFirst(key + "[^,]+", invalid)));
+        }
+    }
+
+    @Test
+    void resumeAfterCancellationAndCompareDecodedFramesToStandalonePng() throws Exception {
+        var video = journey(first, last);
+        var project = folder.resolve("camera.flj");
+        JourneyExport.save(video, project);
+        assertEquals(video, JourneyExport.open(project));
+        var output = Files.writeString(folder.resolve("camera.gif"), "old");
+        var stop = new AtomicBoolean();
+        assertThrows(CancellationException.class, () -> JourneyExport.export(video, output, stop::get,
+                p -> stop.set(p.completedFrames() == 1)));
+        assertEquals("old", Files.readString(output));
+        try (var cache = new JourneyFrames(output, video.write(), 256, 3, 0)) {
+            assertNotNull(cache.load(0));
+        }
+        JourneyExport.export(JourneyExport.open(project), output, () -> false, ignored -> {});
+        var reader = ImageIO.getImageReadersByFormatName("gif").next();
+        try (var stream = ImageIO.createImageInputStream(output.toFile()); var png = new AdaptivePngExportService()) {
+            reader.setInput(stream);
+            assertEquals(3, reader.getNumImages(true));
+            int duration = 0;
+            for (int i = 0; i < 3; i++) {
+                var meta = (javax.imageio.metadata.IIOMetadataNode) reader.getImageMetadata(i)
+                        .getAsTree("javax_imageio_gif_image_1.0");
+                duration += Integer.parseInt(meta.getElementsByTagName("GraphicControlExtension")
+                        .item(0).getAttributes().getNamedItem("delayTime").getNodeValue());
+                var done = new CompletableFuture<Path>();
+                png.export(video.sceneAt(i), new RenderTarget(16, 16), folder.resolve(i + ".png"),
+                        done::complete, done::completeExceptionally);
+                var expected = ImageIO.read(done.get(10, TimeUnit.SECONDS).toFile());
+                var actual = reader.read(i);
+                assertArrayEquals(expected.getRGB(0, 0, 16, 16, null, 0, 16),
+                        actual.getRGB(0, 0, 16, 16, null, 0, 16));
+            }
+            assertEquals(100, duration);
+        } finally {
+            reader.dispose();
+        }
+    }
+
+    @Test
+    void oversizedProjectCannotReplaceAnExistingFile() throws IOException {
+        var scene = first.withViewport(new Viewport("0." + "1".repeat(5000), "0", "1"));
+        var video = new JourneyVideo(java.util.Collections.nCopies(256, scene), BigDecimal.TEN,
+                30, 16, 16, VideoRenderQuality.BASE);
+        var path = Files.writeString(folder.resolve("existing.flj"), "original");
+        assertThrows(IllegalArgumentException.class, () -> JourneyExport.save(video, path));
+        assertEquals("original", Files.readString(path));
+    }
+
+    @Test
+    void truncatedRecordRetainsEarlierFramesAndCanBeRepaired() throws IOException {
+        var output = folder.resolve("resume.gif");
+        var project = journey(first, last).write();
+        int[] pixels = new int[256];
+        pixels[0] = 0xff123456;
+        try (var cache = new JourneyFrames(output, project, 256, 3, 0)) {
+            cache.save(0, pixels);
+            cache.save(1, pixels);
+        }
+        try (var files = Files.list(folder);
+             var file = java.nio.channels.FileChannel.open(files.findFirst().orElseThrow(),
+                     java.nio.file.StandardOpenOption.WRITE)) {
+            file.truncate(file.size() - 1);
+        }
+        try (var cache = new JourneyFrames(output, project, 256, 3, 0)) {
+            assertArrayEquals(pixels, cache.load(0));
+            assertNull(cache.load(1));
+            cache.save(1, pixels);
+            assertArrayEquals(pixels, cache.load(1));
+        }
+    }
+
+    @Test
+    void rejectsCorruptAndIncompatibleFramesAndPreservesDestinationOnIoFailure() throws Exception {
+        var output = Files.writeString(folder.resolve("test.gif"), "old");
+        var job = journey(first, last).write();
+        try (var cache = new JourneyFrames(output, job, 256, 3, 0)) {
+            cache.save(0, new int[256]);
+            assertNotNull(cache.load(0));
+        }
+        try (var files = Files.list(folder)) {
+            Path file = files.filter(p -> p.toString().endsWith(".frames")).findFirst().orElseThrow();
+            try (var cache = new JourneyFrames(output, journey(last, first).write(), 256, 3, 0)) {
+                assertNull(cache.load(0));
+            }
+            var data = Files.readAllBytes(file);
+            data[data.length - 1] ^= 1;
+            Files.write(file, data);
+            try (var cache = new JourneyFrames(output, job, 256, 3, 0)) {
+                assertNull(cache.load(0));
+            }
+            Files.writeString(file, "bad header");
+            assertThrows(IOException.class, () -> JourneyExport.export(journey(first, last), output,
+                    () -> false, ignored -> {}));
+            assertEquals("old", Files.readString(output));
+        }
+    }
+}

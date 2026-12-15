@@ -1,6 +1,6 @@
 package com.shangin.fractal.export;
 
-import com.shangin.fractal.scene.JuliaVideo;
+import com.shangin.fractal.scene.JourneyVideo;
 import com.shangin.fractal.scene.JuliaVideoJobManifest;
 
 import javax.imageio.IIOImage;
@@ -36,12 +36,14 @@ final class GifSequenceWriter implements JuliaVideoFramePipeline.FrameWriter, Au
 
     private final ImageWriter writer;
     private final ImageOutputStream output;
-    private final JuliaVideoJobManifest manifest;
+    private record Settings(int width, int height, int framesPerSecond, String comment) {}
+
+    private final Settings manifest;
     private final BooleanSupplier cancelled;
     private int nextFrame;
     private boolean closed;
 
-    private GifSequenceWriter(ImageWriter writer, ImageOutputStream output, JuliaVideoJobManifest manifest,
+    private GifSequenceWriter(ImageWriter writer, ImageOutputStream output, Settings manifest,
                               BooleanSupplier cancelled) {
         this.writer = writer;
         this.output = output;
@@ -57,6 +59,19 @@ final class GifSequenceWriter implements JuliaVideoFramePipeline.FrameWriter, Au
     /** Takes ownership of {@code output}: it is closed with the writer, or here if opening fails. */
     static GifSequenceWriter open(ImageOutputStream output, JuliaVideoJobManifest manifest,
                                   BooleanSupplier cancelled) throws IOException {
+        var video = manifest.video();
+        return open(output, new Settings(video.width(), video.height(), video.framesPerSecond(), manifest.write()),
+                cancelled);
+    }
+
+    static GifSequenceWriter openJourney(Path path, JourneyVideo video, String comment, BooleanSupplier cancelled)
+            throws IOException {
+        return open(new FileImageOutputStream(path.toFile()),
+                new Settings(video.width(), video.height(), video.fps(), comment), cancelled);
+    }
+
+    private static GifSequenceWriter open(ImageOutputStream output, Settings manifest,
+                                          BooleanSupplier cancelled) throws IOException {
         ImageWriter writer = null;
         try {
             var writers = ImageIO.getImageWritersByFormatName("gif");
@@ -92,7 +107,7 @@ final class GifSequenceWriter implements JuliaVideoFramePipeline.FrameWriter, Au
     @Override public void writeFrame(int frame, int[] pixels) throws IOException {
         if (frame != nextFrame) throw new IllegalStateException("GIF frames must be written in order");
         checkCancelled();
-        JuliaVideo video = manifest.video();
+        Settings video = manifest;
         // Premultiplied ARGB over black is plain RGB; the GIF writer ignores the alpha byte this way.
         var raster = Raster.createPackedRaster(new DataBufferInt(pixels, pixels.length),
                 video.width(), video.height(), video.width(), RGB_MASKS, null);
@@ -127,7 +142,7 @@ final class GifSequenceWriter implements JuliaVideoFramePipeline.FrameWriter, Au
             var comments = new IIOMetadataNode("CommentExtensions");
             var comment = new IIOMetadataNode("CommentExtension");
             // The GIF metadata stores comment text as ISO-8859-1 bytes; this keeps the manifest's UTF-8 bytes.
-            comment.setAttribute("value", new String(manifest.write().getBytes(StandardCharsets.UTF_8),
+            comment.setAttribute("value", new String(manifest.comment().getBytes(StandardCharsets.UTF_8),
                     StandardCharsets.ISO_8859_1));
             comments.appendChild(comment);
             root.appendChild(comments);
