@@ -101,7 +101,9 @@ final class JuliaVideoFramePipeline {
                 renderer.prepare(timeline, shouldStop);
                 checkCancelled(shouldStop);
                 onProgress.accept(new VideoExportProgress(0, total, Optional.empty()));
-                renderSequence(timeline, writer, renderer, worker, shouldStop, onProgress);
+                var prepared = timeline;
+                renderSequence(total, writer, frame -> renderer.render(prepared.sceneAt(frame), shouldStop),
+                        worker, shouldStop, onProgress);
             } finally {
                 // Signal the producer before joining it, including when publication or a callback fails.
                 stop.set(true);
@@ -109,18 +111,22 @@ final class JuliaVideoFramePipeline {
         }
     }
 
-    private static void renderSequence(JuliaVideoTimeline timeline, FrameWriter writer, FrameRenderer renderer,
-                                       ExecutorService worker, BooleanSupplier cancelled,
-                                       Consumer<VideoExportProgress> onProgress) throws IOException, InterruptedException {
-        int total = timeline.frameCount();
+    interface IndexedRenderer {
+        int[] render(int frame) throws Exception;
+    }
+
+    static void renderSequence(int total, FrameWriter writer, IndexedRenderer renderer,
+                               ExecutorService worker, BooleanSupplier cancelled,
+                               Consumer<VideoExportProgress> onProgress) throws IOException, InterruptedException {
         long start = System.nanoTime();
         checkCancelled(cancelled);
-        Future<int[]> pending = submit(worker, renderer, timeline, 0, cancelled);
+        Future<int[]> pending = worker.submit(() -> renderer.render(0));
         for (int frame = 0; frame < total; frame++) {
             int[] pixels = awaitFrame(pending);
             checkCancelled(cancelled);
             // Submit at most one frame ahead. Render completion can never build up an unbounded queue.
-            if (frame + 1 < total) pending = submit(worker, renderer, timeline, frame + 1, cancelled);
+            int next = frame + 1;
+            if (next < total) pending = worker.submit(() -> renderer.render(next));
             writer.writeFrame(frame, pixels);
             int completed = frame + 1;
             checkCancelled(cancelled);
@@ -128,11 +134,6 @@ final class JuliaVideoFramePipeline {
             long remaining = (long) ((double) elapsed / completed * (total - completed));
             onProgress.accept(new VideoExportProgress(completed, total, Optional.of(Duration.ofNanos(remaining))));
         }
-    }
-
-    private static Future<int[]> submit(ExecutorService worker, FrameRenderer renderer,
-                                        JuliaVideoTimeline timeline, int frame, BooleanSupplier cancelled) {
-        return worker.submit(() -> renderer.render(timeline.sceneAt(frame), cancelled));
     }
 
     private static int[] awaitFrame(Future<int[]> pending) throws IOException, InterruptedException {
@@ -145,7 +146,7 @@ final class JuliaVideoFramePipeline {
             if (cause instanceof Error error) throw error;
             if (cause instanceof InterruptedException interrupted) throw interrupted;
             if (cause instanceof IOException io) throw io;
-            throw new IOException("Could not render a Julia video frame", cause);
+            throw new IOException("Could not render a video frame", cause);
         }
     }
 

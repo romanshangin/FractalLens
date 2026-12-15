@@ -158,7 +158,7 @@ The native JavaFX regression checks can be run with
 | Menu | Commands |
 | --- | --- |
 | FractalLens | Settings… (⌘,), before the system Hide and Quit commands |
-| File | Export PNG… (⌘⇧E); on Windows/Linux, or without the AppKit bridge, also Settings… (Ctrl+, / ⌘,); on Windows/Linux also Quit (Ctrl+Q) |
+| File | Export PNG… (⌘⇧E), Journey Video…; on Windows/Linux, or without the AppKit bridge, also Settings… (Ctrl+, / ⌘,); on Windows/Linux also Quit (Ctrl+Q) |
 | Edit | Standard text editing commands for focused text fields |
 | View | Zoom In (⌘+, also ⌘=), Zoom Out (⌘−), Reset View (⌘0), Go to Coordinates… (⌘L), Enter/Exit Full Screen (⌃⌘F) |
 | Fractal | Mandelbrot, Julia, Multibrot, Burning Ship, Tricorn |
@@ -1679,3 +1679,13 @@ If a CPU path preview fails after submitting a frame, playback stops and the
 canvas returns to the committed scene while the map stays paused.
 If rendering fails on CPU, choose **Render > Explore Julia Parameters…**
 to retry in the same panel. The path draft survives the pause.
+
+### Journey Video
+
+File → Journey Video… opens a modeless JavaFX editor with system decoration
+and platform file choosers. The editor follows the system light or dark
+appearance and accent color while open and refreshes both on reopening.
+Add Current View captures the main scene. Escape
+or close during export requests cancellation. Closing the main window also
+cancels the job. See [Journey video](../architecture/JOURNEY_VIDEO.md) for
+the project, frame cache and playback rules.
