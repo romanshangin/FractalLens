@@ -17,6 +17,7 @@ import javafx.stage.Stage;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -157,7 +158,7 @@ final class JourneyWindow {
     private void choose(boolean opening, boolean exporting) {
         try {
             var video = opening ? null : draft();
-            if (exporting) JourneyExport.validateSize(video);
+            if (exporting) JourneyExport.validateSize(Objects.requireNonNull(video));
             String extension = exporting ? ".gif" : ".flj";
             var chooser = new FileChooser();
             chooser.setTitle(opening ? "Open Journey" : exporting ? "Export Journey GIF" : "Save Journey");

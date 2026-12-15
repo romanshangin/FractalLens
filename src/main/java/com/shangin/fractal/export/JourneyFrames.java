@@ -2,6 +2,7 @@ package com.shangin.fractal.export;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -31,7 +32,7 @@ final class JourneyFrames implements AutoCloseable {
         try {
             if (channel.tryLock() == null) throw new IOException("Journey is already rendering.");
             if (channel.size() == 0) {
-                write(ByteBuffer.wrap(header));
+                write(header);
             } else {
                 var existing = ByteBuffer.allocate(header.length);
                 if (!read(existing) || !MessageDigest.isEqual(header, existing.array()))
@@ -82,7 +83,7 @@ final class JourneyFrames implements AutoCloseable {
         record.clear().asIntBuffer().put(data);
         record.put(pixels * Integer.BYTES, checksum(index));
         channel.position(offset(index));
-        write(record);
+        write(record.array());
     }
 
     private boolean read(ByteBuffer buffer) throws IOException {
@@ -90,8 +91,9 @@ final class JourneyFrames implements AutoCloseable {
         return true;
     }
 
-    private void write(ByteBuffer buffer) throws IOException {
-        while (buffer.hasRemaining()) channel.write(buffer);
+    private void write(byte[] bytes) throws IOException {
+        // The stream completes short writes; closing it would close the locked channel.
+        Channels.newOutputStream(channel).write(bytes);
     }
 
     @Override public void close() throws IOException {
