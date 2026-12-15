@@ -4,10 +4,12 @@ import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.paint.Color;
 import javafx.stage.Modality;
+import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import java.util.Locale;
@@ -26,15 +28,55 @@ final class DialogAppearance {
         dialog.initOwner(owner);
         dialog.initModality(modality);
         dialog.setResizable(true);
-        var pane = dialog.getDialogPane();
-        pane.getStyleClass().add("fractal-dialog");
-        pane.getStylesheets().add(Objects.requireNonNull(DialogAppearance.class
-                .getResource("fractal-dialog.css")).toExternalForm());
+        installStylesheet(dialog.getDialogPane());
         var appearance = new Session(dialog, owner, initialFocus);
         appearance.update();
         dialog.showingProperty().addListener((observable, wasShowing, showing) -> {
             if (showing) appearance.open(); else appearance.close();
         });
+    }
+
+    /** A modeless editor owns its scene and handles its own focus and close requests. */
+    static void install(Stage stage) {
+        Scene scene = stage.getScene();
+        Parent root = scene.getRoot();
+        installStylesheet(root);
+        InvalidationListener changed = ignored -> applyColors(root, scene);
+        applyColors(root, scene);
+        stage.showingProperty().addListener((observable, wasShowing, showing) -> {
+            if (showing) {
+                scene.getPreferences().colorSchemeProperty().addListener(changed);
+                Platform.getPreferences().accentColorProperty().addListener(changed);
+                applyColors(root, scene);
+            } else {
+                scene.getPreferences().colorSchemeProperty().removeListener(changed);
+                Platform.getPreferences().accentColorProperty().removeListener(changed);
+            }
+        });
+    }
+
+    private static void installStylesheet(Parent pane) {
+        pane.getStyleClass().add("fractal-dialog");
+        pane.getStylesheets().add(Objects.requireNonNull(DialogAppearance.class
+                .getResource("fractal-dialog.css")).toExternalForm());
+    }
+
+    private static void applyColors(Parent pane, Scene current) {
+        boolean dark = (current == null ? Platform.getPreferences().getColorScheme()
+                : current.getPreferences().getColorScheme()) == ColorScheme.DARK;
+        Color accent = Platform.getPreferences().getAccentColor();
+        // Select black/white by luminance so custom system accents stay legible.
+        double luminance = .2126 * linear(accent.getRed()) + .7152 * linear(accent.getGreen())
+                + .0722 * linear(accent.getBlue());
+        pane.setStyle(String.format(Locale.ROOT,
+                "-dialog-background: %s; -dialog-input: %s; -dialog-text: %s; "
+                + "-dialog-muted: %s; -dialog-border: %s; -dialog-error: %s; "
+                + "-fx-accent: rgb(%d,%d,%d); -dialog-accent-text: %s;",
+                dark ? "#292929" : "#f5f5f5", dark ? "#383838" : "#ffffff",
+                dark ? "#f2f2f2" : "#202020", dark ? "#bbbbbb" : "#606060",
+                dark ? "#626262" : "#bdbdbd", dark ? "#ff9b91" : "#b3261e",
+                Math.round(accent.getRed() * 255), Math.round(accent.getGreen() * 255),
+                Math.round(accent.getBlue() * 255), luminance > .179 ? "#000000" : "#ffffff"));
     }
 
     static Button buttons(Dialog<?> dialog, ButtonType primary, ButtonType... preceding) {
@@ -81,21 +123,7 @@ final class DialogAppearance {
 
         private void update() {
             Scene current = scene != null ? scene : dialog.getDialogPane().getScene();
-            boolean dark = (current == null ? Platform.getPreferences().getColorScheme()
-                    : current.getPreferences().getColorScheme()) == ColorScheme.DARK;
-            Color accent = Platform.getPreferences().getAccentColor();
-            // Select black/white by luminance so custom system accents stay legible.
-            double luminance = .2126 * linear(accent.getRed()) + .7152 * linear(accent.getGreen())
-                    + .0722 * linear(accent.getBlue());
-            dialog.getDialogPane().setStyle(String.format(Locale.ROOT,
-                    "-dialog-background: %s; -dialog-input: %s; -dialog-text: %s; "
-                    + "-dialog-muted: %s; -dialog-border: %s; -dialog-error: %s; "
-                    + "-fx-accent: rgb(%d,%d,%d); -dialog-accent-text: %s;",
-                    dark ? "#292929" : "#f5f5f5", dark ? "#383838" : "#ffffff",
-                    dark ? "#f2f2f2" : "#202020", dark ? "#bbbbbb" : "#606060",
-                    dark ? "#626262" : "#bdbdbd", dark ? "#ff9b91" : "#b3261e",
-                    Math.round(accent.getRed() * 255), Math.round(accent.getGreen() * 255),
-                    Math.round(accent.getBlue() * 255), luminance > .179 ? "#000000" : "#ffffff"));
+            applyColors(dialog.getDialogPane(), current);
         }
 
         private void close() {

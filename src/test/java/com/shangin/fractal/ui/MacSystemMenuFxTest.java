@@ -109,7 +109,7 @@ class MacSystemMenuFxTest {
             assertTrue(fx(() -> menu(bar, "File").getItems().stream()
                     .noneMatch(item -> SettingsWindow.MENU_TITLE.equals(item.getText()))),
                     "The File menu no longer hosts Settings…");
-            assertEquals(List.of("Export PNG…"), fx(() -> menu(bar, "File").getItems().stream()
+            assertEquals(List.of("Export PNG…", "Journey Video…"), fx(() -> menu(bar, "File").getItems().stream()
                     .map(item -> item instanceof SeparatorMenuItem ? "-" : item.getText()).toList()));
 
             // Glass builds a separate application menu for each menu bar; Settings… follows it.

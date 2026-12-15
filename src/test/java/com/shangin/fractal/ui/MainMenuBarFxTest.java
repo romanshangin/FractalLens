@@ -3,6 +3,9 @@ package com.shangin.fractal.ui;
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.coloring.ColorStop;
 import com.shangin.fractal.coloring.OrbitTrap;
+import com.shangin.fractal.export.JourneyExport;
+import com.shangin.fractal.scene.JourneyVideo;
+import com.shangin.fractal.scene.VideoRenderQuality;
 import com.shangin.fractal.scene.AntialiasSettings;
 import com.shangin.fractal.scene.ColoringSettings;
 import com.shangin.fractal.formula.FractalPreset;
@@ -16,6 +19,11 @@ import com.shangin.fractal.render.FractalCalculator;
 import com.shangin.fractal.math.PreciseComplex;
 import com.shangin.fractal.math.Viewport;
 import javafx.geometry.Point2D;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.stage.WindowEvent;
+import java.nio.file.Files;
+import java.time.Duration;
 import java.math.BigDecimal;
 import javafx.animation.AnimationTimer;
 import javafx.application.ColorScheme;
@@ -42,6 +50,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.util.concurrent.CompletableFuture;
@@ -102,6 +112,174 @@ class MainMenuBarFxTest {
         });
     }
 
+    private Stage openJourney() {
+        command("File", "Journey Video…").fire();
+        return Window.getWindows().stream().filter(Stage.class::isInstance).map(Stage.class::cast)
+                .filter(s -> "Journey Video".equals(s.getTitle())).findFirst().orElseThrow();
+    }
+
+    private static Button journeyButton(Stage editor, String text) {
+        return editor.getScene().getRoot().lookupAll(".button").stream().filter(Button.class::isInstance)
+                .map(Button.class::cast).filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
+    }
+
+    private static void assertJourneyReady(Stage editor, String message) {
+        assertTrue(editor.isShowing());
+        assertTrue(journeyButton(editor, "Cancel Export").isDisabled());
+        var add = journeyButton(editor, "Add Current View");
+        assertFalse(add.isDisabled());
+        var root = editor.getScene().getRoot();
+        assertTrue(root.lookupAll(".label").stream().anyMatch(node ->
+                node instanceof Label label && label.getText().startsWith(message)), message);
+        var frames = (javafx.scene.control.ListView<?>) root.lookup(".list-view");
+        int before = frames.getItems().size();
+        add.fire();
+        assertEquals(before + 1, frames.getItems().size());
+    }
+
+    @Test
+    void journeyFollowsSystemAppearanceWhileVisibleAndOnReopen() throws Exception {
+        fx(() -> {
+            Stage editor = openJourney();
+            var preferences = editor.getScene().getPreferences();
+            journeyButton(editor, "Add Current View").fire();
+            assertJourneyColors(editor, Platform.getPreferences().getColorScheme());
+            preferences.setColorScheme(ColorScheme.LIGHT);
+            assertJourneyColors(editor, ColorScheme.LIGHT);
+            preferences.setColorScheme(ColorScheme.DARK);
+            assertJourneyColors(editor, ColorScheme.DARK);
+            editor.hide();
+            preferences.setColorScheme(ColorScheme.LIGHT);
+            assertSame(editor, openJourney());
+            assertJourneyColors(editor, ColorScheme.LIGHT);
+            preferences.setColorScheme(ColorScheme.DARK);
+            assertJourneyColors(editor, ColorScheme.DARK);
+            return null;
+        });
+    }
+
+    private static void assertJourneyColors(Stage editor, ColorScheme scheme) {
+        var root = (javafx.scene.layout.Region) editor.getScene().getRoot();
+        root.applyCss();
+        root.layout();
+        boolean dark = scheme == ColorScheme.DARK;
+        Color background = Color.web(dark ? "#292929" : "#f5f5f5");
+        Color input = Color.web(dark ? "#383838" : "#ffffff");
+        Color text = Color.web(dark ? "#f2f2f2" : "#202020");
+        assertEquals(background, root.getBackground().getFills().getFirst().getFill());
+        var field = (TextField) root.lookup(".text-field");
+        assertEquals(input, field.getBackground().getFills().getFirst().getFill());
+        assertEquals(text, journeyButton(editor, "Add Current View").getTextFill());
+        var cell = (javafx.scene.control.ListCell<?>) root.lookup(".list-cell:filled:selected");
+        assertNotNull(cell);
+        Color accent = Platform.getPreferences().getAccentColor();
+        Color selected = (Color) cell.getBackground().getFills().getFirst().getFill();
+        assertEquals(accent.getRed(), selected.getRed(), 1.0 / 255);
+        assertEquals(accent.getGreen(), selected.getGreen(), 1.0 / 255);
+        assertEquals(accent.getBlue(), selected.getBlue(), 1.0 / 255);
+        var box = (javafx.scene.layout.Region) root.lookup(".check-box > .box");
+        assertEquals(input, box.getBackground().getFills().getFirst().getFill());
+    }
+
+    private enum StopJourney { ESCAPE, EDITOR_CLOSE, MAIN_CLOSE }
+
+    @ParameterizedTest
+    @EnumSource(StopJourney.class)
+    void cancellingAfterOneEncodedFramePreservesTheExistingGif(StopJourney action) throws Exception {
+        var editor = fx(this::openJourney);
+        var scene = fx(view::sceneSnapshot);
+        var video = new JourneyVideo(List.of(scene, scene.withViewport(new Viewport("-0.6", "0", "1"))),
+                BigDecimal.ONE, 3, 32, 32, VideoRenderQuality.BASE);
+        var destination = bookmarkDirectory.resolve("existing.gif");
+        byte[] original = java.util.Base64.getDecoder().decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==");
+        Files.write(destination, original);
+        var encoded = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        Thread worker = fx(() -> menuBar.journey().startExport((stop, progress) ->
+                JourneyExport.export(video, destination, stop, update -> {
+                    progress.accept(update);
+                    if (update.completedFrames() == 1) {
+                        encoded.countDown();
+                        try {
+                            if (!release.await(15, TimeUnit.SECONDS)) throw new AssertionError("Missing UI action");
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                })));
+        try {
+            assertTrue(encoded.await(10, TimeUnit.SECONDS));
+            fx(() -> {
+                assertTrue(journeyButton(editor, "Add Current View").isDisabled());
+                switch (action) {
+                    case ESCAPE -> javafx.event.Event.fireEvent(editor.getScene(), new KeyEvent(
+                            KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
+                    case EDITOR_CLOSE -> editor.fireEvent(new WindowEvent(editor, WindowEvent.WINDOW_CLOSE_REQUEST));
+                    case MAIN_CLOSE -> stage.close();
+                }
+                return null;
+            });
+        } finally {
+            release.countDown();
+            assertTrue(worker.join(Duration.ofSeconds(10)), "Journey worker did not stop");
+        }
+        assertArrayEquals(original, Files.readAllBytes(destination));
+        try (var files = Files.list(bookmarkDirectory)) {
+            assertFalse(files.anyMatch(file -> file.getFileName().toString().startsWith(".journey-")));
+        }
+        fx(() -> {
+            if (action == StopJourney.MAIN_CLOSE) assertFalse(editor.isShowing());
+            else assertJourneyReady(editor, "Cancelled.");
+            return null;
+        });
+    }
+
+    @Test
+    void journeyWorkerRestoresControlsOnErrorInterruptionAndMissingMessage() throws Exception {
+        var editor = fx(this::openJourney);
+        var fatal = new AssertionError("Simulated encoder error");
+        var reported = new CompletableFuture<Throwable>();
+        Thread failed = fx(() -> menuBar.journey().startExport((stop, progress) -> {
+            Thread.currentThread().setUncaughtExceptionHandler((thread, error) -> reported.complete(error));
+            throw fatal;
+        }));
+        assertTrue(failed.join(Duration.ofSeconds(10)));
+        assertSame(fatal, reported.getNow(null));
+        Thread interrupted = fx(() -> {
+            assertJourneyReady(editor, "The journey worker failed.");
+            return menuBar.journey().startExport((stop, progress) -> { throw new InterruptedException(); });
+        });
+        assertTrue(interrupted.join(Duration.ofSeconds(10)));
+        Thread blank = fx(() -> {
+            assertJourneyReady(editor, "Cancelled.");
+            return menuBar.journey().startExport((stop, progress) -> { throw new java.io.IOException(); });
+        });
+        assertTrue(blank.join(Duration.ofSeconds(10)));
+        fx(() -> {
+            assertJourneyReady(editor, "Journey failed: IOException");
+            return null;
+        });
+    }
+
+    @Test
+    void journeyCapturesCommittedViewsAndKeepsTheDraftWhenHidden() throws Exception {
+        fx(() -> {
+            var editor = openJourney();
+            var frames = (javafx.scene.control.ListView<?>) editor.getScene().getRoot().lookup(".list-view");
+            var add = journeyButton(editor, "Add Current View");
+            var first = view.sceneSnapshot();
+            add.fire();
+            editor.hide();
+            view.zoom(true);
+            command("File", "Journey Video…").fire();
+            add.fire();
+            assertTrue(editor.isShowing());
+            assertNotEquals(first, view.sceneSnapshot());
+            assertEquals(List.of(first, view.sceneSnapshot()), frames.getItems());
+            return null;
+        });
+    }
+
     @Test
     void renderMenuLeavesIterationAndAntialiasingSettingsToSettings() throws Exception {
         List<String> titles = fx(() -> menuBar.getMenus().stream()
@@ -123,13 +301,13 @@ class MainMenuBarFxTest {
 
         if (MacContextMenu.isAvailable()) {
             // MacSystemMenuFxTest checks the native application menu item and its routing.
-            assertEquals(List.of("Export PNG…"), titles);
+            assertEquals(List.of("Export PNG…", "Journey Video…"), titles);
             return;
         }
         // Without the bridge macOS keeps Settings… in File; Quit stays in the system application menu.
         assertEquals(System.getProperty("os.name", "").startsWith("Mac")
-                ? List.of("Export PNG…", "-", "Settings…")
-                : List.of("Export PNG…", "-", "Settings…", "-", "Quit"), titles);
+                ? List.of("Export PNG…", "Journey Video…", "-", "Settings…")
+                : List.of("Export PNG…", "Journey Video…", "-", "Settings…", "-", "Quit"), titles);
         assertEquals(new javafx.scene.input.KeyCodeCombination(javafx.scene.input.KeyCode.COMMA,
                 javafx.scene.input.KeyCombination.SHORTCUT_DOWN),
                 fx(() -> command("File", SettingsWindow.MENU_TITLE).getAccelerator()));

@@ -74,6 +74,7 @@ final class MainMenuBar extends MenuBar {
     private boolean rendering = true;
     private FractalPreset currentFractal;
     private JuliaExplorer explorer;
+    private JourneyWindow journey;
     private MacJuliaSheet juliaSheet;
     private MacSettingsSheet settingsSheet;
     private final MenuItem fileSettings;
@@ -107,7 +108,10 @@ final class MainMenuBar extends MenuBar {
         // On macOS they move to the application menu once it can host them.
         fileSettings = command(SettingsWindow.MENU_TITLE, shortcut(KeyCode.COMMA), this::showSettings);
         // No Close Window: the single main window closes with the application (Quit).
-        Menu file = new Menu("File", null, export, new SeparatorMenuItem(), fileSettings);
+        Menu file = new Menu("File", null, export, command("Journey Video…", null, () -> {
+            if (closed || parameterSheetOpen()) return;
+            journey().show();
+        }), new SeparatorMenuItem(), fileSettings);
         if (!System.getProperty("os.name", "").startsWith("Mac")) {
             file.getItems().addAll(new SeparatorMenuItem(), command("Quit", shortcut(KeyCode.Q), this::requestWindowClose));
         }
@@ -253,6 +257,11 @@ final class MainMenuBar extends MenuBar {
     }
 
     SceneGalleryWindow gallery() { return gallery; }
+
+    JourneyWindow journey() {
+        if (journey == null) journey = new JourneyWindow(stage, fractalView::sceneSnapshot);
+        return journey;
+    }
 
     private void requestWindowClose() {
         var request = new javafx.stage.WindowEvent(stage, javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST);
@@ -439,6 +448,7 @@ final class MainMenuBar extends MenuBar {
         FractalDialogs.close(stage);
         sceneActions.close();
         gallery.close();
+        if (journey != null) journey.close();
         if (explorer != null) explorer.closeWithoutCommit();
         if (juliaSheet != null) juliaSheet.close();
         if (settingsSheet != null) settingsSheet.close();

@@ -1202,6 +1202,11 @@ editable work and does not resume an interrupted GIF or MP4 export.
 
 #### Journey video export
 
+[CPU GIF implementation and restart protocol](docs/architecture/JOURNEY_VIDEO.md)
+are available for review. Start acceptance with the fixed-palette two-view
+Mandelbrot move. Live editing, player checks, failure recovery on actual
+filesystems, cross-platform validation and 9.9 batch gates remain open.
+
 - [ ] **Journey video export:** author keyframes for view position/zoom and
   supported formula, Julia and palette parameters; configure duration, frame
   rate, output dimensions and quality. Define interpolation, exact deep-zoom
