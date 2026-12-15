@@ -1685,6 +1685,9 @@ to retry in the same panel. The path draft survives the pause.
 File → Journey Video… opens a modeless JavaFX editor with system decoration
 and platform file choosers. The editor follows the system light or dark
 appearance and accent color while open and refreshes both on reopening.
+On macOS its Open, Save As and Export GIF panels are standalone
+application-modal dialogs rather than sheets, because a sheet is much wider
+than the narrow editor. Windows and Linux keep the editor as the owner.
 Add Current View captures the main scene. Escape
 or close during export requests cancellation. Closing the main window also
 cancels the job. See [Journey video](../architecture/JOURNEY_VIDEO.md) for
