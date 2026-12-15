@@ -28,6 +28,10 @@ public record FractalDestination(String name, Viewport viewport) {
                     point("Little Ship", "-1.75", "0.035", "0.09"),
                     point("Ship Detail", "-1.7443359375", "0.017451171875", "0.008"),
                     point("Coastal Ridges", "-0.75", "1.15", "0.3"));
+            case NEWTON_CUBIC_V1 -> List.of(
+                    point("Central Junction", "0", "0", "0.8"),
+                    point("Western Junction", "-0.7937005259840997", "0", "0.25"),
+                    point("Upper Junction", "0.3968502629920499", "0.6873648184993013", "0.08"));
             case TRICORN -> List.of(
                     point("Western Branch", "-1.25", "0", "0.625"),
                     point("Western Miniature", "-1.756", "0", "0.1"),

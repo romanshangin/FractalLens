@@ -1,5 +1,6 @@
 package com.shangin.fractal.ui;
 
+import com.shangin.fractal.coloring.OrbitTrap;
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.controller.FractalRenderController;
 import com.shangin.fractal.controller.RenderStatus;
@@ -595,6 +596,52 @@ class FractalResizeFxTest {
             assertEquals(new CoordinateText("0", "0", "1"), fx(view::coordinateText));
         } finally {
             fx(() -> { view.close(); return null; });
+        }
+    }
+
+    @Test
+    void switchingNewtonTrapsReplacesTheDisplayedFrame() throws Exception {
+        var view = fx(() -> new FractalView(FractalPreset.NEWTON_CUBIC_V1, PalettePreset.ICE, true));
+        var surface = fx(() -> (FractalSurface) view.getChildrenUnmodifiable().getFirst());
+        try {
+            changeView(view, surface, () -> { view.resize(1280, 800); view.layout(); });
+            int[] previous = pixels(surface);
+            for (var trap : OrbitTrap.values()) {
+                if (trap == OrbitTrap.NONE) continue;
+                changeView(view, surface, () -> view.setOrbitTrap(trap));
+                int[] current = pixels(surface);
+                assertFalse(java.util.Arrays.equals(previous, current), trap.toString());
+                assertEquals(100, java.util.Arrays.stream(current).distinct().limit(100).count(), trap.toString());
+                previous = current;
+            }
+        } finally {
+            fx(() -> { view.close(); return null; });
+        }
+    }
+
+    @Test
+    void newtonResetRestoresEveryPixelAfterSupersedingAnotherFormula() throws Exception {
+        var view = fx(() -> new FractalView(FractalPreset.NEWTON_CUBIC_V1, PalettePreset.ICE, true));
+        var surface = fx(() -> (FractalSurface) view.getChildrenUnmodifiable().getFirst());
+        var stage = fx(Stage::new);
+        try {
+            changeView(view, surface, () -> {
+                stage.setScene(new Scene(view, 1280, 800));
+                stage.show();
+            }, 30);
+            int[] home = pixels(surface);
+            assertTrue(java.util.Arrays.stream(home).distinct().limit(20).count() == 20);
+            changeView(view, surface, () -> view.goTo(new Viewport("0", "0", "0.8")), 30);
+            assertFalse(java.util.Arrays.equals(home, pixels(surface)));
+            changeView(view, surface, () -> {
+                view.setFractal(FractalPreset.MULTIBROT_CUBIC);
+                view.setFractal(FractalPreset.NEWTON_CUBIC_V1);
+                view.resetView();
+            }, 30);
+            assertEquals(FractalPreset.NEWTON_CUBIC_V1, fx(view::sceneSnapshot).fractal());
+            assertArrayEquals(home, pixels(surface));
+        } finally {
+            fx(() -> { view.close(); stage.close(); return null; });
         }
     }
 

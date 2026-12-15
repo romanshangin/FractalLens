@@ -60,7 +60,9 @@ final class BaselineFixtures {
             throw new IllegalArgumentException("Matrix dimensions must be 65..4096");
         }
         List<Fixture> fixtures = new ArrayList<>();
-        for (FractalPreset preset : FractalPreset.values()) {
+        // Preserve the published matrix independently of later additions to the menu.
+        for (FractalPreset preset : List.of(FractalPreset.MANDELBROT, FractalPreset.JULIA,
+                FractalPreset.MULTIBROT_CUBIC, FractalPreset.BURNING_SHIP, FractalPreset.TRICORN)) {
             fixtures.add(single(preset.name().toLowerCase(Locale.ROOT) + "-overview",
                     step("render", preset, preset.defaultViewport(), width, height, 300)));
         }

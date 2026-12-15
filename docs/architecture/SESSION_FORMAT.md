@@ -103,6 +103,31 @@ Decimal viewport values are strings so parsing never passes through binary
 floating point. Enum values use stable Java enum identifiers rather than
 display labels. Colors use `#AARRGGBB` strings.
 
+The fixed Newton preset uses the versioned name `NEWTON_CUBIC_V1` in
+schema 2, bookmarks, remembered views and the formula cache key. No new
+mutable fields are needed. Older readers reject the unknown preset. Keep this
+identity tied to the following definition if other polynomials are added.
+
+- The pixel is z₀ for z³ − 1. Iterate (2z + 1/z²)/3 in CPU binary64.
+  Check z₀ and every result through the configured iteration limit against
+  1 and −1/2 ± i√3/2, with inclusive Euclidean radius 1e−8. Stop unresolved
+  at |z|² ≤ 1e−300 before taking a reciprocal, or at the step limit.
+- Resolved samples use the palette mask. The smooth-value plane stores
+  4, 48 or 92 (real, upper, lower) plus 36n/(n+8) for n completed steps.
+  This separates the three bands at default scale and offset. Unresolved
+  samples use the interior color. Histogram coloring redistributes the
+  same values. Custom gradients and cycling can merge shades.
+- Orbit traps override basin colors with the minimum distance over eligible
+  visits. Always include z₀. Point uses the whole orbit. For later visits,
+  Cross excludes the closed disk of radius 0.25 around 1, and Unit circle
+  excludes such disks around all three roots. This keeps the final approach
+  to a root on the trap from flattening the basin. The radius enters the
+  formula cache key only for Cross and Unit circle.
+- The normal iteration settings control the step budget. Reset View fits a
+  3 × 3 square centered at zero. Standard AA and PNG use the same samples,
+  without distance estimates or conjugate row copying. The direct precision
+  gate applies. There is no Newton deep-zoom or GPU backend.
+
 Version 1 remains readable: preset palette stops, histogram/traps off, regular
 refined AA. Reject future versions/invalid required values without partial application.
 
