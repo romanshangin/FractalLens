@@ -411,14 +411,16 @@ final class MainMenuBar extends MenuBar {
     private Menu editMenu() {
         undo = command("Undo", shortcut(KeyCode.Z), () -> {
             TextInputControl input = focusedTextInput();
+            JuliaVideoPathEditor path = focusedPath();
             if (input != null) input.undo();
-            else if (focusedPath() != null) focusedPath().undo();
+            else if (path != null) path.undo();
             else fractalView.undoScene();
         });
         redo = command("Redo", shortcut(KeyCode.Z, KeyCombination.SHIFT_DOWN), () -> {
             TextInputControl input = focusedTextInput();
+            JuliaVideoPathEditor path = focusedPath();
             if (input != null) input.redo();
-            else if (focusedPath() != null) focusedPath().redo();
+            else if (path != null) path.redo();
             else fractalView.redoScene();
         });
         MenuItem cut = textCommand("Cut", KeyCode.X, TextInputControl::cut);
