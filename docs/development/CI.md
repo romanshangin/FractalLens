@@ -16,6 +16,10 @@ and the existing Maven cache are used. The macOS/Windows command is:
 ./mvnw --batch-mode --no-transfer-progress -Dfractal.gpu.enabled=false clean test
 ```
 
+Before Maven tests, the Ubuntu job runs the [roadmap checks](../../scripts/README.md#roadmap-checks)
+and their unit tests through the Bash log wrapper. Every run checks the queue
+and local links, so a heading change outside the roadmap is covered too.
+
 `ci.yml` also runs the task orchestrator tests on Ubuntu with Node.js 24 in a
 separate `orchestrator` job.
 

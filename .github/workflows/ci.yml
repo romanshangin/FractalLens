@@ -36,6 +36,12 @@ jobs:
         shell: bash
         run: bash scripts/ci/test-run-ci-tests
 
+      - name: Validate roadmap and its checker
+        shell: bash
+        run: |
+          bash scripts/ci/run-ci-tests python3 -m unittest discover -s scripts/quality -p 'test_check_roadmap.py'
+          bash scripts/ci/run-ci-tests python3 scripts/quality/check_roadmap.py
+
       - name: Run tests
         shell: bash
         run: >-

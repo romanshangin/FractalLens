@@ -10,7 +10,7 @@ Run from the repository root unless a tool specifies otherwise. Tools/tests by f
 | `macos/` | AppKit (`libfractal-menu.dylib`) and AVFoundation MP4 (`libfractal-video.dylib`) bridge builds, development launcher | `build-macos-menu`, `macos-java` |
 | `packaging/` | Runtime installers, package contracts and application icon generation | `package_runtime.py`, `build_app_icon.py` |
 | `publication/` | Redaction, public-data policy, secret scanning and benchmark allowlist | `privacy.py`, `check_public_data.py`, `check_secrets.py`, `install-gitleaks` |
-| `quality/` | Qodana bootstrap and report acceptance | `prepare-qodana`, `check_qodana.py` |
+| `quality/` | Roadmap validation, Qodana bootstrap and report acceptance | `check_roadmap.py`, `prepare-qodana`, `check_qodana.py` |
 
 Node metadata/TypeScript configuration: `orchestration/`. Install development types:
 
@@ -92,3 +92,25 @@ retain original paths/hashes. `prepare_baseline_build.py` passes
 benchmark drivers (older revisions ignore it) and selects current/legacy
 native helpers by revision; moving tools neither changes snapshot identity nor
 reruns measurements.
+
+## Roadmap checks
+
+Run `python3 scripts/quality/check_roadmap.py` in a Git checkout with Python
+3.9 or later. It checks the 500-line limit and the [execution table](../ROADMAP.md#execution-order).
+Keep the table contiguous with its existing header and separator. Each row
+has six fields in order.
+
+| Field | Rule |
+| --- | --- |
+| ID | Unique active ID starting with an uppercase letter. Use uppercase letters and digits with optional dots or hyphens between groups. |
+| Milestone | M1 through M6. Update the checker when adding milestones. |
+| Priority | High, Normal or Later. Table order breaks ties. |
+| Status | Planned, In progress, Implemented or Blocked. Move completed and deferred work out of the queue. |
+| Depends on | Comma-separated active IDs or `-`. Cycles and unknown IDs fail validation. |
+| Next action | Link to the owning criteria and describe the next observable outcome. |
+
+The checker resolves inline Markdown links in the root roadmap and
+`docs/roadmap/`, plus links into them from other tracked and non-ignored
+Markdown files. Use relative paths, ATX headings and simple inline links.
+It skips web requests, fenced examples and unrelated links. Reviewers still
+check that the linked content supports each status and dependency.

@@ -72,12 +72,19 @@ new experiments separately with environment, inputs, code state and decision.
 ## Roadmap maintenance
 
 - Keep `ROADMAP.md` at **500 lines or fewer**, including blanks. Check with
-  `awk 'END { print NR; exit (NR > 500) }' ROADMAP.md` before handoff.
+  `python3 scripts/quality/check_roadmap.py` before handoff.
   Move detail to the owning document before exceeding the limit. Preserve
   readable wrapping and every requirement.
 - Keep the milestone, execution order, short next actions and active feature
   criteria in the root file. Follow the linked plan before selecting work.
   Keep one authoritative checklist per task. Link to it from the queue.
+- Use one execution row per independently scheduled task. Keep its ID stable,
+  assign a milestone, priority and status, list outstanding prerequisite IDs
+  and link the next action to its goal, scope and acceptance criteria.
+  Use separate checklist items for independently verifiable outcomes.
+  Resolve dependencies when their required scope passes and remove references
+  to retired rows. Record platform-specific blockers in the linked plan.
+  See [queue format](scripts/README.md#roadmap-checks).
 - Move deferred proposals to the backlog and detailed experiments to the
   performance plan. Keep protocols and results in `benchmarks/` and current
   product contracts in their architecture or platform documents.
