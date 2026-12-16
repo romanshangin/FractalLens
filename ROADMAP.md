@@ -35,7 +35,6 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| UX-10 | M1 | High | Implemented | - | [Julia projects](docs/roadmap/ACCEPTANCE.md#julia-projects) — save, cancel, reopen and recover the draft. |
 | EXPLORE | M1 | High | Implemented | - | [Exploration](docs/roadmap/ACCEPTANCE.md#exploration-acceptance) — resolve Live Julia timing and CPU fallback, then review gallery and histogram evidence. |
 | P1.7 | M1 | High | Implemented | - | [Metal](docs/roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) — check Spaces return, thumbnail, partial swipe and intermediate AA on enlargement. |
 | UX-11 | M2 | High | Planned | - | [Path history](#proposed-julia-editor-work) — undo a drag as one edit and restore selection. |
@@ -62,7 +61,8 @@ is available. Track P1.7 installation, minimum OS, displays and other hosts,
 and [GPU hardware checks (8.7–8.8)](docs/roadmap/PERFORMANCE.md#8-gpu-residency-and-platform-acceptance) independently. For
 [Julia video acceptance](docs/roadmap/ACCEPTANCE.md#julia-video-acceptance), verify GIF-only export on
 Windows and Linux and compare Fast GPU draft output on additional devices.
-Repeat [JOURNEY acceptance](docs/roadmap/ACCEPTANCE.md#journey-video-export)
+Repeat [UX-10 project checks](docs/roadmap/ACCEPTANCE.md#julia-projects) and
+[JOURNEY acceptance](docs/roadmap/ACCEPTANCE.md#journey-video-export)
 on Windows and Linux. The Mac results include player timing limitations.
 Keep final CI tied to the reviewed commit. Local results apply only to the
 tested configuration.
