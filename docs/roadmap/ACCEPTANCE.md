@@ -5,14 +5,6 @@
 Keep a check open until the required evidence covers its stated scope.
 Hardware availability can limit a result to one platform.
 
-## Automated coverage and remaining Mac checks
-
-Use the checklists below for the remaining visible behavior and recovery checks.
-
-| Feature | Automated coverage | Still needs direct observation |
-| --- | --- | --- |
-| UX-10 | [JuliaVideoProjectTest](../../src/test/java/com/shangin/fractal/ui/JuliaVideoProjectTest.java) checks initial names, suffix handling, retry cancellation, project round trips and invalid projects. | Observe the native panel’s final name and confirm the draft survives cancellation and restart. |
-
 ## Journey video export
 
 **JOURNEY.** [Mac results and reproduction steps](COMPLETED.md#journey-video-on-macos)
@@ -36,17 +28,16 @@ for future optimizations.
 
 ## Julia projects
 
-- [ ] **UX-10. Save and reopen animation projects.** Version the scene, ordered
-  points, playback, timing and export settings. Test reopening after restart,
-  recovery of unsaved work and invalid files without losing the current draft.
-  Implemented, pending acceptance. The Path **Project** menu saves and opens
-  [editable projects](../architecture/JULIA_VIDEO_JOB.md#editable-projects),
-  restores the previous draft and recovers work from normal window close.
-  The restart test closes the last window and reads the recovery file in a
-  fresh application JVM. In the native panels, confirm a single `.fljp`
-  suffix on the default save and correct an invalid suffix. Cancel both
-  dialogs and try an invalid project without losing the draft. Reopen a
-  saved project after restart and compare the path and settings.
+**UX-10. Save and reopen animation projects.** The development Mac passed
+the [project checks](COMPLETED.md#julia-projects-on-macos). Repeat them with
+each platform's file choosers and session storage. Check a single `.fljp`
+suffix, invalid name correction, cancellation and damaged files without
+losing the draft. After restart compare the saved scene, ordered points,
+selection, playback, timing and export settings with the original, then
+check recovery of unsaved work separately.
+
+- [ ] **Windows.** Run the project checks on Windows.
+- [ ] **Linux.** Run the project checks in a graphical Linux session.
 
 ## Exploration acceptance
 

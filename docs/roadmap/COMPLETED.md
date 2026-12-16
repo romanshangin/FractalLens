@@ -16,8 +16,8 @@ Evidence selection and archive limits follow the
 - [Metal](#metal-acceptance-already-recorded-p17-partial)
 - [Exploration](#4-exploration-and-comparison-workflows)
 - [Render persistence](#51-completed-render-retention-and-persistence-p27)
-- [Julia video](#animation-and-video-export), [Mac acceptance](#julia-video-acceptance)
-  and [UX-1–9](#explore-julia-and-animation-export-ux)
+- [Julia video](#animation-and-video-export), [Mac acceptance](#julia-video-acceptance),
+  [UX-1–9](#explore-julia-and-animation-export-ux) and [UX-10](#julia-projects-on-macos)
 - [Newton](#newton)
 - [Maintenance](#codebase-maintenance)
 
@@ -1054,6 +1054,35 @@ the FX and unit tests. Windows and Linux were not checked.
   dialogs show a main-view framing guide. Accepted: frame 30 of a decoded
   640 × 360 GIF matched the view scrubbed to 1.500 s; a 300 × 300 custom size
   shaded the sides, and an invalid size hid the guide.
+
+### Julia projects on macOS
+
+- [x] **UX-10. Save and reopen animation projects (M1, 2026-12-15).**
+  Checked [editable projects v1](../architecture/JULIA_VIDEO_JOB.md#editable-projects)
+  on macOS 27.2.1 arm64 with Oracle JDK 26.0.1 at `82d7c6f`. Used an isolated
+  user profile (`user.home`) for both application launches.
+
+1. In Julia → Render → Explore Julia Parameters → Path, add two distinct
+   points. Leave the second selected, choose One way, 7.25 seconds at 30 fps
+   and enable Slow near boundary. Cancel Save Project As, then save with
+   the default name. The path survived cancellation. The native panel wrote
+   `Julia.fljp` with one suffix.
+2. Save again as `Orbit.FLJP`. The editor rejected the name and offered
+   `Orbit.fljp` in the same folder. Confirming produced a byte-identical copy.
+3. Change duration to 9.5 seconds without saving. Cancel Open Project,
+   open a file containing only `invalid` and a newline, then select the valid
+   file and cancel replacement. The damaged file triggered an error. All
+   three operations kept both points, selection, slowdown and 9.5 seconds.
+4. Close the map, quit and relaunch. Recover Last Session restored 9.5 seconds.
+   Open Project restored 7.25 seconds with point 2 selected and slowdown on.
+   Saving again under a new name reproduced the original bytes. Restore
+   Previous Project returned to 9.5 seconds.
+
+Seven [project tests](../../src/test/java/com/shangin/fractal/ui/JuliaVideoProjectTest.java)
+passed, including non-default GIF and MP4 settings and incomplete edits.
+The [two-JVM restart test](../../src/test/java/com/shangin/fractal/ui/JuliaProjectRestartFxTest.java)
+and [projectRecoveryAcrossWindowsAndRestorePreviousDuringPreview](../../src/test/java/com/shangin/fractal/ui/JuliaGpuModeFxTest.java)
+also passed. [Other platforms](ACCEPTANCE.md#julia-projects) remain open.
 
 ## Newton
 
