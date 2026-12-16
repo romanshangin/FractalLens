@@ -27,19 +27,36 @@ in table order. Record blocked checks and pending owner decisions separately,
 leave their boxes open and continue with independent work. Reuse automated results only under the
 [project evidence rules](docs/development/TASK_ORCHESTRATOR.md).
 
-| Priority | Scope | Next action |
-| --- | --- | --- |
-| High | [Newton](docs/roadmap/ACCEPTANCE.md#newton) | Check basin and orbit-trap colors on the development Mac, then navigation, AA and PNG. |
-| High | [Journey video](docs/roadmap/ACCEPTANCE.md#journey-video-export) | Check the standalone macOS file panels, then play and resume a two-view Mandelbrot export. |
-| High | [Julia projects (UX-10)](docs/roadmap/ACCEPTANCE.md#julia-projects) | Check native save, cancel, reopen and draft recovery. |
-| High | [Exploration acceptance](docs/roadmap/ACCEPTANCE.md#exploration-acceptance) | Resolve Live Julia timing and CPU fallback decisions, then review gallery and histogram evidence. Map click speed passed on the development Mac. |
-| High | [Metal (P1.7)](docs/roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) | Run controlled Spaces checks (return, Mission Control thumbnail, partial swipe), inspect intermediate AA on enlargement and reconcile the local checklist. |
-| High | [Julia path editing (UX-11–12)](#proposed-julia-editor-work) | Add path undo and redo first, then make keyframe ordering operations undoable. |
-| Normal | [Julia timing and export (UX-13–16)](#proposed-julia-editor-work) | Add segment timing, drag recording, full-quality frame preview and export estimates in order. |
-| Normal | [Comparison mode](#comparison-mode) | Establish two independent views with shared resource limits before linking cameras. |
-| Later | [Additional 2D fractals](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) | Start with Burning Ship Julia, then Nova and Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
-| Later | [Performance research](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) | Select a measured bottleneck and refresh the baseline before the first experiment. |
-| Later | [3D fractals](docs/roadmap/BACKLOG.md#62-3d-fractals) | Define the 3D camera and rendering contract before Mandelbulb or Mandelbox. |
+Milestones group outcomes. Table order sets priority across milestones.
+M1 stabilizes existing features on the development Mac. M2 covers the Julia
+animation editor, M3 comparison, M4 additional 2D families, M5 measured
+performance improvements and M6 the 3D foundation. Hardware checks run in
+parallel when equipment becomes available.
+
+| ID | Milestone | Priority | Status | Depends on | Next action |
+| --- | --- | --- | --- | --- | --- |
+| NEWTON | M1 | High | Implemented | - | [Newton](docs/roadmap/ACCEPTANCE.md#newton) — inspect trap detail, navigation, AA and PNG at window size. |
+| JOURNEY | M1 | High | Implemented | - | [Journey](docs/roadmap/ACCEPTANCE.md#journey-video-export) — verify native panels, playback and recovery on disk. |
+| UX-10 | M1 | High | Implemented | - | [Julia projects](docs/roadmap/ACCEPTANCE.md#julia-projects) — save, cancel, reopen and recover the draft. |
+| EXPLORE | M1 | High | Implemented | - | [Exploration](docs/roadmap/ACCEPTANCE.md#exploration-acceptance) — resolve Live Julia timing and CPU fallback, then review gallery and histogram evidence. |
+| P1.7 | M1 | High | Implemented | - | [Metal](docs/roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) — check Spaces return, thumbnail, partial swipe and intermediate AA on enlargement. |
+| UX-11 | M2 | High | Planned | - | [Path history](#proposed-julia-editor-work) — undo a drag as one edit and restore selection. |
+| UX-12 | M2 | High | Planned | UX-11 | [Keyframes](#proposed-julia-editor-work) — make reordering undoable. |
+| UX-13 | M2 | Normal | Planned | - | [Timing](#proposed-julia-editor-work) — align preview and export by segment. |
+| UX-14 | M2 | Normal | Planned | - | [Recording](#proposed-julia-editor-work) — turn a drag into editable points. |
+| UX-15 | M2 | Normal | Planned | - | [Frame preview](#proposed-julia-editor-work) — compare at export quality. |
+| UX-16 | M2 | Normal | Planned | - | [Estimates](#proposed-julia-editor-work) — show time and storage needs. |
+| COMPARE | M3 | Normal | Planned | - | [Comparison](#comparison-mode) — bound resources for two independent views before linking cameras. |
+| FRACTALS-2D | M4 | Later | Planned | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — start with Burning Ship Julia, then Nova and Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
+| PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
+| FRACTALS-3D | M6 | Later | Planned | - | [3D families](docs/roadmap/BACKLOG.md#62-3d-fractals) — define the camera and rendering contract before Mandelbulb or Mandelbox. |
+
+**Reading the queue.** Planned work is ready to start once its prerequisites
+are met. In progress means development has started. Implemented means the
+feature still needs acceptance. Skip Blocked work until its linked blocker
+clears. Deferred proposals belong in the backlog and Completed work in the
+history. A dash means no outstanding queue dependency. Follow the linked
+criteria for technical gates and platform exceptions.
 
 **Hardware and release checks.** Run when the required environment or candidate
 is available. Track P1.7 installation, minimum OS, displays and other hosts,
