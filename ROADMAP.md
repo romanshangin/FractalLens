@@ -37,7 +37,7 @@ parallel when equipment becomes available.
 | --- | --- | --- | --- | --- | --- |
 | EXPLORE | M1 | High | Implemented | - | [Exploration](docs/roadmap/ACCEPTANCE.md#exploration-acceptance) — resolve Live Julia timing and CPU fallback, then review gallery and histogram evidence. |
 | P1.7 | M1 | High | Implemented | - | [Metal](docs/roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) — check Spaces return, thumbnail, partial swipe and intermediate AA on enlargement. |
-| UX-11 | M2 | High | Planned | - | [Path history](#proposed-julia-editor-work) — undo a drag as one edit and restore selection. |
+| UX-11 | M2 | High | Implemented | - | [Path history](docs/roadmap/ACCEPTANCE.md#julia-path-history) — check drag grouping, selection and focus routing. |
 | UX-12 | M2 | High | Planned | UX-11 | [Keyframes](#proposed-julia-editor-work) — make reordering undoable. |
 | UX-13 | M2 | Normal | Planned | - | [Timing](#proposed-julia-editor-work) — align preview and export by segment. |
 | UX-14 | M2 | Normal | Planned | - | [Recording](#proposed-julia-editor-work) — turn a drag into editable points. |
@@ -82,8 +82,6 @@ for each change.
 
 **High priority**
 
-- [ ] **UX-11. Undo and redo path edits.** Group a drag into one edit. Restore
-  selection after point edits and Clear Path. Keep scene and text undo independent.
 - [ ] **UX-12. Reorder keyframes.** Insert, duplicate, move and reverse points.
   Allow a new starting point on closed paths. Check selection and playback order.
 

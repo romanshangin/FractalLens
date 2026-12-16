@@ -182,6 +182,7 @@ final class MainMenuBar extends MenuBar {
                             juliaClickSpeed = speed;
                             juliaClickSpeedChanged.accept(speed);
                         });
+                        explorer.setOnHistoryChanged(this::updateHistoryAvailability);
                         explorer.show();
                         fractalView.startJuliaExplorerRender();
                         juliaGpu.setSelected(fractalView.juliaGpu());
@@ -411,11 +412,13 @@ final class MainMenuBar extends MenuBar {
         undo = command("Undo", shortcut(KeyCode.Z), () -> {
             TextInputControl input = focusedTextInput();
             if (input != null) input.undo();
+            else if (focusedPath() != null) focusedPath().undo();
             else fractalView.undoScene();
         });
         redo = command("Redo", shortcut(KeyCode.Z, KeyCombination.SHIFT_DOWN), () -> {
             TextInputControl input = focusedTextInput();
             if (input != null) input.redo();
+            else if (focusedPath() != null) focusedPath().redo();
             else fractalView.redoScene();
         });
         MenuItem cut = textCommand("Cut", KeyCode.X, TextInputControl::cut);
@@ -515,11 +518,24 @@ final class MainMenuBar extends MenuBar {
         }
     }
 
+    private JuliaVideoPathEditor focusedPath() {
+        return explorer == null ? null : explorer.focusedPath();
+    }
+
     private void updateHistoryAvailability() {
         TextInputControl input = focusedTextInput();
         observeTextInput(input);
-        undo.setDisable(input != null ? !input.isEditable() || !input.isUndoable() : !fractalView.canUndo());
-        redo.setDisable(input != null ? !input.isEditable() || !input.isRedoable() : !fractalView.canRedo());
+        JuliaVideoPathEditor path = focusedPath();
+        if (input != null) {
+            undo.setDisable(!input.isEditable() || !input.isUndoable());
+            redo.setDisable(!input.isEditable() || !input.isRedoable());
+        } else if (path != null) {
+            undo.setDisable(!path.canUndo());
+            redo.setDisable(!path.canRedo());
+        } else {
+            undo.setDisable(!fractalView.canUndo());
+            redo.setDisable(!fractalView.canRedo());
+        }
     }
 
     private static MenuItem textCommand(String title, KeyCode key, Consumer<TextInputControl> action) {

@@ -66,6 +66,8 @@ final class JuliaVideoPathEditor {
     private final Button remove = new Button("Remove");
     private final JuliaKeyframeFields coordinates;
     private final Label guidance = new Label();
+    private final Button undo = historyButton("↶", "Undo", "undo");
+    private final Button redo = historyButton("↷", "Redo", "redo");
     private final Button clear = new Button("Clear Path");
     private final ChoiceBox<JuliaVideoPath.Playback> mode = new ChoiceBox<>();
     private final CheckBox slowdown = new CheckBox("Slow near boundary");
@@ -140,7 +142,7 @@ final class JuliaVideoPathEditor {
         add.setId("julia-video-add-current");
         add.setTooltip(new Tooltip("Append the current Julia parameters."));
         add.setOnAction(event -> {
-            dragging = false;
+            release();
             draft.add(view.sceneSnapshot().juliaParameters());
             refresh();
             requestKeyframe(true);
@@ -201,14 +203,14 @@ final class JuliaVideoPathEditor {
 
         var spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        var options = new HBox(8, slowdown, spacer, clear);
+        var options = new HBox(6, slowdown, spacer, undo, redo, clear);
         options.setAlignment(Pos.CENTER_LEFT);
         export.getStyleClass().add("primary");
         var projects = view.juliaProjects.menu(() -> exportWindow.project(view.sceneSnapshot()), project -> {
             if (!active) return;
             view.juliaProjects.replace(exportWindow.project(view.sceneSnapshot()), project,
                     view::applyProjectScene, exportWindow);
-            dragging = false;
+            release();
             mode.setValue(draft.playback());
             slowdown.setSelected(draft.boundarySlowdown());
             duration.setText(draft.duration());
@@ -230,6 +232,8 @@ final class JuliaVideoPathEditor {
                 new JuliaVideoExportWindow.JobSnapshot(view.sceneSnapshot(), path, timing(),
                         view.juliaVideoDraftGpu())));
         remove.setOnAction(event -> removeSelected());
+        undo.setOnAction(event -> undo());
+        redo.setOnAction(event -> redo());
         clear.setOnAction(event -> confirmClear());
         // Only the latest editor of the draft follows timing accepted in the export settings.
         draft.setOnTimingChanged(this::loadTiming);
@@ -265,7 +269,7 @@ final class JuliaVideoPathEditor {
         this.active = active;
         if (!active) stop(true);
         else view.juliaProjects.remember(view.sceneSnapshot());
-        dragging = false;
+        release();
         show(active);
     }
 
@@ -284,7 +288,7 @@ final class JuliaVideoPathEditor {
     }
 
     private void select(int index) {
-        dragging = false;
+        release();
         draft.select(index);
         refresh();
         requestKeyframe(true);
@@ -293,12 +297,14 @@ final class JuliaVideoPathEditor {
     void press(double x, double y) {
         if (isPreviewing() || draft.edit() != null) return;
         int hit = hit(x, y);
+        release();
+        if (hit < 0 && draft.size() >= JuliaVideoPath.MAX_POINTS) return;
         if (hit >= 0) draft.select(hit);
-        else if (draft.size() < JuliaVideoPath.MAX_POINTS) draft.add(JuliaExplorer.point(x, y));
-        else return;
+        draft.beginDrag();
+        dragging = true;
+        if (hit < 0) draft.add(JuliaExplorer.point(x, y));
         refresh();
         requestKeyframe(true);
-        dragging = true;
         anchor = draft.point(draft.selected());
         pressX = x;
         pressY = y;
@@ -317,15 +323,47 @@ final class JuliaVideoPathEditor {
     }
 
     void release() {
+        if (!dragging) return;
         dragging = false;
+        draft.endDrag();
+        updateHistoryButtons();
+        contentChanged.run();
+    }
+
+    private static Button historyButton(String symbol, String action, String id) {
+        var button = new Button(symbol);
+        button.setId("julia-video-" + id);
+        button.setAccessibleText(action + " path edit");
+        button.setTooltip(new Tooltip(button.getAccessibleText()));
+        return button;
+    }
+
+    boolean canUndo() { return !details.isDisabled() && !isPreviewing() && draft.canUndo(); }
+    boolean canRedo() { return !details.isDisabled() && !isPreviewing() && draft.canRedo(); }
+
+    void undo() {
+        if (!canUndo()) return;
+        draft.undo();
+        refresh();
+        requestKeyframe(true);
+    }
+
+    void redo() {
+        if (!canRedo()) return;
+        draft.redo();
+        refresh();
+        requestKeyframe(true);
+    }
+
+    private void updateHistoryButtons() {
+        undo.setDisable(isPreviewing() || !draft.canUndo());
+        redo.setDisable(isPreviewing() || !draft.canRedo());
     }
 
     void removeSelected() {
         if (draft.selected() < 0 || isPreviewing() || draft.edit() != null) return;
-        int index = draft.selected();
+        release();
         draft.removeSelected();
-        draft.select(Math.min(index, draft.size() - 1));
-        dragging = false;
         refresh();
         requestKeyframe(true);
     }
@@ -333,7 +371,7 @@ final class JuliaVideoPathEditor {
     /** Asks before clearing a nonempty path; cancelling keeps every keyframe and the selection. */
     private void confirmClear() {
         if (draft.isEmpty() || isPreviewing()) return;
-        dragging = false;
+        release();
         var dialog = clearDialog(clear.getScene().getWindow());
         dialog.setOnHidden(event -> {
             if (dialog.getResult() != null && dialog.getResult().getButtonData() == ButtonBar.ButtonData.YES) {
@@ -359,8 +397,8 @@ final class JuliaVideoPathEditor {
 
     void clearPath() {
         if (isPreviewing()) return;
+        release();
         draft.clearPoints();
-        dragging = false;
         refresh();
         requestKeyframe(true);
     }
@@ -467,7 +505,7 @@ final class JuliaVideoPathEditor {
 
     private void updateControls() {
         previewTiming = validateTiming();
-        if (draft.edit() != null) dragging = false;
+        if (draft.edit() != null) release();
         boolean locked = isPreviewing() || draft.edit() != null;
         coordinates.setDisable(isPreviewing() || draft.selected() < 0);
         previous.setDisable(locked || draft.selected() <= 0);
@@ -491,6 +529,7 @@ final class JuliaVideoPathEditor {
         slowdown.setDisable(isPreviewing());
         duration.setDisable(isPreviewing());
         remove.setDisable(draft.selected() < 0 || locked);
+        updateHistoryButtons();
         clear.setDisable(draft.isEmpty() || locked);
         contentChanged.run();
     }
@@ -546,7 +585,7 @@ final class JuliaVideoPathEditor {
     }
 
     private void preparePreview(PreviewTiming validated) {
-        dragging = false;
+        release();
         // A keyframe not yet submitted would follow the preview's first frame. Replace a keyframe
         // frame in flight with that first frame now, so it cannot appear once playback starts.
         keyframe = null;
@@ -671,7 +710,8 @@ final class JuliaVideoPathEditor {
     }
 
     /**
-     * Ends keyframe display and playback. Returns whether the main view may show a frame of the
+     * Ends keyframe display and playback. A main-view render can interrupt display while the
+     * pointer is still dragging a point. Only the gesture owner ends that edit. Returns whether the main view may show a frame of the
      * draft and need restoration; with {@code restore}, restores the committed scene itself.
      */
     boolean stop(boolean restore) {

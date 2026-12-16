@@ -74,6 +74,7 @@ final class JuliaExplorer extends Stage {
     private final FractalView view;
     private final Pane map;
     private final JuliaVideoPathEditor pathEditor;
+    private Runnable historyChanged = () -> {};
     private final Circle marker = new Circle(5, Color.ORANGERED);
     private final Label realCoordinate = new Label();
     private final Label imaginaryCoordinate = new Label();
@@ -250,7 +251,10 @@ final class JuliaExplorer extends Stage {
         setX(owner.getX() + 20);
         setY(owner.getY() + 60);
         updateLayout();
-        pathEditor.setOnContentChanged(this::fitHeight);
+        pathEditor.setOnContentChanged(() -> {
+            fitHeight();
+            historyChanged.run();
+        });
         modes.selectedToggleProperty().addListener((observable, before, after) -> {
             if (after == null || pathMode.isSelected() == pathEditor.isActive()) return;
             if (pathMode.isSelected()) {
@@ -262,6 +266,7 @@ final class JuliaExplorer extends Stage {
                 }
             }
             pathEditor.setActive(pathMode.isSelected());
+            historyChanged.run();
             mapHelp.setText(pathEditor.isActive() ? PATH_HELP : EXPLORE_HELP);
             updateLayout();
             fitHeight();
@@ -322,10 +327,15 @@ final class JuliaExplorer extends Stage {
                 else if (!pathEditor.revertPendingEdit()) close();
                 e.consume();
             } else if (!isPaused() && pathEditor.isActive()
-                    && !(getScene().getFocusOwner() instanceof javafx.scene.control.TextInputControl)
-                    && (e.getCode() == KeyCode.DELETE || e.getCode() == KeyCode.BACK_SPACE)) {
-                pathEditor.removeSelected();
-                e.consume();
+                    && !(getScene().getFocusOwner() instanceof javafx.scene.control.TextInputControl)) {
+                if (e.getCode() == KeyCode.DELETE || e.getCode() == KeyCode.BACK_SPACE) {
+                    pathEditor.removeSelected();
+                    e.consume();
+                } else if (e.getCode() == KeyCode.Z && e.isShortcutDown() && !e.isAltDown()) {
+                    if (e.isShiftDown()) pathEditor.redo();
+                    else pathEditor.undo();
+                    e.consume();
+                }
             }
         });
         Thread thumbnailLoader = Thread.ofVirtual().unstarted(this::loadThumbnail);
@@ -345,6 +355,7 @@ final class JuliaExplorer extends Stage {
             setAlwaysOnTop(false);
             thumbnailLoader.interrupt();
             timer.stop();
+            pathEditor.release();
             boolean restorePreview = pathEditor.stop(false);
             view.setJuliaExplorer(null);
             if (restorePreview && owner.isShowing()) view.restoreAfterJuliaVideoPreview();
@@ -502,11 +513,21 @@ final class JuliaExplorer extends Stage {
         boolean paused = reason != null;
         if (paused) pauseReason.setText(reason);
         if (paused == pauseReason.isVisible()) return;
+        if (paused) pathEditor.release();
         pauseReason.setVisible(paused);
         map.setDisable(paused);
         modeBar.setDisable(paused);
         pathEditor.details().setDisable(paused);
+        historyChanged.run();
         updateLayout();
+    }
+
+    void setOnHistoryChanged(Runnable action) {
+        historyChanged = action;
+    }
+
+    JuliaVideoPathEditor focusedPath() {
+        return isFocused() && pathEditor.isActive() ? pathEditor : null;
     }
 
     boolean isPaused() {

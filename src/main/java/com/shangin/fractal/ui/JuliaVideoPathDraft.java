@@ -3,6 +3,7 @@ package com.shangin.fractal.ui;
 import com.shangin.fractal.scene.JuliaParameters;
 import com.shangin.fractal.scene.JuliaVideoPath;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -18,6 +19,13 @@ import java.util.Objects;
  * never reach a running export. FX thread only.
  */
 final class JuliaVideoPathDraft {
+    private static final int HISTORY_LIMIT = 100;
+    private record State(List<JuliaParameters> points, int selected) {}
+    private record Change(State before, State after) {}
+
+    private final ArrayDeque<Change> undo = new ArrayDeque<>();
+    private final ArrayDeque<Change> redo = new ArrayDeque<>();
+    private State dragStart;
     private final List<JuliaParameters> points = new ArrayList<>();
     private int selected = -1;
     private CoordinateEdit edit;
@@ -35,6 +43,9 @@ final class JuliaVideoPathDraft {
     }
 
     void restore(JuliaVideoProject project) {
+        undo.clear();
+        redo.clear();
+        dragStart = null;
         points.clear();
         points.addAll(project.points());
         selected = project.selected();
@@ -103,31 +114,91 @@ final class JuliaVideoPathDraft {
         return points.get(index);
     }
 
+    private State snapshot() {
+        return new State(points(), selected);
+    }
+
+    /** Start before inserting a new point or just after picking an existing one. */
+    void beginDrag() {
+        endDrag();
+        dragStart = snapshot();
+    }
+
+    void endDrag() {
+        if (dragStart == null) return;
+        State before = dragStart;
+        dragStart = null;
+        record(before);
+    }
+
+    private State beforeChange() {
+        return dragStart == null ? snapshot() : dragStart;
+    }
+
+    private void record(State before) {
+        if (dragStart != null || before.points().equals(points)) return;
+        undo.addLast(new Change(before, snapshot()));
+        if (undo.size() > HISTORY_LIMIT) undo.removeFirst();
+        redo.clear();
+    }
+
+    boolean canUndo() { return dragStart == null && edit == null && !undo.isEmpty(); }
+    boolean canRedo() { return dragStart == null && edit == null && !redo.isEmpty(); }
+
+    void undo() {
+        if (!canUndo()) return;
+        Change change = undo.removeLast();
+        redo.addLast(change);
+        apply(change.before());
+    }
+
+    void redo() {
+        if (!canRedo()) return;
+        Change change = redo.removeLast();
+        undo.addLast(change);
+        apply(change.after());
+    }
+
+    private void apply(State state) {
+        points.clear();
+        points.addAll(state.points());
+        selected = state.selected();
+    }
+
     /** Appends a keyframe and selects it. */
     void add(JuliaParameters point) {
         if (points.size() >= JuliaVideoPath.MAX_POINTS) {
             throw new IllegalStateException("A path holds at most " + JuliaVideoPath.MAX_POINTS + " points");
         }
+        State before = beforeChange();
         points.add(Objects.requireNonNull(point));
         select(points.size() - 1);
+        record(before);
     }
 
     void set(int index, JuliaParameters point) {
+        State before = beforeChange();
         points.set(index, Objects.requireNonNull(point));
         if (index == selected) revertEdit();
+        record(before);
     }
 
-    /** Removes the selected keyframe, if any, and clears the selection. */
+    /** Removes the selected keyframe, if any, and selects the nearest survivor. */
     void removeSelected() {
         if (selected < 0) return;
+        State before = beforeChange();
         points.remove(selected);
-        select(-1);
+        revertEdit();
+        select(Math.min(selected, size() - 1));
+        record(before);
     }
 
     /** Removes every keyframe. The motion options stay for the next path. */
     void clearPoints() {
+        State before = beforeChange();
         points.clear();
         select(-1);
+        record(before);
     }
 
     int selected() {

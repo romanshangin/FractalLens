@@ -1505,6 +1505,20 @@ button, and Escape keep the draft unchanged, while **Playback**, **Slow near bou
 in progress renders the path it started with, so editing or clearing the draft
 does not affect it.
 
+<a id="julia-path-history"></a>
+**Path history.** The ↶ and ↷ buttons undo and redo the last 100 point edits in
+this window. With Path focused outside text fields, Edit → Undo and Redo
+(⌘Z and ⇧⌘Z on macOS, Ctrl+Z and Ctrl+Shift+Z elsewhere) use the same history.
+Text fields keep their own editing commands. The main window keeps scene history.
+Pending coordinate text, dragging and preview lock path undo and redo.
+
+A drag includes insertion on empty space. Moving an existing point restores
+that point selected on undo. Selection alone and unchanged coordinates add no
+step. Add current, applying both coordinates, Remove and confirmed Clear Path
+each restore their before and after selections. Timing and playback stay unchanged.
+Closing the map keeps history. Replacing the project resets it. Project files
+and recovery snapshots exclude undo and redo.
+
 In Path, **Project → Save Project As…** saves the committed scene, path,
 selection, pending Re/Im text, playback, timing and both formats’ accepted
 settings to a [.fljp project](../architecture/JULIA_VIDEO_JOB.md#editable-projects).
