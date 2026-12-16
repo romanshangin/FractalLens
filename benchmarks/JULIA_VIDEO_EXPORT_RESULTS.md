@@ -173,7 +173,7 @@ reached the end of each MP4 with six video buffers of the requested size,
 presentation times i/10 and duration 6/10 s. This checks system playback
 without a visible window. A busy host can miss a buffer in the polling loop.
 For decoded color and order checks on the smaller reference fixtures, see
-[Julia video acceptance](../ROADMAP.md#julia-video-acceptance).
+[Julia video acceptance](../docs/roadmap/COMPLETED.md#julia-video-acceptance).
 
 Run after the export campaign with the same shell variables. The alarm bounds
 each clip individually. The probe exits on the first mismatch.

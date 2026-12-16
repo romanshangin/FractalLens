@@ -12,7 +12,7 @@ display scale (DPI) change between launches was not checked, and Windows and
 Linux are not validated.**
 
 **Update, 2026-11-17: the DPI change between launches is covered by a JavaFX
-test (see `ROADMAP.md`, P2.7 correctness acceptance), and the owner accepted
+test (see [P2.7 correctness acceptance](../docs/roadmap/COMPLETED.md#51-completed-render-retention-and-persistence-p27)), and the owner accepted
 Stage B on macOS. Windows and Linux validation remains a separate open item;
 the results in this report are macOS only.**
 

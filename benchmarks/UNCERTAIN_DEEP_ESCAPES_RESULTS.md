@@ -3,7 +3,7 @@
 > Publication: reviewed summary only. Raw campaign directories, logs and the
 > exploratory probes stay private; see [evidence provenance](../docs/development/PUBLICATION.md).
 
-Roadmap item: [5.1, "Decide uncertain escapes in deep Mandelbrot perturbation"](../ROADMAP.md#51-completed-render-retention-and-persistence-p27).
+Roadmap item: [5.1, "Decide uncertain escapes in deep Mandelbrot perturbation"](../docs/roadmap/COMPLETED.md#51-completed-render-retention-and-persistence-p27).
 Decision: **retain** as correctness fixes. Completion passes non-inferiority
 on `deep-glitch` and is inconclusive on `deep-bla`; first new region is
 inconclusive on both (see [paired campaign](#paired-campaign)). No timing improvement is claimed

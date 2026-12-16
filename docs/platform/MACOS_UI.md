@@ -1376,7 +1376,7 @@ width in both modes; its height follows the rows of the selected mode. The
 control is drawn by JavaFX in the macOS style (system accent for focus, no
 AppKit control or SF Symbol inside the JavaFX window) and is the same on other
 platforms; this is an accepted deviation from native controls (see UX-3 in
-[`ROADMAP.md`](../../ROADMAP.md)). Switching modes keeps the path draft, its selection, playback mode, duration and
+[editor history](../roadmap/COMPLETED.md#explore-julia-and-animation-export-ux)). Switching modes keeps the path draft, its selection, playback mode, duration and
 **Slow near boundary**; leaving Path stops a running preview.
 
 On macOS the floating map exposes a single accessibility toolbar in both

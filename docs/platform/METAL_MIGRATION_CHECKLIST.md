@@ -484,7 +484,7 @@ dark, lock/sleep/wake, bookmarks/Undo/Redo/restore. No inferred trial counts;
 owner declined another ES2 visual comparison. Enlargement AA/fullscreen keyboard
 exit remain separate follow-ups.
 
-VirtualBuddy had no listed VMs: guest not run. `ROADMAP.md` defers external
+VirtualBuddy had no listed VMs: guest not run. [P1.7](../roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) defers external
 displays, other Macs, Windows/Linux/minimum OS. Guest Metal crash, standard/clean
 install, fallback focus repaint, final image comparison/CI remain open. Raw logs,
 diagnostic sources/CSVs/PNGs stay private, not selected benchmark evidence.

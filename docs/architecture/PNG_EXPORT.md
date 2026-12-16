@@ -1,7 +1,7 @@
 # Scene-based PNG export (P2.3)
 
-`ROADMAP.md` section 6 owns high-resolution/off-screen export; section 5 owns
-immutable scenes/targets. Implemented; owner accepted P2.3 on 2026-10-27:
+The [workflow history](../roadmap/COMPLETED.md#user-workflows-and-rendering-p04-p21p26-sections-46)
+covers high-resolution export and immutable scenes and targets. Implemented; owner accepted P2.3 on 2026-10-27:
 [manual macOS acceptance](#manual-acceptance-2026-10-27).
 
 ## Contract

@@ -109,7 +109,7 @@ runner groups on the destination. Hardware checks stay local/manual, raw output 
 ```
 
 Use target-device active desktop; record only permitted hardware/runtime fields
-and `ROADMAP.md` limits. Windows CPU fallback is not GPU conformance; Windows/
+and [GPU acceptance limits](../roadmap/PERFORMANCE.md). Windows CPU fallback is not GPU conformance; Windows/
 Intel/AMD Mac promotion remains open. Workflow removal neither unregisters old
 private runners nor changes old repository settings.
 

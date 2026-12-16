@@ -210,7 +210,7 @@ Outputs are under `target/runtime-package`:
 `.github/workflows/runtime-artifacts.yml` runs from clean hosted macOS/Windows
 checkouts, retaining installer/checksum/provenance/smoke together for 30 days.
 Hosted acceptance covers its architecture only; Intel/AMD Mac/additional Windows
-hardware remains in `ROADMAP.md`.
+hardware remains in the [platform plan](../roadmap/PERFORMANCE.md#8-gpu-residency-and-platform-acceptance).
 
 ## Clean-machine launch checklist
 

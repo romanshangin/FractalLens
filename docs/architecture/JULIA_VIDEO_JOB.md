@@ -1,7 +1,7 @@
 # Julia parameter video: timeline and job manifest
 
-`ROADMAP.md`, "Julia parameter video from Explore Julia Parameters", owns the
-requirements and acceptance. This document records the implemented model: the
+See the [Julia video requirements](../roadmap/COMPLETED.md#julia-parameter-video-from-explore-julia-parameters)
+and [remaining acceptance checks](../roadmap/ACCEPTANCE.md#julia-video-acceptance). This document records the implemented model: the
 immutable video description, deterministic timeline, versioned job manifest,
 offline CPU export to an animated GIF, macOS MP4 and the Fast GPU draft. The
 [parameter map and export dialog](../platform/MACOS_UI.md#export-a-julia-parameter-video)

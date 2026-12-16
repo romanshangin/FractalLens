@@ -109,7 +109,7 @@ Experimental Vulkan paths are opt-in for selected macOS workloads. The limited
 GPU calculation path is Mandelbrot-specific and does not provide GPU deep zoom.
 Windows GPU support is not yet available; validation on Intel Macs and Macs
 with AMD GPUs is still pending. See [GPU runtime](docs/platform/GPU_RUNTIME.md) and the
-[roadmap](ROADMAP.md) for exact gates and current scope.
+[GPU acceptance plan](docs/roadmap/PERFORMANCE.md) for exact gates and current scope.
 
 ## Building and testing
 
@@ -139,8 +139,8 @@ references, `development/` for CI, publication and performance notes, `platform/
 for macOS and GPU integration, `packaging/` for runtime distribution, and
 `images/` for screenshots. Selected benchmark evidence remains in `benchmarks/`.
 
-- [Development roadmap](ROADMAP.md) — priorities, completed work, and open
-  acceptance criteria.
+- [Development roadmap](ROADMAP.md) — priorities, [completed work](docs/roadmap/COMPLETED.md)
+  and [open acceptance criteria](docs/roadmap/ACCEPTANCE.md).
 - [macOS UI](docs/platform/MACOS_UI.md) and [macOS launch](docs/platform/MACOS_RUN.md) — controls and native
   integration.
 - [Session format](docs/architecture/SESSION_FORMAT.md) — saved-scene schema and recovery.
