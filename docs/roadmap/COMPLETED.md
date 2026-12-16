@@ -18,6 +18,7 @@ Evidence selection and archive limits follow the
 - [Render persistence](#51-completed-render-retention-and-persistence-p27)
 - [Julia video](#animation-and-video-export), [Mac acceptance](#julia-video-acceptance)
   and [UX-1–9](#explore-julia-and-animation-export-ux)
+- [Newton](#newton)
 - [Maintenance](#codebase-maintenance)
 
 ## Build, delivery and reliability (P0, P1.1–P1.6; sections 1–3)
@@ -998,6 +999,38 @@ the FX and unit tests. Windows and Linux were not checked.
   dialogs show a main-view framing guide. Accepted: frame 30 of a decoded
   640 × 360 GIF matched the view scrubbed to 1.500 s; a 300 × 300 custom size
   shaded the sides, and an invalid size hid the guide.
+
+## Newton
+
+- [x] **NEWTON (M1, development Mac, 2026-12-15).** Checked the
+  [versioned CPU preset for z³ − 1](../architecture/SESSION_FORMAT.md)
+  against the [shared 2D criteria](BACKLOG.md#61-additional-2d-fractals).
+  [NewtonRenderTest](../../src/test/java/com/shangin/fractal/render/NewtonRenderTest.java)
+  passed the 9×9 basin fixture, cancellation check and per-basin trap checks
+  at 1280×800 with ICE and 300 iterations. Visual checks ran on macOS 27.2.1 on Apple
+  Silicon with a 1280×800-point JavaFX window and a 2560×1600 render buffer.
+
+With ICE and 300 iterations at home, visual inspection of the running view’s
+surface snapshots showed three distinct basins with traps off. Point highlighted
+the branch junctions. Cross retained curved bands across the real basin and
+Unit circle produced concentric arcs with fine branching throughout the frame.
+With Unit circle active, zoom and drag changed the framing as expected.
+Reset View restored every home pixel. Fire replaced the blue gradient with
+orange. Base only showed jagged fine edges. Base, then antialiasing converged
+to the exact Antialiased display pixels.
+
+Both decoded PNGs matched the visible framing, detail and palette after the
+ICE pan and after Fire refinement at home. Each had mean absolute RGB error
+below one level on a 0–255 scale against the full render buffer. This check
+allows local differences from [adaptive sampling and dithering](../architecture/PNG_EXPORT.md).
+It exercises the scene export service directly, without the save panel.
+
+Reproduce with [FractalResizeFxTest](../../src/test/java/com/shangin/fractal/ui/FractalResizeFxTest.java)
+and inspect the resulting local `target/newton-*.png` files before cleaning.
+
+```shell
+scripts/ci/run-fx-tests 'FractalResizeFxTest#*Newton*+newton*' -Dfractal.fx.newton=true
+```
 
 ## Codebase maintenance
 

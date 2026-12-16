@@ -35,7 +35,6 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| NEWTON | M1 | High | Implemented | - | [Newton](docs/roadmap/ACCEPTANCE.md#newton) — inspect trap detail, navigation, AA and PNG at window size. |
 | JOURNEY | M1 | High | Implemented | - | [Journey](docs/roadmap/ACCEPTANCE.md#journey-video-export) — verify native panels, playback and recovery on disk. |
 | UX-10 | M1 | High | Implemented | - | [Julia projects](docs/roadmap/ACCEPTANCE.md#julia-projects) — save, cancel, reopen and recover the draft. |
 | EXPLORE | M1 | High | Implemented | - | [Exploration](docs/roadmap/ACCEPTANCE.md#exploration-acceptance) — resolve Live Julia timing and CPU fallback, then review gallery and histogram evidence. |

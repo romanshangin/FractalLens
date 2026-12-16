@@ -4,6 +4,7 @@ import com.shangin.fractal.coloring.OrbitTrap;
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.controller.FractalRenderController;
 import com.shangin.fractal.controller.RenderStatus;
+import com.shangin.fractal.export.AdaptivePngExportService;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.math.Viewport;
 import com.shangin.fractal.render.RenderTarget;
@@ -596,6 +597,90 @@ class FractalResizeFxTest {
             assertEquals(new CoordinateText("0", "0", "1"), fx(view::coordinateText));
         } finally {
             fx(() -> { view.close(); return null; });
+        }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "fractal.fx.newton", matches = "true")
+    void newtonWindowMatchesPngAfterNavigationAndRefinement(TestReporter reporter) throws Exception {
+        var view = fx(() -> new FractalView(FractalPreset.NEWTON_CUBIC_V1, PalettePreset.ICE, true));
+        var surface = fx(() -> (FractalSurface) view.getChildrenUnmodifiable().getFirst());
+        var stage = fx(Stage::new);
+        try {
+            changeView(view, surface, () -> {
+                stage.setScene(new Scene(view, 1280, 800));
+                stage.show();
+            }, 30);
+            assertEquals(300, fx(() -> surface.completedRender().frame().job().maxIterations()));
+            for (var trap : OrbitTrap.values()) {
+                if (trap != OrbitTrap.NONE) changeView(view, surface, () -> view.setOrbitTrap(trap), 30);
+                assertEquals(trap, fx(view::sceneSnapshot).coloring().orbitTrap());
+                captureNewton(surface, trap.name());
+            }
+            int[] home = pixels(surface);
+            changeView(view, surface, () -> view.zoom(true), 30);
+            captureNewton(surface, "zoom");
+            int[] zoomed = pixels(surface);
+            assertFalse(java.util.Arrays.equals(home, zoomed));
+            changeView(view, surface, () -> drag(view, 500, 400, 620, 340), 30);
+            captureNewton(surface, "pan");
+            assertFalse(java.util.Arrays.equals(zoomed, pixels(surface)));
+            assertNewtonPng(view, surface, reporter, "pan");
+            changeView(view, surface, view::resetView, 30);
+            captureNewton(surface, "reset");
+            assertArrayEquals(home, pixels(surface));
+            changeView(view, surface, () -> view.setPalette(PalettePreset.FIRE), 30);
+            captureNewton(surface, "fire");
+            int[] refined = pixels(surface);
+            assertFalse(java.util.Arrays.equals(home, refined));
+            settle(view, surface, () -> view.setInteractiveRenderMode(InteractiveRenderMode.BASE_ONLY),
+                    scene -> scene.antialiasing().renderMode() == InteractiveRenderMode.BASE_ONLY);
+            captureNewton(surface, "base");
+            assertFalse(java.util.Arrays.equals(refined, pixels(surface)));
+            settle(view, surface, () -> view.setInteractiveRenderMode(InteractiveRenderMode.FAST),
+                    scene -> scene.antialiasing().renderMode() == InteractiveRenderMode.FAST);
+            captureNewton(surface, "fast");
+            assertArrayEquals(refined, pixels(surface));
+            assertNewtonPng(view, surface, reporter, "fast");
+        } finally {
+            fx(() -> { view.close(); stage.close(); return null; });
+        }
+    }
+
+    private static void captureNewton(FractalSurface surface, String name) throws Exception {
+        fx(() -> {
+            saveSurface(surface, "target/newton-" + name + ".png");
+            return null;
+        });
+    }
+
+    private void assertNewtonPng(FractalView view, FractalSurface surface, TestReporter reporter,
+                                 String name) throws Exception {
+        var scene = fx(view::sceneSnapshot);
+        var target = fx(view::exportTarget);
+        var output = temporaryDirectory.resolve(name + ".png");
+        var result = new CompletableFuture<java.nio.file.Path>();
+        try (var service = new AdaptivePngExportService()) {
+            service.export(scene, target, output, result::complete, result::completeExceptionally);
+            var image = javax.imageio.ImageIO.read(result.get(60, TimeUnit.SECONDS).toFile());
+            assertEquals(target.width(), image.getWidth());
+            assertEquals(target.height(), image.getHeight());
+            int[] displayed = pixels(surface);
+            int[] exported = image.getRGB(0, 0, target.width(), target.height(), null, 0, target.width());
+            assertEquals(displayed.length, exported.length);
+            // Interactive AA uses 4x4 edge samples. PNG adds adaptive sampling and dithering.
+            // Allow local edge differences but require sub-level mean error across this scene.
+            long error = 0;
+            for (int i = 0; i < displayed.length; i++) {
+                for (int shift = 0; shift < 24; shift += 8) {
+                    error += Math.abs(((displayed[i] >>> shift) & 255) - ((exported[i] >>> shift) & 255));
+                }
+            }
+            double mean = error / (3.0 * displayed.length);
+            reporter.publishEntry(name, target.width() + "x" + target.height() + " mean absolute RGB error: " + mean);
+            assertTrue(mean < 1.0, name + " mean absolute RGB error: " + mean);
+            java.nio.file.Files.copy(output, java.nio.file.Path.of("target/newton-export-" + name + ".png"),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

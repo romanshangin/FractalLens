@@ -1,6 +1,6 @@
 # Future features
 
-[Execution order](../../ROADMAP.md#execution-order) · [Newton acceptance](ACCEPTANCE.md#newton)
+[Execution order](../../ROADMAP.md#execution-order) · [Newton acceptance](COMPLETED.md#newton)
 
 ## 6. New fractal families
 

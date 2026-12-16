@@ -7,26 +7,13 @@ Hardware availability can limit a result to one platform.
 
 ## Automated coverage and remaining Mac checks
 
-The following tests cover parts of the first three queue entries. Use the
+The following tests cover parts of Journey and Julia project acceptance. Use the
 checklists below for the remaining visible behavior and recovery checks.
 
 | Feature | Automated coverage | Still needs direct observation |
 | --- | --- | --- |
-| Newton | [NewtonRenderTest](../../src/test/java/com/shangin/fractal/render/NewtonRenderTest.java) checks each trap in each basin at 1280×800, ICE, 300 iterations. | Inspect the displayed image before and after navigation, AA and export. |
 | Journey | [JourneyWindowChooserTest](../../src/test/java/com/shangin/fractal/ui/JourneyWindowChooserTest.java) checks chooser ownership. [JourneyExportTest](../../src/test/java/com/shangin/fractal/export/JourneyExportTest.java) exercises interpolation, decoded frames, cache repair and I/O failure. | Check button visibility, actual player timing, interrupted sessions and disk failure. |
 | UX-10 | [JuliaVideoProjectTest](../../src/test/java/com/shangin/fractal/ui/JuliaVideoProjectTest.java) checks initial names, suffix handling, retry cancellation, project round trips and invalid projects. | Observe the native panel’s final name and confirm the draft survives cancellation and restart. |
-
-## Newton
-
-See the [shared 2D criteria](BACKLOG.md#61-additional-2d-fractals) as well.
-
-- [ ] **Newton:** CPU basins for z³ − 1 are implemented with a fixed
-  [versioned definition and coloring rules](../architecture/SESSION_FORMAT.md).
-  At a realistic window size, check all three basins with traps off. Compare
-  Point, Cross and Unit circle at the home view with ICE and 300 iterations.
-  Check for lost detail in the real basin with Cross and a flat frame with
-  Unit circle. Verify navigation, Reset View, palette changes, AA and PNG
-  against the displayed scene.
 
 ## Journey video export
 
