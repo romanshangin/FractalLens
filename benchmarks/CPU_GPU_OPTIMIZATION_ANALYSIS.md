@@ -29,7 +29,7 @@ Inspected reports/raw GPU CSV/current code; recomputed Retina medians from
 Older CPU experiments use fewer samples/older runtimes: implementation/workload
 evidence, not universal hardware limits.
 
-The executable follow-up is [roadmap section 9](../ROADMAP.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks).
+The executable follow-up is [roadmap section 9](../docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks).
 Existing sections 8.7 and 8.8 retain the separate Windows and Intel/AMD Mac work.
 
 ## What has already been tested
@@ -46,7 +46,7 @@ Existing sections 8.7 and 8.8 retain the separate Windows and Intel/AMD Mac work
 | Naive double-only perturbation | About 1.8x slower, with iteration mismatches. | Do not move ordinary views to a delta recurrence without a different amortization and precision argument. [Early experiment](FORMULA_BENCHMARK_RESULTS.md#perturbation-and-reference-orbit-investigation). |
 | Deep modified rebasing | Cached 480x270 glitch workload: 515.89 → 175.14 ms; additional references eliminated in that case. | Successful production optimization; preserve it in future CPU/GPU algorithms. [Rebasing results](FORMULA_BENCHMARK_RESULTS.md#modified-perturbation-rebasing). |
 | Conservative CPU BLA | At scale `1e-30`, cached 180.83 → 57.33 ms (3.15x); 1,755 scalar steps become one 1,753-step block plus two scalar steps. No useful blocks at the shallower glitch workload. | Extend coverage and lower setup/storage cost; do not extrapolate one uniform-escape view to all deep scenes. [BLA results](FORMULA_BENCHMARK_RESULTS.md#conservative-bla-blocks). |
-| Cubic series / looser BLA radius | Safe series skips gained only 1–3%; longer skips violated smooth tolerance. BLA `2^-32` failed a boundary control; production uses `2^-52`. | Higher-order or bounded-error approaches need a new argument and gate; loosening tolerances is not an optimization. [Roadmap 7.6](../ROADMAP.md#76-x-evaluate-secondary-deep-zoom-optimizations), [BLA results](FORMULA_BENCHMARK_RESULTS.md#conservative-bla-blocks). |
+| Cubic series / looser BLA radius | Safe series skips gained only 1–3%; longer skips violated smooth tolerance. BLA `2^-32` failed a boundary control; production uses `2^-52`. | Higher-order or bounded-error approaches need a new argument and gate; loosening tolerances is not an optimization. [Roadmap 7.6](../docs/roadmap/COMPLETED.md#76-x-evaluate-secondary-deep-zoom-optimizations), [BLA results](FORMULA_BENCHMARK_RESULTS.md#conservative-bla-blocks). |
 | GPU palette residency | Large-AA recoloring through the JavaFX buffer: 5.633 ms CPU vs 4.717 ms GPU; three other workloads favor CPU. First GPU use costs 147.5 ms in the longer run. | A possible narrow warmed-use policy, not a global GPU default. [Palette results](PALETTE_BENCHMARK_RESULTS.md). |
 | Integrated GPU 8.4 → 8.5 | Host recovery/conversion parallelization, single smooth conversion, certified interior shortcuts and 192x192 batches substantially improved GPU time. All ten repeated CPU/GPU cases still lose. | Those optimizations are already done. Work on a different bottleneck. [8.4](GPU_RENDER_BENCHMARK_RESULTS.md), [8.5](GPU_RENDER_BENCHMARK_8_5_RESULTS.md). |
 | GPU candidate-detection proposal | Even subtracting the complete measured candidate critical path leaves the hybrid AA pipeline 1.03–1.07x slower. | Moving detection alone cannot justify expansion of the current hybrid backend. [8.6 decision](GPU_RESIDENCY_8_6_DECISION.md). |

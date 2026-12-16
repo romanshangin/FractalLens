@@ -32,12 +32,17 @@ point using the same bootstrap. Java, JavaFX, JUnit and LWJGL versions come from
 `pom.xml` properties.
 
 Keep portable Java, JavaFX and CPU rendering compatible with macOS, Windows and
-Linux. `ROADMAP.md` defines packaging/hardware acceptance targets. macOS-specific
+Linux. The roadmap and its linked plans define packaging and hardware
+acceptance targets. macOS-specific
 AppKit integration must degrade safely elsewhere.
 
 | Source | Owns |
 | --- | --- |
-| `ROADMAP.md` | Work order ("Remaining work by function"), requirements, acceptance criteria |
+| [ROADMAP.md](ROADMAP.md#execution-order) | Work order, milestone and active feature requirements |
+| [Acceptance](docs/roadmap/ACCEPTANCE.md) | Pending checks for implemented features and platform limitations |
+| [Completed work](docs/roadmap/COMPLETED.md) | Historical decisions, implementation and scoped acceptance evidence |
+| [Performance](docs/roadmap/PERFORMANCE.md) | GPU platform gates, research dependencies and promotion criteria |
+| [Backlog](docs/roadmap/BACKLOG.md) | Deferred features and their requirements |
 | `pom.xml` | Dependency/plugin versions, Maven profiles, launch/test settings |
 | `docs/platform/MACOS_RUN.md` | macOS launch and application identity |
 | `docs/platform/MACOS_UI.md` | Current UI behavior and native/JavaFX boundary |
@@ -63,6 +68,29 @@ constraints.
 
 Keep historical benchmark results tied to their original implementation. Record
 new experiments separately with environment, inputs, code state and decision.
+
+## Roadmap maintenance
+
+- Keep `ROADMAP.md` at **500 lines or fewer**, including blanks. Check with
+  `awk 'END { print NR; exit (NR > 500) }' ROADMAP.md` before handoff.
+  Move detail to the owning document before exceeding the limit. Preserve
+  readable wrapping and every requirement.
+- Keep the milestone, execution order, short next actions and active feature
+  criteria in the root file. Follow the linked plan before selecting work.
+  Keep one authoritative checklist per task. Link to it from the queue.
+- Move deferred proposals to the backlog and detailed experiments to the
+  performance plan. Keep protocols and results in `benchmarks/` and current
+  product contracts in their architecture or platform documents.
+- On implementation, move outstanding checks to the acceptance plan with
+  their dependencies, platform scope and blockers. Keep research gates with
+  their experiments. Record accepted work in the history with evidence links
+  and update the queue in the same change. Never close an untested platform.
+- When moving entries, preserve IDs, dependencies, decisions, acceptance
+  criteria and evidence scope. Compare checklist items against the base,
+  account for every status change and check incoming and outgoing links
+  including anchors. Implementation reports the line count and migration
+  checks. Review checks for lost requirements and stale links. Verification
+  uses the linked acceptance criteria for the affected scope.
 
 ## Repository map
 
@@ -227,8 +255,8 @@ GPU rendering is optional; CPU is the default and mandatory fallback.
 - Report unavailable devices/capabilities accurately; fall back to CPU.
 - Do not generalize Apple Silicon results to Intel/AMD Mac or Windows.
 - Opt-in native GPU tests do not replace the portable CPU suite.
-- Promotion requires `ROADMAP.md` correctness, latency, throughput, memory and
-  platform gates to pass.
+- Promotion requires passing the correctness, latency, throughput, memory
+  and platform gates in the [performance plan](docs/roadmap/PERFORMANCE.md).
 
 ## Numerical correctness and deep zoom
 

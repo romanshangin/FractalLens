@@ -125,7 +125,7 @@ The two mappings agree on 46,729 revealed pixels. The remaining 30,071
 distinguish them. The later build preserved every overlap pixel and used
 the prior histogram throughout the revealed strip. This supports retaining
 the progressive mapping. Visible seam removal and preview timing remain
-separate historical observations in the [roadmap](../ROADMAP.md#implemented-exploration-features-and-evidence).
+separate historical observations in the [roadmap](../docs/roadmap/COMPLETED.md#implemented-exploration-features-and-evidence).
 
 Private archive on the development Mac: `benchmarks/histogram-pan-private-20261214/`
 contains the original generator `probe.py`, generated `PanProbeFxTest.java`

@@ -3,7 +3,7 @@
 > Publication: reviewed summary only. Raw campaign directories, logs and the
 > exploratory probe stay private; see [evidence provenance](../docs/development/PUBLICATION.md).
 
-Roadmap item: [5.1, "Make deep Mandelbrot base rendering deterministic"](../ROADMAP.md#51-completed-render-retention-and-persistence-p27).
+Roadmap item: [5.1, "Make deep Mandelbrot base rendering deterministic"](../docs/roadmap/COMPLETED.md#51-completed-render-retention-and-persistence-p27).
 Decision: **retain** the coordinate-determined recovery references and the
 scalar escape-uncertainty check as correctness fixes. The paired headless
 check (C3) is **inconclusive** on one control with a 2% median difference; no
