@@ -1483,6 +1483,106 @@ class JuliaGpuModeFxTest {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void pathDragSurvivesPendingResizeOrGpuRefusal(boolean refuseGpu) throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.showsJuliaGpuFrame()));
+            var surface = fx(() -> (FractalSurface) window.view.getChildrenUnmodifiable().getFirst());
+            int width = fx(surface::renderWidth);
+            fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
+                if (refuseGpu) window.runtime.setEmptyResult(true);
+                else window.stage.setWidth(window.stage.getWidth() + 40);
+                return null;
+            });
+            awaitCondition(() -> fx(() -> {
+                if (!refuseGpu && !window.view.hasPendingMainViewRender()) return false;
+                var map = explorer.map();
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 45, 40, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 60, 70, true));
+                return true;
+            }));
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle()
+                    && (refuseGpu ? window.view.explorerOnCpu() : surface.renderWidth() != width)));
+            fx(() -> {
+                var map = explorer.map();
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 120, 100, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 120, 100, false));
+                var draft = window.view.juliaVideoPathDraft();
+                var end = draft.point(0);
+                assertEquals(120, JuliaExplorer.mapX(end), 1e-9);
+                assertEquals(100, JuliaExplorer.mapY(end), 1e-9);
+                boolean mac = System.getProperty("os.name").startsWith("Mac");
+                map.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.Z, false, !mac, false, mac));
+                assertTrue(draft.isEmpty(), "One shortcut undoes insertion and the entire drag");
+                map.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.Z, true, !mac, false, mac));
+                assertEquals(end, draft.point(0));
+                return null;
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void pausingOrClosingTheMapFinishesADragWithoutMouseRelease(boolean close) throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
+                var map = explorer.map();
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 45, 40, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 60, 70, true));
+                var draft = window.view.juliaVideoPathDraft();
+                assertFalse(draft.canUndo());
+                if (close) explorer.close();
+                else explorer.setPreviewSupported(false);
+                assertTrue(draft.canUndo());
+                draft.undo();
+                assertTrue(draft.isEmpty());
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void editMenuFollowsPathAndTextFocusWithoutChangingTheScene() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            fx(() -> { explorer.requestFocus(); return null; });
+            awaitCondition(() -> fx(() -> explorer.isFocused() && window.view.isLatencyIdle()));
+            fx(() -> {
+                var original = window.view.sceneSnapshot();
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                var undo = window.item("Edit", "Undo");
+                var redo = window.item("Edit", "Redo");
+                var draft = window.view.juliaVideoPathDraft();
+                clickMap(explorer.map(), 45, 40);
+                assertFalse(undo.isDisable());
+                var field = (TextField) scene.lookup("#julia-video-real");
+                field.requestFocus();
+                String value = field.getText();
+                field.appendText("x");
+                undo.fire();
+                assertEquals(value, field.getText());
+                assertEquals(1, draft.size());
+                explorer.map().requestFocus();
+                assertFalse(undo.isDisable());
+                undo.fire();
+                assertTrue(draft.isEmpty());
+                assertTrue(undo.isDisable());
+                assertFalse(redo.isDisable());
+                redo.fire();
+                assertEquals(0, draft.selected());
+                assertEquals(original, window.view.sceneSnapshot());
+                return null;
+            });
+        }
+    }
+
     @Test
     void clearPathAsksFirstAndCancellingKeepsEveryEdit() throws Exception {
         try (var window = new MainWindow()) {
@@ -1519,6 +1619,11 @@ class JuliaGpuModeFxTest {
                 assertTrue(slowdown.isSelected(), "Clearing the keyframes keeps the motion options");
                 assertEquals("3", duration.getText(), "Clearing the keyframes keeps the preview duration");
                 assertEquals(0, window.view.juliaVideoPathDraft().size());
+                ((Button) scene.lookup("#julia-video-undo")).fire();
+                assertEquals("Point 2 of 2", status.getText());
+                assertFalse(scene.lookup("#julia-video-export").isDisabled());
+                ((Button) scene.lookup("#julia-video-redo")).fire();
+                assertEquals("0 points", status.getText());
                 return null;
             });
         }
@@ -2314,10 +2419,21 @@ class JuliaGpuModeFxTest {
                 map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 60, 70, false));
                 return null;
             });
-            awaitShown(window, fx(() -> draft.point(0)));
+            var moved = fx(() -> draft.point(0));
+            awaitShown(window, moved);
+            fx(() -> {
+                ((Button) explorer.getScene().lookup("#julia-video-undo")).fire();
+                assertEquals(0, draft.selected());
+                assertEquals(JuliaExplorer.point(45, 40), draft.point(0));
+                return null;
+            });
+            awaitShown(window, JuliaExplorer.point(45, 40));
             fx(() -> {
                 var scene = explorer.getScene();
+                ((Button) scene.lookup("#julia-video-redo")).fire();
+                assertEquals(moved, draft.point(0));
                 ((TextField) scene.lookup("#julia-video-real")).setText("-0.5");
+                assertTrue(scene.lookup("#julia-video-undo").isDisabled());
                 var imaginary = (TextField) scene.lookup("#julia-video-imaginary");
                 imaginary.setText("0.5");
                 pressKey(imaginary, KeyCode.ENTER);

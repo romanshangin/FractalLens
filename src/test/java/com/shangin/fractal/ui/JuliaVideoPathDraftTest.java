@@ -65,7 +65,7 @@ class JuliaVideoPathDraftTest {
     }
 
     @Test
-    void removingAndClearingDropTheSelectionButKeepMotionOptions() {
+    void removingSelectsTheNextPointAndClearingKeepsMotionOptions() {
         var draft = new JuliaVideoPathDraft();
         draft.add(A);
         draft.add(B);
@@ -73,7 +73,8 @@ class JuliaVideoPathDraftTest {
         draft.select(0);
         draft.removeSelected();
         assertEquals(List.of(B, C), draft.points());
-        assertEquals(-1, draft.selected());
+        assertEquals(0, draft.selected());
+        draft.select(-1);
         draft.removeSelected();
         assertEquals(2, draft.size(), "Without a selection nothing is removed");
 
@@ -82,6 +83,80 @@ class JuliaVideoPathDraftTest {
         assertTrue(draft.isEmpty());
         assertEquals(-1, draft.selected());
         assertTrue(draft.boundarySlowdown());
+    }
+
+    @Test
+    void undoAndRedoRestoreBothSelectionsEvenAfterNavigation() {
+        var draft = new JuliaVideoPathDraft();
+        draft.add(A);
+        draft.add(B);
+        draft.add(C);
+        draft.select(2);
+        draft.removeSelected();
+        draft.select(0);
+        draft.undo();
+        assertEquals(List.of(A, B, C), draft.points());
+        assertEquals(2, draft.selected());
+        draft.select(0);
+        draft.redo();
+        assertEquals(List.of(A, B), draft.points());
+        assertEquals(1, draft.selected());
+        draft.clearPoints();
+        draft.setDuration("bad");
+        draft.undo();
+        assertEquals(1, draft.selected());
+        assertEquals("bad", draft.duration());
+        draft.redo();
+        assertTrue(draft.isEmpty());
+        assertEquals(-1, draft.selected());
+    }
+
+    @Test
+    void insertAndDragIsOneStepAndANoOpPreservesRedo() {
+        var draft = new JuliaVideoPathDraft();
+        draft.add(A);
+        draft.beginDrag();
+        draft.add(B);
+        draft.set(1, C);
+        assertFalse(draft.canUndo());
+        draft.endDrag();
+        draft.undo();
+        assertEquals(List.of(A), draft.points());
+        assertEquals(0, draft.selected());
+        draft.beginDrag();
+        draft.set(0, B);
+        draft.set(0, A);
+        draft.endDrag();
+        draft.editCoordinates("bad", "0");
+        draft.redo();
+        assertEquals(List.of(A), draft.points());
+        draft.revertEdit();
+        draft.redo();
+        assertEquals(List.of(A, C), draft.points());
+        assertEquals(1, draft.selected());
+        draft.undo();
+        draft.set(0, C);
+        assertFalse(draft.canRedo());
+        draft.undo();
+        draft.undo();
+        assertTrue(draft.isEmpty());
+        assertFalse(draft.canUndo());
+    }
+
+    @Test
+    void onlyTheLastHundredEditsRemainUndoable() {
+        var draft = new JuliaVideoPathDraft();
+        draft.add(A);
+        for (int i = 1; i <= 100; i++) draft.set(0, new JuliaParameters(i, 0));
+        for (int i = 0; i < 100; i++) {
+            assertTrue(draft.canUndo());
+            draft.undo();
+        }
+        assertEquals(List.of(A), draft.points());
+        assertFalse(draft.canUndo());
+        for (int i = 0; i < 100; i++) draft.redo();
+        assertEquals(new JuliaParameters(100, 0), draft.point(0));
+        assertFalse(draft.canRedo());
     }
 
     @Test

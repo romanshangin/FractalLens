@@ -26,6 +26,20 @@ memory separately from interactive preview. Keep the
 [9.9 batch gates](PERFORMANCE.md#99-promote-only-validated-improvements-separate-preview-and-export)
 for future optimizations.
 
+## Julia path history
+
+**UX-11. Undo and redo path edits.** Check the [Path controls](../platform/MACOS_UI.md#julia-path-history)
+on the development Mac with AppKit and the JavaFX fallback. No prerequisites.
+Repeat on Windows and Linux when graphical sessions are available.
+
+- [ ] Undo and redo a multi-event drag in one step, including insertion by drag.
+  Check that a click or a drag back to the original point preserves redo.
+- [ ] Restore points, selection, overlay and main frame after Add current,
+  coordinate entry, Remove and confirmed Clear Path. Check a new edit drops redo.
+- [ ] Check Edit and keyboard shortcuts with map, text and main window focus.
+  Keep scene and text undo independent. Check locks during pending input and preview.
+- [ ] Reopen the panel and retain history. Open a project and start fresh.
+
 ## Julia projects
 
 **UX-10. Save and reopen animation projects.** The development Mac passed

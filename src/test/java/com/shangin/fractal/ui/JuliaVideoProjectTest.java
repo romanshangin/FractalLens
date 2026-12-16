@@ -82,12 +82,18 @@ class JuliaVideoProjectTest {
         path.clearPoints();
         var reopened = JuliaVideoProject.read(file);
         var fresh = new JuliaVideoPathDraft();
+        fresh.add(new JuliaParameters(1, 2));
+        fresh.add(new JuliaParameters(3, 4));
+        fresh.undo();
         fresh.restore(reopened);
         assertEquals(project, JuliaVideoProject.capture(reopened.scene(), fresh, reopened.form()));
         assertEquals(FORM.gif(), reopened.form().gif());
         assertEquals(FORM.mp4().withTiming("unfinished", "60"), reopened.form().selected());
         assertEquals("1e-", fresh.edit().real());
         assertEquals(0, fresh.selected());
+        fresh.revertEdit();
+        assertFalse(fresh.canUndo());
+        assertFalse(fresh.canRedo());
     }
 
     @Test void incompletePathsAndFailedReplacement(@TempDir Path directory) throws IOException {
