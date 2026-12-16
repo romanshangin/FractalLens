@@ -638,6 +638,61 @@ its history/settings semantics and the snapshot/serialization design are fixed.
 
 ## Animation and video export
 
+### Journey video on macOS
+
+JOURNEY · 2026-12-15 · `bca2f891` · macOS 27.2.1, Apple M3 Pro.
+[Journey v1](../architecture/JOURNEY_VIDEO.md) uses CPU rendering and JDK
+ImageIO. [Other platforms](ACCEPTANCE.md#journey-video-export) remain open.
+
+Surefire recorded Oracle JDK 26.0.1 for all five test classes (27 non-FX
+and 46 FX tests). The manual editor fixture, export and recovery runs,
+time and RSS measurements, and `ImageIcon` playback used Microsoft OpenJDK
+25.0.4 (patch 1, build +1-LTS, Microsoft-14951866), selected with
+`/usr/libexec/java_home -v 25`. The Apple ImageIO checks ran separately in Swift.
+
+- [x] **Editor and file panels.** In a temporary launcher fixture, supply
+  `JourneyWindow` with two Mandelbrot ICE snapshots, home (−0.75, 0, span 2.4)
+  and (−0.6, 0.15, span 0.6). Capture each with Add Current View. In system
+  dark and process-local light appearance, Open, Save As and Export GIF
+  opened standalone AppKit windows with all buttons visible. Escape preserved
+  the draft. Save As, remove the second capture, toggle Antialias and reopen.
+  Both cameras, 5 s, 24 fps, 640×360 and quality (dark Antialiased, light
+  Base) matched. The fixture replaced main-window navigation only.
+- [x] **Timeline and output.** Run `./mvnw -Dtest=JourneyExportTest,JourneyWindowChooserTest,JuliaVideoGifExportTest test`
+  and `scripts/ci/run-fx-tests MainMenuBarFxTest,MacSystemMenuFxTest`.
+  The [Journey tests](../../src/test/java/com/shangin/fractal/export/JourneyExportTest.java)
+  cover exact anchors, reversible deep zoom, Julia and palette interpolation,
+  formula cuts, invalid inputs and all three decoded 16×16 AA frames against
+  standalone PNGs. The FX tests cover menu integration, committed captures,
+  appearance changes and cancellation. Shared GIF tests inject frame and
+  trailer write failures.
+- [x] **Recovery and failures.** Save the same cameras with Base quality at
+  1280×720, 5 s, 24 fps. Start with an existing GIF destination containing
+  sentinel bytes. Cancel `JourneyExport.export` at 40 completed frames.
+  Flip one bit at byte offset 20,000,000 of the cache and truncate one byte
+  from its end. Making the cache read-only caused `AccessDeniedException`.
+  The sentinel survived cancellation and failure. Restore write access,
+  reopen the project and export into the same directory. Both the repaired
+  cache and GIF matched clean output byte for byte. The cache tests also
+  reject incompatible projects and retain intact records. In a separate JVM,
+  deregistering GIF writers from `IIORegistry` preserved the destination and
+  removed staging on encoder startup failure.
+- [x] **Offline cost.** In a fresh JVM with `-Xmx1g`, time project open through
+  export return with a monotonic clock and measure process peak RSS with
+  `/usr/bin/time -l`. One clean run took 12.27 s for 120 frames, including
+  encoding and cache writes, with 366,411,776 bytes peak RSS, 442,373,803
+  bytes of cache and a 12,608,977-byte GIF. The resumed export took 12.05 s
+  including encoding from frame zero. These observations establish no speedup.
+- [x] **Playback and its limits.** Apple ImageIO decoded 120 frames with
+  loop count zero (infinite). Inspect frames 0, 60 and 119 for the move
+  between the two cameras. Each cumulative delay through frame `i` matched
+  `round((i + 1) × 100 / 24)` hundredths, totaling 5.00 s. Apple
+  `CGAnimateImageAtURLWithBlock` delivered indices 0–119 twice in order and
+  returned to zero. Successive frame-zero callbacks were 6.71 and 6.99 s
+  apart. JDK `ImageIcon` took 6.65 and 6.24 s per 120 `FRAMEBITS` events,
+  versus 5.55 s per loop at 160×90 with identical delays. The file meets the
+  encoded timing contract. Neither player sustained real time at 720p.
+
 ### Julia parameter video from Explore Julia Parameters
 
 The first, narrower video milestone. The Julia view, formula, palette and

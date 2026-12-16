@@ -7,40 +7,32 @@ Hardware availability can limit a result to one platform.
 
 ## Automated coverage and remaining Mac checks
 
-The following tests cover parts of Journey and Julia project acceptance. Use the
-checklists below for the remaining visible behavior and recovery checks.
+Use the checklists below for the remaining visible behavior and recovery checks.
 
 | Feature | Automated coverage | Still needs direct observation |
 | --- | --- | --- |
-| Journey | [JourneyWindowChooserTest](../../src/test/java/com/shangin/fractal/ui/JourneyWindowChooserTest.java) checks chooser ownership. [JourneyExportTest](../../src/test/java/com/shangin/fractal/export/JourneyExportTest.java) exercises interpolation, decoded frames, cache repair and I/O failure. | Check button visibility, actual player timing, interrupted sessions and disk failure. |
 | UX-10 | [JuliaVideoProjectTest](../../src/test/java/com/shangin/fractal/ui/JuliaVideoProjectTest.java) checks initial names, suffix handling, retry cancellation, project round trips and invalid projects. | Observe the native panel’s final name and confirm the draft survives cancellation and restart. |
 
 ## Journey video export
 
-**Implemented.** [Journey v1](../architecture/JOURNEY_VIDEO.md) saves
-versioned `.flj` projects and renders CPU frames in the background for a
-looping GIF using JDK ImageIO. A compatible cache lets rendering resume.
-GIF encoding always starts at frame zero.
+**JOURNEY.** [Mac results and reproduction steps](COMPLETED.md#journey-video-on-macos)
+cover the [v1 contract](../architecture/JOURNEY_VIDEO.md) on one Apple Silicon Mac.
+Encoded duration is exact for the tested sequence. Both tested players took
+longer to play it. Do not assume real-time playback on another device.
 
-- [ ] **Editor and file panels.** In light and dark appearance, capture two
-  Mandelbrot views with a fixed palette. Check that Open, Save As and Export
-  GIF open as standalone macOS panels with all buttons visible and that
-  cancelling preserves the draft. Save and reopen the project. Compare
-  camera positions, duration, frame rate, dimensions and quality.
-- [ ] **Playback and recovery.** Play the exported GIF and check the first
-  and last views, timing and loop. Interrupt a longer export, reopen the
-  same project and export to the same folder. Check that only compatible,
-  intact frames are reused and compare the result with a fresh export.
-  Exercise disk failure on a real filesystem and verify the original
-  destination survives.
-- [ ] **Acceptance:** deterministic keyframe/interpolation fixtures, correct
-  frame count/order/duration and selected decoded-frame comparisons against
-  standalone scene exports. Include deep-zoom interpolation, Julia and
-  palette changes and cuts between formulas. Cover invalid parameters,
-  encoder/disk failures and destination preservation on cancellation/failure.
-  Measure realistic sequence time/storage/memory; verify exported playback and
-  applicable macOS/Windows/Linux paths. Apply the batch-rendering gates in [9.9](PERFORMANCE.md#99-promote-only-validated-improvements-separate-preview-and-export);
-  interactive preview timings do not establish offline export performance.
+- [ ] **Windows.** Repeat the Mac protocol with platform file choosers.
+- [ ] **Linux.** Repeat the same checks in a graphical desktop session.
+
+On each host check the editor in both themes, capture two fixed-palette
+Mandelbrot views, cancel each panel and compare the reopened project with
+the draft. Run the timeline, standalone PNG comparison and failure tests.
+Check decoded endpoints, order, duration, loop and actual player timing.
+Interrupt a longer export, reopen in the same folder, verify compatible
+cache reuse and repair, compare against a fresh export and preserve the old
+destination on real filesystem failure. Measure batch time, storage and
+memory separately from interactive preview. Keep the
+[9.9 batch gates](PERFORMANCE.md#99-promote-only-validated-improvements-separate-preview-and-export)
+for future optimizations.
 
 ## Julia projects
 
