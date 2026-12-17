@@ -207,6 +207,17 @@ final class JuliaVideoPathDraft {
         insert(size(), point);
     }
 
+    /** Commit a complete stroke as one edit, keeping the previous selection for Undo. */
+    void appendRecording(JuliaDragRecording stroke) {
+        var recorded = stroke.finish(JuliaVideoPath.MAX_POINTS - size());
+        if (recorded.isEmpty()) return;
+        State before = snapshot();
+        points.addAll(recorded);
+        motion.addAll(Collections.nCopies(recorded.size(), new Segment(true, JuliaVideoPath.Pace.AUTO, 0)));
+        select(size() - 1);
+        record(before);
+    }
+
     void insertAfterSelected(JuliaParameters point) {
         if (selected >= 0) insert(selected + 1, point);
     }

@@ -1524,6 +1524,47 @@ class JuliaGpuModeFxTest {
         }
     }
 
+    @Test
+    void optionDragAppendsOneEditableStrokeOnlyOnRelease() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            fx(() -> {
+                ((ToggleButton) explorer.getScene().lookup("#julia-mode-path")).fire();
+                var map = explorer.map();
+                var draft = window.view.juliaVideoPathDraft();
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 20, 20, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 20, 20, false));
+                var original = draft.points();
+                for (boolean cancel : List.of(true, false)) {
+                    map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 45, 40, true, false, true));
+                    map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 90, 40, true));
+                    assertEquals(original, draft.points());
+                    if (cancel) pressKey(map, KeyCode.ESCAPE);
+                    map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 90, 100, false));
+                    if (cancel) assertEquals(original, draft.points());
+                }
+                assertEquals(3, draft.selected());
+                assertEquals(45, JuliaExplorer.mapX(draft.point(1)), 1e-8);
+                assertEquals(40, JuliaExplorer.mapY(draft.point(2)), 1e-8);
+                assertEquals(100, JuliaExplorer.mapY(draft.point(3)), 1e-8);
+                var recorded = draft.points();
+                var motion = draft.motion();
+                ((Button) explorer.getScene().lookup("#julia-video-undo")).fire();
+                assertEquals(original, draft.points());
+                assertEquals(0, draft.selected());
+                ((Button) explorer.getScene().lookup("#julia-video-redo")).fire();
+                assertEquals(recorded, draft.points());
+                assertEquals(motion, draft.motion());
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 90, 40, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 120, 40, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 120, 40, false));
+                assertEquals(120, JuliaExplorer.mapX(draft.point(2)), 1e-8);
+                return null;
+            });
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void pausingOrClosingTheMapFinishesADragWithoutMouseRelease(boolean close) throws Exception {
@@ -3697,9 +3738,14 @@ class JuliaGpuModeFxTest {
 
     private static MouseEvent pointer(Node map, javafx.event.EventType<MouseEvent> type,
                                       double x, double y, boolean down, boolean shift) {
+        return pointer(map, type, x, y, down, shift, false);
+    }
+
+    private static MouseEvent pointer(Node map, javafx.event.EventType<MouseEvent> type,
+                                      double x, double y, boolean down, boolean shift, boolean alt) {
         var scenePoint = map.localToScene(x, y);
         return new MouseEvent(type, scenePoint.getX(), scenePoint.getY(), x, y,
-                MouseButton.PRIMARY, 1, shift, false, false, false,
+                MouseButton.PRIMARY, 1, shift, false, alt, false,
                 down, false, false, false, false, true, null);
     }
 
