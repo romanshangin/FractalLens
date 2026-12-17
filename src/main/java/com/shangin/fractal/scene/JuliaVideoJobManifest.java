@@ -42,7 +42,8 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
     static final int GPU_SCHEMA_VERSION = 4;
     /** Cyclic playback, with an explicit path mode. */
     static final int PLAYBACK_SCHEMA_VERSION = 5;
-    public static final int CURRENT_SCHEMA_VERSION = PLAYBACK_SCHEMA_VERSION;
+    static final int MOTION_SCHEMA_VERSION = 6;
+    public static final int CURRENT_SCHEMA_VERSION = MOTION_SCHEMA_VERSION;
     public static final String KIND = "juliaParameterVideoJob";
     /** Largest manifest in UTF-8 bytes, the encoding it is stored in. */
     public static final int MAX_JSON_BYTES = 1_048_576;
@@ -124,6 +125,7 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
     }
 
     private static int schemaVersion(JuliaVideo video) {
+        if (video.path().customized()) return MOTION_SCHEMA_VERSION;
         if (video.path().playback() != JuliaVideoPath.Playback.ONE_WAY) return PLAYBACK_SCHEMA_VERSION;
         if (video.quality() == VideoRenderQuality.FAST_GPU_DRAFT) return GPU_SCHEMA_VERSION;
         boolean blackInteriorMp4 = video.format().requiresEvenDimensions()
@@ -142,15 +144,23 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
                 .append("  \"path\": {\n")
                 .append("    \"interpolation\": ")
                 .append(FractalSceneJson.quoted(video.path().interpolation().name())).append(",\n");
-        if (video.path().playback() != JuliaVideoPath.Playback.ONE_WAY) {
+        if (video.path().customized() || video.path().playback() != JuliaVideoPath.Playback.ONE_WAY) {
             json.append("    \"playback\": ").append(FractalSceneJson.quoted(video.path().playback().name())).append(",\n");
         }
         json.append("    \"points\": [\n");
         List<JuliaParameters> points = video.path().points();
+        boolean custom = video.path().customized();
         for (int index = 0; index < points.size(); index++) {
             JuliaParameters point = points.get(index);
             json.append("      {\"real\": ").append(FractalSceneJson.number(point.real()))
-                    .append(", \"imaginary\": ").append(FractalSceneJson.number(point.imaginary())).append('}');
+                    .append(", \"imaginary\": ").append(FractalSceneJson.number(point.imaginary()));
+            if (custom) {
+                var segment = video.path().motion().get(index);
+                json.append(", \"linear\": ").append(segment.linear())
+                        .append(", \"pace\": ").append(FractalSceneJson.quoted(segment.pace().name()))
+                        .append(", \"holdPercent\": ").append(segment.holdPercent());
+            }
+            json.append('}');
             if (index + 1 < points.size()) json.append(',');
             json.append('\n');
         }
@@ -238,8 +248,21 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
             throw new IllegalArgumentException("A path holds at most " + JuliaVideoPath.MAX_POINTS + " points");
         }
         List<JuliaParameters> points = new ArrayList<>(serializedPoints.size());
+        var motion = new ArrayList<JuliaVideoPath.Segment>();
         for (Object value : serializedPoints) {
             Map<String, Object> point = FractalSceneJson.object(value, "path point");
+            if (version >= MOTION_SCHEMA_VERSION) {
+                motion.add(new JuliaVideoPath.Segment(
+                        FractalSceneJson.bool(FractalSceneJson.required(point, "linear"), "linear"),
+                        FractalSceneJson.enumValue(JuliaVideoPath.Pace.class,
+                                FractalSceneJson.string(FractalSceneJson.required(point, "pace"), "pace"), "pace"),
+                        FractalSceneJson.integer(FractalSceneJson.required(point, "holdPercent"), "holdPercent")));
+            } else {
+                if (point.containsKey("linear") || point.containsKey("pace") || point.containsKey("holdPercent")) {
+                    throw new IllegalArgumentException("Segment motion requires schema version 6");
+                }
+                motion.add(JuliaVideoPath.Segment.DEFAULT);
+            }
             points.add(new JuliaParameters(
                     FractalSceneJson.decimalNumber(FractalSceneJson.required(point, "real"), "point real"),
                     FractalSceneJson.decimalNumber(FractalSceneJson.required(point, "imaginary"), "point imaginary")));
@@ -253,7 +276,7 @@ public record JuliaVideoJobManifest(JuliaVideo video, String timelineAlgorithm, 
         }
         JuliaVideoPath path = new JuliaVideoPath(points, FractalSceneJson.enumValue(JuliaPathInterpolation.class,
                 FractalSceneJson.string(FractalSceneJson.required(pathObject, "interpolation"), "interpolation"),
-                "interpolation"), playback);
+                "interpolation"), playback, motion);
 
         Map<String, Object> timingObject = FractalSceneJson.object(FractalSceneJson.required(root, "timing"), "timing");
         JuliaVideoTiming.Mode mode = FractalSceneJson.enumValue(JuliaVideoTiming.Mode.class,

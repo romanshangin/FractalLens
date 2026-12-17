@@ -11,7 +11,7 @@ import java.util.Objects;
  * <p>The path is a centripetal Catmull-Rom spline; two points give a straight segment, evaluated
  * as a weighted sum of its ends. It is sampled at {@value #SAMPLES_PER_SEGMENT}
  * points per segment to build a cumulative travel-time table: path length, divided by the
- * boundary speed for boundary slowdown. One-way frame {@code i} of {@code N} reaches the eased fraction
+ * boundary speed for boundary slowdown. With automatic timing, one-way frame {@code i} of {@code N} reaches the eased fraction
  * {@code ease(i / (N - 1))} of the total travel time; the table is inverted by linear
  * interpolation between samples. Coordinates are divided by a power of two that brings them
  * below 2 before any spline or length arithmetic, so a curve that stays finite is timed
@@ -28,6 +28,7 @@ public final class JuliaVideoTimeline {
 
     /** Identifier written by both encoders for the selected playback mode. */
     public static String algorithmFor(JuliaVideo video) {
+        if (video.path().customized()) return "segment-motion/arc-length-256/v3";
         return video.path().playback() == JuliaVideoPath.Playback.ONE_WAY ? ALGORITHM
                 : "centripetal-catmull-rom/arc-length-256/cycle/v2";
     }
@@ -51,10 +52,13 @@ public final class JuliaVideoTimeline {
     private final JuliaVideo video;
     private final JuliaVideoSpline spline;
     private final double[] travel;
+    private final boolean segmentTiming;
 
     private JuliaVideoTimeline(JuliaVideo video, BoundaryField field) {
         this.video = video;
         spline = new JuliaVideoSpline(video.path());
+        segmentTiming = video.path().motion().stream()
+                .anyMatch(s -> s.pace() != JuliaVideoPath.Pace.AUTO || s.holdPercent() != 0);
         travel = travelTable(field);
         if (!Double.isFinite(travel[travel.length - 1]) || travel[travel.length - 1] <= 0) {
             throw new IllegalArgumentException(
@@ -118,15 +122,40 @@ public final class JuliaVideoTimeline {
         if (turn >= 0) {
             if (frame == turn) return video.path().last();
             // Split odd cycles into two whole legs, giving the return one extra interval.
-            fraction = ease(frame < turn ? (double) frame / turn : (double) (frames - frame) / (frames - turn));
+            fraction = frame < turn ? (double) frame / turn : (double) (frames - frame) / (frames - turn);
         } else if (video.path().periodicSpline()) {
             fraction = (double) frame / frames;
         } else {
             if (frame == frames - 1) return video.path().last();
-            fraction = ease((double) frame / (frames - 1));
+            fraction = (double) frame / (frames - 1);
         }
+        if (!segmentTiming && !video.path().periodicSpline()) fraction = ease(fraction);
         double target = fraction * travel[travel.length - 1];
+        if (segmentTiming) {
+            int segment = segmentAt(target);
+            var motion = video.path().motion().get(segment);
+            double start = travel[segment * SAMPLES_PER_SEGMENT];
+            double end = travel[(segment + 1) * SAMPLES_PER_SEGMENT];
+            double hold = motion.holdPercent() / 100.0;
+            if (end == start) return video.path().points().get(segment);
+            double local = (target - start) / (end - start);
+            if (local <= hold) return video.path().points().get(segment);
+            double progress = (local - hold) / (1 - hold);
+            if (motion.pace() == JuliaVideoPath.Pace.EASE) progress = ease(progress);
+            target = Math.min(end, start + progress * (end - start));
+        }
         return spline.parameterOf(sampleParameter(target));
+    }
+
+    private int segmentAt(double target) {
+        int low = 0;
+        int high = video.path().segments();
+        while (high - low > 1) {
+            int mid = (low + high) / 2;
+            if (travel[mid * SAMPLES_PER_SEGMENT] <= target) low = mid;
+            else high = mid;
+        }
+        return low;
     }
 
     /** The base scene with the Julia constant of {@code frame}. */
@@ -169,7 +198,8 @@ public final class JuliaVideoTimeline {
             // Lengths stay in normalized units: timing only uses their ratios.
             double length = StrictMath.hypot(point[0] - previousReal, point[1] - previousImaginary);
             double step = length;
-            if (settings != null) {
+            if (settings != null && video.path().motion().get((sample - 1) / SAMPLES_PER_SEGMENT).pace()
+                    != JuliaVideoPath.Pace.CONSTANT) {
                 // Midpoints are formed in normalized units, where the sum cannot overflow.
                 double midReal = spline.originalReal((previousReal + point[0]) / 2);
                 double midImaginary = spline.originalImaginary((previousImaginary + point[1]) / 2);

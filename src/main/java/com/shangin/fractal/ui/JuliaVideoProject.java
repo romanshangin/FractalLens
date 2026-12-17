@@ -25,13 +25,16 @@ import java.util.zip.CRC32;
 
 /** An editable snapshot, including incomplete paths and unapplied text. Never an export job. */
 record JuliaVideoProject(FractalScene scene, List<JuliaParameters> points, int selected,
-                         CoordinateEdit edit, JuliaVideoPath.Playback playback, boolean slowdown, Form form) {
+                         CoordinateEdit edit, JuliaVideoPath.Playback playback, boolean slowdown, Form form,
+                         List<JuliaVideoPath.Segment> motion) {
     private static final int MAGIC = 0x464c4a50; // FLJP
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
     private static final int LIMIT = 2 * 1024 * 1024;
 
     JuliaVideoProject {
         points = List.copyOf(points);
+        motion = List.copyOf(motion);
+        if (motion.size() != points.size()) throw new IllegalArgumentException("Missing motion settings");
         if (scene.fractal() != FractalPreset.JULIA || points.size() > JuliaVideoPath.MAX_POINTS
                 || selected < -1 || selected >= points.size() || selected < 0 && edit != null) {
             throw new IllegalArgumentException("Invalid Julia project scene or selection.");
@@ -42,7 +45,7 @@ record JuliaVideoProject(FractalScene scene, List<JuliaParameters> points, int s
 
     static JuliaVideoProject capture(FractalScene scene, JuliaVideoPathDraft path, Form form) {
         return new JuliaVideoProject(scene, path.points(), path.selected(), path.edit(), path.playback(),
-                path.boundarySlowdown(), form.withTiming(path.duration(), path.frameRate()));
+                path.boundarySlowdown(), form.withTiming(path.duration(), path.frameRate()), path.motion());
     }
 
     void save(Path destination) throws IOException {
@@ -69,6 +72,11 @@ record JuliaVideoProject(FractalScene scene, List<JuliaParameters> points, int s
             out.writeBoolean(form.selected().mp4());
             writeDraft(out, form.gif());
             writeDraft(out, form.mp4());
+            for (var segment : motion) {
+                out.writeBoolean(segment.linear());
+                out.writeUTF(segment.pace().name());
+                out.writeByte(segment.holdPercent());
+            }
             out.writeInt(checksum(bytes.toByteArray()));
         }
         byte[] data = bytes.toByteArray();
@@ -119,7 +127,9 @@ record JuliaVideoProject(FractalScene scene, List<JuliaParameters> points, int s
             throw new IOException("Invalid or damaged Julia project.");
         }
         try (var in = new DataInputStream(new ByteArrayInputStream(data, 0, end))) {
-            if (in.readInt() != MAGIC || in.readInt() != VERSION) {
+            int magic = in.readInt();
+            int version = in.readInt();
+            if (magic != MAGIC || version < 1 || version > VERSION) {
                 throw new IOException("Unsupported Julia project format or version.");
             }
             int length = in.readInt();
@@ -137,9 +147,15 @@ record JuliaVideoProject(FractalScene scene, List<JuliaParameters> points, int s
             boolean selectMp4 = flag(in);
             Draft gif = readDraft(in, 0);
             Draft mp4 = readDraft(in, 1);
+            var motion = new ArrayList<JuliaVideoPath.Segment>(count);
+            for (int i = 0; i < count; i++) {
+                motion.add(version == 1 ? JuliaVideoPath.Segment.DEFAULT
+                        : new JuliaVideoPath.Segment(flag(in), JuliaVideoPath.Pace.valueOf(in.readUTF()),
+                                in.readUnsignedByte()));
+            }
             if (in.available() != 0) throw new IOException("Unexpected Julia project data.");
             return new JuliaVideoProject(scene, points, selected, edit, playback, slowdown,
-                    new Form(gif, mp4, selectMp4 ? mp4 : gif));
+                    new Form(gif, mp4, selectMp4 ? mp4 : gif), motion);
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Invalid Julia project settings.", invalid);
         }

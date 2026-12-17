@@ -4,6 +4,8 @@ import com.shangin.fractal.render.JuliaVideoBoundaryField;
 import com.shangin.fractal.scene.JuliaParameters;
 import com.shangin.fractal.scene.JuliaVideo;
 import com.shangin.fractal.scene.JuliaVideoPath;
+import com.shangin.fractal.scene.JuliaVideoPath.Pace;
+import com.shangin.fractal.scene.JuliaVideoPath.Segment;
 import com.shangin.fractal.scene.JuliaVideoTimeline;
 import com.shangin.fractal.scene.JuliaVideoTiming;
 import com.shangin.fractal.scene.VideoFormat;
@@ -21,6 +23,10 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.Slider;
@@ -39,6 +45,7 @@ import javafx.stage.Window;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 /**
  * The map's Path mode: edits keyframes, shows the selected or edited keyframe in the main view
@@ -73,8 +80,11 @@ final class JuliaVideoPathEditor {
     private final MenuItem later = new MenuItem("Move Later");
     private final MenuItem reverse = new MenuItem("Reverse Path");
     private final MenuItem start = new MenuItem("Start Here");
+    private final Menu shape = new Menu("Outgoing Segment");
+    private final Menu pace = new Menu("Speed");
+    private final Menu hold = new Menu("Hold at Start");
     private final MenuButton keyframes = new MenuButton("Keyframes", null,
-            insert, duplicate, earlier, later, reverse, start);
+            insert, duplicate, earlier, later, reverse, start, new SeparatorMenuItem(), shape, pace, hold);
     private final JuliaKeyframeFields coordinates;
     private final Label guidance = new Label();
     private final Button undo = historyButton("↶", "Undo", "undo");
@@ -141,6 +151,19 @@ final class JuliaVideoPathEditor {
         editAction(earlier, () -> draft.moveSelectedTo(draft.selected() - 1));
         editAction(later, () -> draft.moveSelectedTo(draft.selected() + 1));
         editAction(reverse, draft::reverse);
+        motionOption(shape, "Curved", false, s -> new Segment(false, s.pace(), s.holdPercent()));
+        motionOption(shape, "Linear", true, s -> new Segment(true, s.pace(), s.holdPercent()));
+        for (Pace speed : Pace.values()) {
+            String label = switch (speed) {
+                case AUTO -> "Automatic";
+                case CONSTANT -> "Constant";
+                case EASE -> "Ease In and Out";
+            };
+            motionOption(pace, label, speed, s -> new Segment(s.linear(), speed, s.holdPercent()));
+        }
+        for (int percent : List.of(0, 10, 25, 50)) {
+            motionOption(hold, percent + "%", percent, s -> new Segment(s.linear(), s.pace(), percent));
+        }
         editAction(start, draft::startAtSelected);
         var motion = new HBox(6, playbackLabel, mode, keyframes);
         motion.setAlignment(Pos.BASELINE_LEFT);
@@ -350,6 +373,24 @@ final class JuliaVideoPathEditor {
         contentChanged.run();
     }
 
+    private void motionOption(Menu menu, String label, Object value, UnaryOperator<Segment> update) {
+        var item = new RadioMenuItem(label);
+        item.setUserData(value);
+        item.setToggleGroup(menu.getItems().isEmpty() ? new ToggleGroup()
+                : ((RadioMenuItem) menu.getItems().getFirst()).getToggleGroup());
+        menu.getItems().add(item);
+        editAction(item, () -> {
+            if (!menu.isDisable()) draft.setMotion(update.apply(draft.selectedMotion()));
+        });
+    }
+
+    private static void selectOption(Menu menu, Object value, boolean disabled) {
+        menu.setDisable(disabled);
+        for (var item : menu.getItems()) {
+            ((RadioMenuItem) item).setSelected(item.getUserData().equals(value));
+        }
+    }
+
     private void editAction(MenuItem item, Runnable change) {
         item.setOnAction(event -> {
             if (!active || keyframes.isDisabled() || item.isDisable()) return;
@@ -553,6 +594,11 @@ final class JuliaVideoPathEditor {
         earlier.setDisable(draft.selected() <= 0);
         later.setDisable(draft.selected() + 1 >= draft.size());
         reverse.setDisable(draft.size() < 2);
+        boolean noSegment = !draft.hasOutgoingSegment(path);
+        var motion = draft.selectedMotion();
+        selectOption(shape, motion.linear(), noSegment);
+        selectOption(pace, motion.pace(), noSegment);
+        selectOption(hold, motion.holdPercent(), noSegment);
         start.setDisable(draft.playback() != JuliaVideoPath.Playback.CLOSED_PATH || draft.selected() <= 0);
         preview.setDisable(!isPreviewing() && (locked || path == null || previewTiming == null));
         preview.setText(isPreviewing() ? "Stop" : "Preview");

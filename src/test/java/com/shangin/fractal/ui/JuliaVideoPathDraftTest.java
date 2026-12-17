@@ -14,6 +14,36 @@ class JuliaVideoPathDraftTest {
     private static final JuliaParameters C = new JuliaParameters(-0.4, 0.6);
 
     @Test
+    void outgoingMotionFollowsThePointAndOnlyActiveSegmentsReachExport() {
+        var draft = new JuliaVideoPathDraft();
+        draft.add(A);
+        draft.add(B);
+        draft.add(C);
+        draft.select(1);
+        var motion = new JuliaVideoPath.Segment(true, JuliaVideoPath.Pace.EASE, 25);
+        draft.setMotion(motion);
+        var snapshot = draft.path();
+        draft.insertAfterSelected(B);
+        assertTrue(draft.hasOutgoingSegment(draft.path()));
+        assertEquals(snapshot, draft.path());
+        draft.select(1);
+        assertFalse(draft.hasOutgoingSegment(draft.path()));
+        draft.undo();
+        draft.moveSelectedTo(2);
+        assertFalse(draft.path().customized());
+        draft.setPlayback(JuliaVideoPath.Playback.CLOSED_PATH);
+        assertEquals(motion, draft.path().motion().getLast());
+        draft.startAtSelected();
+        assertEquals(motion, draft.path().motion().getFirst());
+        draft.reverse();
+        assertEquals(motion, draft.path().motion().getLast());
+        draft.clearPoints();
+        draft.undo();
+        assertEquals(motion, draft.selectedMotion());
+        assertEquals(motion, snapshot.motion().get(1));
+    }
+
+    @Test
     void orderEditsRestoreTheExactOccurrenceAndKeepTheExportSnapshot() {
         var draft = new JuliaVideoPathDraft();
         draft.add(A);
