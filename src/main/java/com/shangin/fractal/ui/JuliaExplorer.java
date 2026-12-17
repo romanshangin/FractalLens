@@ -277,7 +277,7 @@ final class JuliaExplorer extends Stage {
             if (e.getButton() != MouseButton.PRIMARY) return;
             if (pathEditor.isActive()) {
                 map.requestFocus();
-                pathEditor.press(e.getX(), e.getY());
+                pathEditor.press(e.getX(), e.getY(), e.isAltDown());
                 return;
             }
             view.latency().input("map_press");
@@ -312,7 +312,7 @@ final class JuliaExplorer extends Stage {
         map.setOnMouseReleased(e -> {
             if (e.getButton() != MouseButton.PRIMARY) return;
             if (pathEditor.isActive()) {
-                pathEditor.release();
+                pathEditor.releaseAt(e.getX(), e.getY());
                 return;
             }
             if (pressedPoint == null) return;
@@ -381,7 +381,8 @@ final class JuliaExplorer extends Stage {
     }
 
     private static final String EXPLORE_HELP = "Click to move, drag to explore, or Shift-drag for fine adjustment.";
-    private static final String PATH_HELP = "Click to add or select. Shift-drag for fine adjustment.";
+    private static final String PATH_HELP = "Click to add or select. Shift-drag for fine adjustment.\n"
+            + "Option/Alt-drag to append a recorded path (at least two free points).";
 
     /** Shows the rows of the selected mode; a pause reason replaces the mode's bottom row. */
     private void updateLayout() {

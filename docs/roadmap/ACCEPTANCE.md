@@ -26,6 +26,21 @@ memory separately from interactive preview. Keep the
 [9.9 batch gates](PERFORMANCE.md#99-promote-only-validated-improvements-separate-preview-and-export)
 for future optimizations.
 
+## Julia drag recording
+
+**UX-14. Record a drag.** Check [recording](../platform/MACOS_UI.md#julia-drag-recording)
+on macOS with AppKit and JavaFX fallback. Repeat with an active desktop on
+Windows and Linux, including whether the window manager intercepts Alt.
+
+- [ ] Simplify a long drag into a bounded set of editable points. Check
+  exact press and release endpoints, corners, backtracking and remaining
+  path capacity. Edit a point, undo and redo, then save and reopen.
+- [ ] Cancel with Escape, pause, change modes or close mid-stroke. Check
+  that the previous draft and history survive and ordinary drags still work.
+- [ ] Check playback fidelity against the drawn route. Compare the outline,
+  scrub, preview and pre-encoding export positions at matching times, including
+  a sharp turn, a return to the start and a stroke appended to an existing path.
+
 ## Julia segment timing
 
 **UX-13. Control segment timing.** Check [Keyframes](../platform/MACOS_UI.md#julia-keyframes)

@@ -1466,6 +1466,22 @@ one-tenth sensitivity. Both coordinates and the spline update during the drag.
 **Remove** selects the following point or, at the end, the preceding one.
 Delete and Backspace also remove a point outside text fields.
 
+<a id="julia-drag-recording"></a>
+**Record a drag.** In Path, hold Option (Alt on Windows/Linux) when pressing
+the primary mouse button and draw on the map. Release to append the stroke
+as one undoable edit and select its endpoint. Escape, switching modes,
+pausing or closing the map discards an unfinished stroke. Recording requires
+two free slots and no pending coordinate edit or preview.
+
+The editor keeps the press and release positions clipped to the map. It
+reduces the trace to at most 64 editable points or the remaining capacity,
+whichever is smaller. It splits at the largest deviation until it reaches
+one logical map point of tolerance or runs out of slots. Long strokes are
+also compacted during capture, so fine detail can be lost. A stroke with
+no distinct points after simplification leaves the path unchanged.
+Recorded segments start linear with automatic pacing and no hold. Playback
+uses the shared video timing and does not reproduce pointer speed.
+
 Selecting a keyframe, by clicking, adding, the arrows or **Remove**, shows its
 Julia frame in the main window, as do dragging it and applying typed
 coordinates. The frame is temporary: the scene, its history and **Add current**

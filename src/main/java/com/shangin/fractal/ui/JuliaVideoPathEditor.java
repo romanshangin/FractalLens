@@ -99,6 +99,7 @@ final class JuliaVideoPathEditor {
     private boolean active;
     private Runnable contentChanged = () -> {};
     private JuliaVideoPath path;
+    private JuliaDragRecording recording;
     private boolean dragging;
     private double pressX;
     private double pressY;
@@ -323,6 +324,10 @@ final class JuliaVideoPathEditor {
     }
 
     boolean revertPendingEdit() {
+        if (recording != null) {
+            release();
+            return true;
+        }
         if (!active || draft.edit() == null) return false;
         draft.revertEdit();
         coordinates.load();
@@ -337,10 +342,19 @@ final class JuliaVideoPathEditor {
         requestKeyframe(true);
     }
 
-    void press(double x, double y) {
+    void press(double x, double y, boolean record) {
         if (isPreviewing() || draft.edit() != null) return;
-        int hit = hit(x, y);
         release();
+        if (record) {
+            if (draft.size() > JuliaVideoPath.MAX_POINTS - 2) return;
+            recording = new JuliaDragRecording();
+            recording.sample(x, y);
+            details.setDisable(true);
+            actions.setDisable(true);
+            contentChanged.run();
+            return;
+        }
+        int hit = hit(x, y);
         if (hit < 0 && draft.size() >= JuliaVideoPath.MAX_POINTS) return;
         if (hit >= 0) draft.select(hit);
         draft.beginDrag();
@@ -354,6 +368,11 @@ final class JuliaVideoPathEditor {
     }
 
     void drag(double x, double y, boolean fine) {
+        if (recording != null) {
+            recording.sample(x, y);
+            drawOverlay(recording.trace());
+            return;
+        }
         if (!dragging || draft.edit() != null) return;
         double scale = fine ? 0.1 : 1;
         var moved = JuliaExplorer.point(JuliaExplorer.mapX(anchor) + (x - pressX) * scale,
@@ -365,7 +384,27 @@ final class JuliaVideoPathEditor {
         requestKeyframe(false);
     }
 
+    void releaseAt(double x, double y) {
+        if (recording == null) {
+            release();
+            return;
+        }
+        recording.sample(x, y);
+        int before = draft.size();
+        draft.appendRecording(recording);
+        release();
+        if (draft.size() != before) requestKeyframe(true);
+    }
+
+    // Only a pointer release commits a recording. Escape, pause and detachment discard it.
     void release() {
+        if (recording != null) {
+            recording = null;
+            details.setDisable(false);
+            actions.setDisable(false);
+            refresh();
+            return;
+        }
         if (!dragging) return;
         dragging = false;
         draft.endDrag();
@@ -435,7 +474,7 @@ final class JuliaVideoPathEditor {
     }
 
     void removeSelected() {
-        if (draft.selected() < 0 || isPreviewing() || draft.edit() != null) return;
+        if (recording != null || draft.selected() < 0 || isPreviewing() || draft.edit() != null) return;
         release();
         draft.removeSelected();
         refresh();
