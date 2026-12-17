@@ -40,7 +40,6 @@ parallel when equipment becomes available.
 | UX-12 | M2 | High | Implemented | - | [Keyframes](docs/roadmap/ACCEPTANCE.md#julia-keyframe-order) — check selection, undo and playback after reordering. |
 | UX-13 | M2 | Normal | Implemented | - | [Timing](docs/roadmap/ACCEPTANCE.md#julia-segment-timing) — compare segment motion in preview and export. |
 | UX-14 | M2 | Normal | Implemented | - | [Recording](docs/roadmap/ACCEPTANCE.md#julia-drag-recording) — check editing, endpoints and playback of recorded strokes. |
-| UX-15 | M2 | Normal | Planned | - | [Frame preview](#proposed-julia-editor-work) — compare at export quality. |
 | UX-16 | M2 | Normal | Planned | - | [Estimates](#proposed-julia-editor-work) — show time and storage needs. |
 | COMPARE | M3 | Normal | Planned | - | [Comparison](#comparison-mode) — bound resources for two independent views before linking cameras. |
 | FRACTALS-2D | M4 | Later | Planned | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — start with Burning Ship Julia, then Nova and Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
@@ -61,9 +60,11 @@ and [GPU hardware checks (8.7–8.8)](docs/roadmap/PERFORMANCE.md#8-gpu-residenc
 [Julia video acceptance](docs/roadmap/ACCEPTANCE.md#julia-video-acceptance), verify GIF-only export on
 Windows and Linux and compare Fast GPU draft output on additional devices.
 Repeat [UX-11 history checks](docs/roadmap/ACCEPTANCE.md#julia-path-history),
-[UX-10 project checks](docs/roadmap/ACCEPTANCE.md#julia-projects) and
+[UX-10 project checks](docs/roadmap/ACCEPTANCE.md#julia-projects),
+[UX-15 frame preview checks](docs/roadmap/ACCEPTANCE.md#julia-export-frame-preview) and
 [JOURNEY acceptance](docs/roadmap/ACCEPTANCE.md#journey-video-export)
-on Windows and Linux. The Mac results include player timing limitations.
+on Windows and Linux. Check UX-15 between displays with different scales too.
+The Mac results include player timing limitations.
 Keep final CI tied to the reviewed commit. Local results apply only to the
 tested configuration.
 
@@ -82,8 +83,6 @@ for each change.
 
 **Normal priority**
 
-- [ ] **UX-15. Preview one export frame.** Render the scrubbed frame at output
-  size and quality. Compare at 100% with the corresponding pre-encoding frame.
 - [ ] **UX-16. Estimate export time and storage.** Show render rate, progress
   and remaining time. Check free space and handle low disk space during export.
 

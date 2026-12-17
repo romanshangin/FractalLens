@@ -70,6 +70,7 @@ final class JuliaVideoPathEditor {
     private PreviewTiming previewTiming;
     private final Button preview = new Button("Preview");
     private final Button export = new Button("Export…");
+    private final Button exportFrame = new Button("Frame…");
     private final Button previous = new Button("‹");
     private final Button next = new Button("›");
     private final Button add = new Button("Add current");
@@ -242,7 +243,12 @@ final class JuliaVideoPathEditor {
         time.setId("julia-video-time");
         time.getStyleClass().add("coordinate-caption");
         time.setMinWidth(90);
-        var seekBar = new HBox(8, scrub, time);
+        exportFrame.setId("julia-video-export-frame");
+        exportFrame.setMinWidth(Region.USE_PREF_SIZE);
+        exportFrame.setAccessibleText("Preview export frame");
+        exportFrame.setTooltip(new Tooltip("Render this frame at the size and quality of the last accepted "
+                + "export settings and show it at 100%."));
+        var seekBar = new HBox(8, scrub, time, exportFrame);
         seekBar.setAlignment(Pos.CENTER_LEFT);
 
         var spacer = new Region();
@@ -272,9 +278,9 @@ final class JuliaVideoPathEditor {
             else if (previewTiming != null) preparePreview(previewTiming);
         });
         preview.setTooltip(new Tooltip());
-        export.setOnAction(event -> exportWindow.show(
-                new JuliaVideoExportWindow.JobSnapshot(view.sceneSnapshot(), path, timing(),
-                        view.juliaVideoDraftGpu())));
+        export.setOnAction(event -> exportWindow.show(jobSnapshot()));
+        exportFrame.setOnAction(event ->
+                exportWindow.previewFrame(jobSnapshot(), (int) Math.round(scrub.getValue())));
         remove.setOnAction(event -> removeSelected());
         undo.setOnAction(event -> undo());
         redo.setOnAction(event -> redo());
@@ -282,6 +288,10 @@ final class JuliaVideoPathEditor {
         // Only the latest editor of the draft follows timing accepted in the export settings.
         draft.setOnTimingChanged(this::loadTiming);
         refresh();
+    }
+
+    private JuliaVideoExportWindow.JobSnapshot jobSnapshot() {
+        return new JuliaVideoExportWindow.JobSnapshot(view.sceneSnapshot(), path, timing(), view.juliaVideoDraftGpu());
     }
 
     /** Shows the shared duration and frame rate, as accepted in the export settings. */
@@ -645,6 +655,7 @@ final class JuliaVideoPathEditor {
                 : "Play the path in the main window with the video's duration and frame rate.");
         export.setDisable(path == null || locked && !seeking);
         scrub.setDisable(path == null || previewTiming == null || locked && !seeking);
+        exportFrame.setDisable(scrub.isDisable());
         if (!isPreviewing()) {
             updatingSlider = true;
             scrub.setValue(0);

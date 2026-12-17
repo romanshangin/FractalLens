@@ -82,6 +82,7 @@ final class JuliaVideoExportWindow {
     private Form form = new Form(Draft.DEFAULT);
     private File folder;
     private ExportRun active;
+    private JuliaVideoFrameWindow frameWindow;
 
     /**
      * @param timing the main window's path draft, which holds the duration and frame rate shared
@@ -121,6 +122,31 @@ final class JuliaVideoExportWindow {
         }
         form = form.withTiming(timing.duration(), timing.frameRate());
         showSettings(job, "");
+    }
+
+    /**
+     * Renders {@code frame} of the job at the size and quality of the last accepted export settings
+     * and shows it at 100%. While an export runs, focuses its progress instead: both could
+     * exceed the memory budget checked for each.
+     */
+    void previewFrame(JobSnapshot job, int frame) {
+        if (!owner.isShowing() || MacParameterSheet.hasOpenSheet(owner)) return;
+        if (active != null) {
+            active.focus();
+            return;
+        }
+        // A refused request supersedes the frame still rendering as well.
+        if (frameWindow != null) frameWindow.cancelRendering();
+        Draft draft = form.withTiming(timing.duration(), timing.frameRate()).selected();
+        JuliaVideo video;
+        try {
+            video = job.validate(draft);
+        } catch (IllegalArgumentException refused) {
+            FractalDialogs.message(owner, JuliaVideoFrameWindow.TITLE, refused.getMessage());
+            return;
+        }
+        if (frameWindow == null) frameWindow = new JuliaVideoFrameWindow(owner);
+        frameWindow.show(video, draft.gpuDraft(job.gpu()), frame);
     }
 
     @SuppressWarnings("resource") // The active native sheet owns its session.
@@ -183,7 +209,7 @@ final class JuliaVideoExportWindow {
     }
 
     // Accepted settings become the window's draft and Path's shared timing.
-    private void accept(Draft accepted) {
+    void accept(Draft accepted) {
         form = form.accepted(accepted);
         timing.setTiming(accepted.duration(), accepted.frameRate());
     }
@@ -390,12 +416,14 @@ final class JuliaVideoExportWindow {
         void start() {
             dialog.show();
             refresh.play();
+            Thread frameRender = frameWindow == null ? null : frameWindow.cancelRendering();
             // Keep destination cleanup alive if the last application window closes during cancellation.
             Thread.ofPlatform().daemon(false).name("Julia video export").start(() -> {
                 String message = null;
                 boolean stopped = false;
                 boolean succeeded = false;
                 try {
+                    if (frameRender != null) frameRender.join();
                     JuliaVideoGpuDraft gpuDraft = accepted.gpuDraft(job.gpu());
                     if (accepted.mp4()) {
                         JuliaVideoMp4Export.export(video, gpuDraft, destination, accepted.averageBitrate(),

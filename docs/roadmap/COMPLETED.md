@@ -17,7 +17,8 @@ Evidence selection and archive limits follow the
 - [Exploration](#4-exploration-and-comparison-workflows)
 - [Render persistence](#51-completed-render-retention-and-persistence-p27)
 - [Julia video](#animation-and-video-export), [Mac acceptance](#julia-video-acceptance),
-  [UX-1–9](#explore-julia-and-animation-export-ux) and [UX-10](#julia-projects-on-macos)
+  [UX-1–9](#explore-julia-and-animation-export-ux), [UX-10](#julia-projects-on-macos)
+  and [UX-15](#julia-export-frame-preview-on-macos)
 - [Newton](#newton)
 - [Maintenance](#codebase-maintenance)
 
@@ -1094,6 +1095,36 @@ passed, including non-default GIF and MP4 settings and incomplete edits.
 The [two-JVM restart test](../../src/test/java/com/shangin/fractal/ui/JuliaProjectRestartFxTest.java)
 and [projectRecoveryAcrossWindowsAndRestorePreviousDuringPreview](../../src/test/java/com/shangin/fractal/ui/JuliaGpuModeFxTest.java)
 also passed. [Other platforms](ACCEPTANCE.md#julia-projects) remain open.
+
+### Julia export frame preview on macOS
+
+- [x] **UX-15. Preview one export frame (M2, 2026-12-16).** Checked the
+  [frame preview](../platform/MACOS_UI.md#julia-export-frame-preview) on
+  macOS 27.2.1, Apple M3 Pro, one 2x Retina display, Oracle JDK 26.0.1. The
+  candidate was uncommitted work on `2720c6c` with content ID
+  `sha256:f3deb4c81fab4526f119b72b172a0b47176497ff3a1c93e78712bc69473e4571`.
+  The owner accepted it without Windows, Linux and a second display.
+
+1. In the running application with an isolated profile, scrub a two-point path
+   and choose **Frame…**. Frame 76 of 150 at 1920 × 1080 Standard covered
+   960 × 540 points. A 3840 × 2160 High frame scrolled and panned. A 640 × 360
+   GIF frame rendered as Draft (GPU) on the real device.
+2. Request frame 1 and then frame 150 during the 4K render. The window then showed
+   frame 150. Escape right after another 4K request closed the window, and path and
+   slider position stayed unchanged.
+3. In a temporary harness, start a GIF export while a 1920 × 1920 High frame
+   rendered. The preview was cancelled, no frame appeared and the GIF was saved.
+4. The dark window was inspected in the application. Light was inspected only
+   in scene snapshots from the harness, without the native window frame.
+
+The [pixel tests](../../src/test/java/com/shangin/fractal/export/JuliaVideoFramePreviewTest.java)
+compare every frame with the one passed to the encoder in all three qualities,
+over a Ping-pong path with boundary slowdown. They use a fake GPU.
+The portable suite (1306 tests, 364 skipped) and the JavaFX suite (394, 8
+skipped) passed. The JavaFX fallback passed automated tests only (263, 8
+skipped, including three MP4 tests). At 640 × 360 the Draft (GPU) caption
+wraps and adds a short vertical scroll, which does not block acceptance.
+[Other environments](ACCEPTANCE.md#julia-export-frame-preview) remain open.
 
 ## Newton
 

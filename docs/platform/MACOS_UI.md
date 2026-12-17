@@ -1611,6 +1611,26 @@ Escape, leaving Path, a change of accepted timing or a main-view render.
 Path edits are locked while scrubbing. **Export…** remains available and
 exports the full cycle. During playback the slider follows submitted frames.
 
+<a id="julia-export-frame-preview"></a>
+**Frame…**, beside the slider, renders the slider's frame as the export would
+pass it to the encoder and opens it in **Export Frame Preview**. It uses the
+resolution, quality and format of the last accepted export settings (choose
+**Continue…** in **Export…** to accept new ones; the save dialog can then be
+cancelled) with Path's current duration and frame rate. At 100%, one image pixel
+covers one screen pixel without smoothing, so a 1920 × 1080 frame is 960 × 540
+points on a 2x Retina display. Larger frames scroll or pan by dragging. The caption
+gives the frame number, time, size and quality. GIF color reduction and MP4
+compression are not included.
+
+The window is non-modal and leaves the scrubbed frame in the main window. It is
+a snapshot: later path or scene edits do not change it. Choosing **Frame…** again
+replaces it and cancels a frame still rendering, even if the new request is
+refused. Escape or closing the
+window cancels it as well. Starting an export cancels a frame still rendering.
+While an export runs, **Frame…** focuses its progress window instead. Settings
+the export refuses are reported with the same reason. During playback the
+button is disabled.
+
 The secondary **Preview** button plays the draft in the main Julia view with
 the export's frames and timestamps: frame `i` is due at `i / fps` and playback
 lasts the actual duration `frameCount / fps`, as in the MP4 file; GIF delays

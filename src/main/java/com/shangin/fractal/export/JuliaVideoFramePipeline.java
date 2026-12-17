@@ -59,6 +59,12 @@ final class JuliaVideoFramePipeline {
         return () -> FrameRenderer.cpu(rendererFactory.get(), target, antialias);
     }
 
+    /** The frames every export of {@code video} uses: the draft's, or the CPU's without one. */
+    static Supplier<FrameRenderer> renderers(JuliaVideo video, JuliaVideoGpuDraft gpuDraft,
+                                             Supplier<AdaptivePngExportService> rendererFactory) {
+        return gpuDraft != null ? () -> gpuDraft.renderer(video) : cpu(video, rendererFactory);
+    }
+
     /** Receives every frame exactly once, in timeline order, on the coordinating thread. */
     interface FrameWriter {
         void writeFrame(int frame, int[] pixels) throws IOException, InterruptedException;
@@ -106,6 +112,27 @@ final class JuliaVideoFramePipeline {
                         worker, shouldStop, onProgress);
             } finally {
                 // Signal the producer before joining it, including when publication or a callback fails.
+                stop.set(true);
+            }
+        }
+    }
+
+    /** Renders one frame with the checks and renderer of the whole job, without encoding it. */
+    static int[] renderFrame(JuliaVideo video, int frame, Supplier<FrameRenderer> rendererFactory,
+                             BooleanSupplier cancelled) throws IOException, InterruptedException {
+        var stop = new AtomicBoolean();
+        Thread coordinator = Thread.currentThread();
+        BooleanSupplier shouldStop = () -> stop.get() || coordinator.isInterrupted()
+                || Thread.currentThread().isInterrupted() || cancelled.getAsBoolean();
+        var timeline = timeline(video, shouldStop);
+        try (var renderer = rendererFactory.get(); var worker = Executors.newSingleThreadExecutor()) {
+            try {
+                renderer.prepare(timeline, shouldStop);
+                int[] pixels = awaitFrame(worker.submit(() -> renderer.render(timeline.sceneAt(frame), shouldStop)));
+                checkCancelled(shouldStop);
+                return pixels;
+            } finally {
+                // Signal the renderer before joining it when the caller is interrupted.
                 stop.set(true);
             }
         }
