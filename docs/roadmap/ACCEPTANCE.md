@@ -26,11 +26,26 @@ memory separately from interactive preview. Keep the
 [9.9 batch gates](PERFORMANCE.md#99-promote-only-validated-improvements-separate-preview-and-export)
 for future optimizations.
 
+## Julia keyframe order
+
+**UX-12. Reorder keyframes.** Depends on [UX-11 on macOS](COMPLETED.md#julia-path-history-on-macos).
+Check [Keyframes](../platform/MACOS_UI.md#julia-keyframes) on macOS with AppKit and
+the JavaFX fallback. Repeat on Windows and Linux with their UX-11 checks.
+
+- [ ] Insert and duplicate after a middle point. Check selection, coordinate
+  editing, coincident markers, the point limit and disabled commands during
+  drag, pending input and preview.
+- [ ] Move earlier and later, reverse the path and choose a new start on
+  closed paths. Undo and redo each operation, checking order, selection,
+  overlay and main frame. Save and reopen the reordered project.
+- [ ] Compare preview and export playback order for all three modes. Check
+  that editing during export leaves the running job unchanged.
+
 ## Julia path history
 
 **UX-11. Undo and redo path edits.** Check the [Path controls](../platform/MACOS_UI.md#julia-path-history)
-on the development Mac with AppKit and the JavaFX fallback. No prerequisites.
-Repeat on Windows and Linux when graphical sessions are available.
+on Windows and Linux when graphical sessions are available. See the
+[development Mac results](COMPLETED.md#julia-path-history-on-macos).
 
 - [ ] Undo and redo a multi-event drag in one step, including insertion by drag.
   Check that a click or a drag back to the original point preserves redo.

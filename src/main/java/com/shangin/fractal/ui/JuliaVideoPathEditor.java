@@ -21,6 +21,8 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -49,6 +51,7 @@ final class JuliaVideoPathEditor {
     private static final PseudoClass INVALID = PseudoClass.getPseudoClass("invalid");
 
     private final FractalView view;
+    private final Runnable focusMap;
     private final Canvas overlay = new Canvas(JuliaExplorer.WIDTH, JuliaExplorer.HEIGHT);
     private final TextField duration = new TextField();
     private final Label durationError = new Label();
@@ -64,6 +67,14 @@ final class JuliaVideoPathEditor {
     private final Button next = new Button("›");
     private final Button add = new Button("Add current");
     private final Button remove = new Button("Remove");
+    private final MenuItem insert = new MenuItem("Insert Current After Selection");
+    private final MenuItem duplicate = new MenuItem("Duplicate");
+    private final MenuItem earlier = new MenuItem("Move Earlier");
+    private final MenuItem later = new MenuItem("Move Later");
+    private final MenuItem reverse = new MenuItem("Reverse Path");
+    private final MenuItem start = new MenuItem("Start Here");
+    private final MenuButton keyframes = new MenuButton("Keyframes", null,
+            insert, duplicate, earlier, later, reverse, start);
     private final JuliaKeyframeFields coordinates;
     private final Label guidance = new Label();
     private final Button undo = historyButton("↶", "Undo", "undo");
@@ -100,7 +111,9 @@ final class JuliaVideoPathEditor {
         }
     };
 
-    JuliaVideoPathEditor(FractalView view, JuliaVideoPathDraft draft, JuliaVideoExportWindow exportWindow) {
+    JuliaVideoPathEditor(FractalView view, JuliaVideoPathDraft draft, JuliaVideoExportWindow exportWindow,
+                         Runnable focusMap) {
+        this.focusMap = focusMap;
         this.view = view;
         this.draft = draft;
         overlay.setId("julia-video-path");
@@ -122,7 +135,14 @@ final class JuliaVideoPathEditor {
             draft.setPlayback(after);
             refresh();
         });
-        var motion = new HBox(6, playbackLabel, mode);
+        keyframes.setId("julia-video-keyframes");
+        editAction(insert, () -> draft.insertAfterSelected(view.sceneSnapshot().juliaParameters()));
+        editAction(duplicate, () -> draft.insertAfterSelected(draft.point(draft.selected())));
+        editAction(earlier, () -> draft.moveSelectedTo(draft.selected() - 1));
+        editAction(later, () -> draft.moveSelectedTo(draft.selected() + 1));
+        editAction(reverse, draft::reverse);
+        editAction(start, draft::startAtSelected);
+        var motion = new HBox(6, playbackLabel, mode, keyframes);
         motion.setAlignment(Pos.BASELINE_LEFT);
         slowdown.setId("julia-video-boundary-slowdown");
         slowdown.setSelected(draft.boundarySlowdown());
@@ -330,6 +350,15 @@ final class JuliaVideoPathEditor {
         contentChanged.run();
     }
 
+    private void editAction(MenuItem item, Runnable change) {
+        item.setOnAction(event -> {
+            if (!active || keyframes.isDisabled() || item.isDisable()) return;
+            change.run();
+            refresh();
+            requestKeyframe(true);
+        });
+    }
+
     private static Button historyButton(String symbol, String action, String id) {
         var button = new Button(symbol);
         button.setId("julia-video-" + id);
@@ -356,6 +385,10 @@ final class JuliaVideoPathEditor {
     }
 
     private void updateHistoryButtons() {
+        boolean disableKeyframes = dragging || isPreviewing() || draft.edit() != null || draft.selected() < 0;
+        // Otherwise traversal into Duration redirects the next Redo to text history.
+        if (disableKeyframes && keyframes.isFocused()) focusMap.run();
+        keyframes.setDisable(disableKeyframes);
         undo.setDisable(isPreviewing() || !draft.canUndo());
         redo.setDisable(isPreviewing() || !draft.canRedo());
     }
@@ -409,7 +442,8 @@ final class JuliaVideoPathEditor {
         for (int index = draft.size() - 1; index >= 0; index--) {
             JuliaParameters point = draft.point(index);
             double distance = Math.hypot(JuliaExplorer.mapX(point) - x, JuliaExplorer.mapY(point) - y);
-            if (distance <= HIT_RADIUS && distance < nearestDistance) {
+            if (distance <= HIT_RADIUS && (distance < nearestDistance
+                    || distance == nearestDistance && index == draft.selected())) {
                 nearest = index;
                 nearestDistance = distance;
             }
@@ -472,8 +506,11 @@ final class JuliaVideoPathEditor {
         graphics.setStroke(Color.BLACK);
         graphics.setLineWidth(1);
         int selected = draft.selected();
-        boolean selectedVisible = false;
-        for (int index = 0; index < draft.size(); index++) {
+        // Draw the selected marker last even when a duplicate shares its coordinates.
+        for (int step = 0; step <= draft.size(); step++) {
+            if (step == selected) continue;
+            int index = step == draft.size() ? selected : step;
+            if (index < 0) break;
             JuliaParameters point = draft.point(index);
             double x = JuliaExplorer.mapX(point);
             double y = JuliaExplorer.mapY(point);
@@ -486,9 +523,8 @@ final class JuliaVideoPathEditor {
             graphics.setFill(index == selected ? Color.GOLD : Color.WHITE);
             graphics.fillOval(left, top, POINT_RADIUS * 2, POINT_RADIUS * 2);
             graphics.strokeOval(left, top, POINT_RADIUS * 2, POINT_RADIUS * 2);
-            if (index == selected) selectedVisible = true;
+            if (index == selected) drawSelectionRing(graphics, point);
         }
-        if (selectedVisible) drawSelectionRing(graphics, draft.point(selected));
     }
 
     // Stays visible around the live Julia marker when both share the same center.
@@ -510,7 +546,14 @@ final class JuliaVideoPathEditor {
         coordinates.setDisable(isPreviewing() || draft.selected() < 0);
         previous.setDisable(locked || draft.selected() <= 0);
         next.setDisable(locked || draft.selected() + 1 >= draft.size());
-        add.setDisable(locked || draft.size() >= JuliaVideoPath.MAX_POINTS);
+        boolean full = draft.size() >= JuliaVideoPath.MAX_POINTS;
+        add.setDisable(locked || full);
+        insert.setDisable(full);
+        duplicate.setDisable(full);
+        earlier.setDisable(draft.selected() <= 0);
+        later.setDisable(draft.selected() + 1 >= draft.size());
+        reverse.setDisable(draft.size() < 2);
+        start.setDisable(draft.playback() != JuliaVideoPath.Playback.CLOSED_PATH || draft.selected() <= 0);
         preview.setDisable(!isPreviewing() && (locked || path == null || previewTiming == null));
         preview.setText(isPreviewing() ? "Stop" : "Preview");
         preview.getTooltip().setText(isPreviewing() ? "Restore the main view."

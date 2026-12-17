@@ -1505,6 +1505,21 @@ button, and Escape keep the draft unchanged, while **Playback**, **Slow near bou
 in progress renders the path it started with, so editing or clearing the draft
 does not affect it.
 
+<a id="julia-keyframes"></a>
+**Keyframes.** Insert Current After Selection inserts the committed Julia
+constant after the selected point. Duplicate inserts a copy there. Both
+select the insertion and stop at 1,024 points. Coincident copies remain
+editable with the arrows and Re/Im fields. The highlighted copy wins a
+map hit tie. Playback merges adjacent coincident points without a hold.
+
+Move Earlier and Move Later shift the selection one position without wrapping.
+Reverse Path reverses the whole list. In Closed path, Start Here rotates
+the list to put the selected point first without changing direction.
+Selection follows the point. Each change takes one undo step. The menu
+requires a selection and locks during a drag, pending input or preview.
+If Undo empties the path while Keyframes has focus, focus returns to the
+map so the next keyboard Redo restores the point.
+
 <a id="julia-path-history"></a>
 **Path history.** The ↶ and ↷ buttons undo and redo the last 100 point edits in
 this window. With Path focused outside text fields, Edit → Undo and Redo
