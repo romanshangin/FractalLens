@@ -38,7 +38,7 @@ parallel when equipment becomes available.
 | EXPLORE | M1 | High | Implemented | - | [Exploration](docs/roadmap/ACCEPTANCE.md#exploration-acceptance) — resolve Live Julia timing and CPU fallback, then review gallery and histogram evidence. |
 | P1.7 | M1 | High | Implemented | - | [Metal](docs/roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) — check Spaces return, thumbnail, partial swipe and intermediate AA on enlargement. |
 | UX-12 | M2 | High | Implemented | - | [Keyframes](docs/roadmap/ACCEPTANCE.md#julia-keyframe-order) — check selection, undo and playback after reordering. |
-| UX-13 | M2 | Normal | Planned | - | [Timing](#proposed-julia-editor-work) — align preview and export by segment. |
+| UX-13 | M2 | Normal | Implemented | - | [Timing](docs/roadmap/ACCEPTANCE.md#julia-segment-timing) — compare segment motion in preview and export. |
 | UX-14 | M2 | Normal | Planned | - | [Recording](#proposed-julia-editor-work) — turn a drag into editable points. |
 | UX-15 | M2 | Normal | Planned | - | [Frame preview](#proposed-julia-editor-work) — compare at export quality. |
 | UX-16 | M2 | Normal | Planned | - | [Estimates](#proposed-julia-editor-work) — show time and storage needs. |
@@ -82,8 +82,6 @@ for each change.
 
 **Normal priority**
 
-- [ ] **UX-13. Control segment timing.** Define holds, easing, constant speed
-  and linear or curved segments. Keep preview and export timestamps aligned.
 - [ ] **UX-14. Record a drag.** Simplify the recorded route into a bounded set
   of editable points. Check endpoint preservation and playback fidelity.
 - [ ] **UX-15. Preview one export frame.** Render the scrubbed frame at output

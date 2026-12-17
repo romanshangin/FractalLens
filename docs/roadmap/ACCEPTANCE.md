@@ -26,6 +26,18 @@ memory separately from interactive preview. Keep the
 [9.9 batch gates](PERFORMANCE.md#99-promote-only-validated-improvements-separate-preview-and-export)
 for future optimizations.
 
+## Julia segment timing
+
+**UX-13. Control segment timing.** Check [Keyframes](../platform/MACOS_UI.md#julia-keyframes)
+and the [timeline](../architecture/JULIA_VIDEO_JOB.md#timeline) on macOS
+with AppKit and JavaFX fallback. Repeat on Windows and Linux when available.
+
+- [ ] Mix linear and curved segments, holds, easing and constant speed.
+  Check the outline, coincident points, undo, reorder and project restart.
+- [ ] Compare preview, scrub and export timestamps and parameters before
+  encoding across all modes, including holds, turns, the closing segment
+  and boundary slowdown. Check legacy projects retain their timing.
+
 ## Julia keyframe order
 
 **UX-12. Reorder keyframes.** Depends on [UX-11 on macOS](COMPLETED.md#julia-path-history-on-macos).

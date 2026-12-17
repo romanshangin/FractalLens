@@ -91,6 +91,22 @@ Duration covers one cycle. The two cyclic modes sample the half-open interval
   segments share the tangent at the first point. The travel fraction is
   `i / N` without endpoint easing, keeping motion through the seam.
 
+A Linear override uses the bounded straight interpolation between adjacent
+controls in both the outline and travel table. Adjacent curves keep their
+original controls, so a join can have a corner. The last member of a run of
+coincident points supplies outgoing settings. A repeated closing point and
+unused terminal settings are ignored in the job.
+
+With any active hold or non-AUTO pace, use the same leg fractions without
+global easing. CONSTANT uses chord length even with boundary slowdown.
+Other segments keep the selected boundary weighting. Locate the segment
+in cumulative travel time and divide by its own time to obtain local
+progress. For hold fraction `h`, stay at the exact starting point through
+`h`, then use `(progress - h) / (1 - h)`. EASE applies the same 15% ramp
+to that result. AUTO and CONSTANT use it directly. Invert the resulting
+travel time as above. The reverse leg retraces holds as well as motion.
+A hold shorter than the frame interval may not appear in sampled frames.
+
 Only `+`, `-`, `*`, `/`, power-of-two scaling and `StrictMath` (`hypot`, `sqrt`) are used, so a job gives
 bit-identical constants on every platform for the same boundary field. The
 algorithm identifier `JuliaVideoTimeline.algorithmFor(video)` changes whenever a frame's
@@ -127,13 +143,16 @@ pass after at most 65,536 neighbor tests (or one search row, if longer).
 ## Editable projects
 
 The Path editor saves a separate binary file with extension `.fljp`.
-Version 1 uses big-endian Java data streams. The header contains ASCII
+Versions 1 and 2 use big-endian Java data streams. The header contains ASCII
 `FLJP` and a 32-bit version. A length-prefixed UTF-8 scene from
 `FractalSceneJson` precedes the ordered binary64 point pairs, selection,
 optional pending coordinate strings, playback name, boundary slowdown,
 selected format and GIF and MP4 drafts. Choice indices follow the version 1
 export form order. Changes to that order require migration. Text fields use
-`writeUTF` (at most 65,535 modified UTF-8 bytes each). A trailing CRC32
+`writeUTF` (at most 65,535 modified UTF-8 bytes each). Version 2 appends one record per draft point
+after both forms (linear flag, UTF pace name and unsigned hold percentage
+from 0 through 99). Version 1 loads as curved, AUTO and zero hold.
+A trailing CRC32
 covers all preceding bytes. The total limit is 2 MiB.
 
 Incomplete paths and invalid duration or coordinate text are editable.
@@ -188,6 +207,10 @@ version 3 for a GIF:
   surrogates), checked when a manifest is created or read;
 - `antialiasAlgorithm` is `AdaptivePngExportService.ALGORITHM_VERSION` for
   `ANTIALIASED` and `null` otherwise;
+- Custom segment motion uses schema 6, explicit playback in every mode,
+  timeline `segment-motion/arc-length-256/v3` and three fields on every
+  point: boolean `linear`, `pace` (AUTO, CONSTANT or EASE) and integer
+  `holdPercent` (0–99). The following rules describe default motion.
 - Cyclic playback uses version 5 for every format and quality, with
   `path.playback` set to `PING_PONG` or `CLOSED_PATH` and timeline identifier
   `centripetal-catmull-rom/arc-length-256/cycle/v2`. Output fields still

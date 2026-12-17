@@ -2117,6 +2117,43 @@ class JuliaGpuModeFxTest {
         return true;
     }
 
+    @Test
+    void segmentMenuUpdatesScrubAndUndo() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            var expected = fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                clickMap(explorer.map(), 45, 40);
+                clickMap(explorer.map(), 230, 110);
+                var draft = window.view.juliaVideoPathDraft();
+                draft.setTiming("1", "11");
+                var menu = (javafx.scene.control.MenuButton) scene.lookup("#julia-video-keyframes");
+                var shape = (javafx.scene.control.Menu) menu.getItems().get(7);
+                var pace = (javafx.scene.control.Menu) menu.getItems().get(8);
+                var hold = (javafx.scene.control.Menu) menu.getItems().get(9);
+                assertTrue(hold.isDisable());
+                ((Button) scene.lookup("#julia-video-previous")).fire();
+                assertFalse(hold.isDisable());
+                shape.getItems().get(1).fire();
+                pace.getItems().get(1).fire();
+                hold.getItems().get(3).fire();
+                var frozen = draft.path();
+                ((Button) scene.lookup("#julia-video-undo")).fire();
+                assertEquals(0, draft.selectedMotion().holdPercent());
+                assertEquals(50, frozen.motion().getFirst().holdPercent());
+                ((Button) scene.lookup("#julia-video-redo")).fire();
+                assertEquals(frozen, draft.path());
+                var video = new JuliaVideo(window.view.sceneSnapshot(), frozen, JuliaVideoTiming.uniform(),
+                        BigDecimal.ONE, 11, 301, 201, VideoRenderQuality.BASE, VideoFormat.GIF);
+                ((Slider) scene.lookup("#julia-video-scrub")).setValue(7);
+                return JuliaVideoTimeline.of(video).parameterAt(7);
+            });
+            awaitShown(window, expected);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void scrubUsesExportFramesAndRestoresTheCommittedScene(boolean gpu) throws Exception {

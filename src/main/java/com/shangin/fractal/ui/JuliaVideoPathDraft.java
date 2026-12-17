@@ -1,7 +1,9 @@
 package com.shangin.fractal.ui;
 
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.JuliaPathInterpolation;
 import com.shangin.fractal.scene.JuliaVideoPath;
+import com.shangin.fractal.scene.JuliaVideoPath.Segment;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -21,13 +23,14 @@ import java.util.Objects;
  */
 final class JuliaVideoPathDraft {
     private static final int HISTORY_LIMIT = 100;
-    private record State(List<JuliaParameters> points, int selected) {}
+    private record State(List<JuliaParameters> points, List<Segment> motion, int selected) {}
     private record Change(State before, State after) {}
 
     private final ArrayDeque<Change> undo = new ArrayDeque<>();
     private final ArrayDeque<Change> redo = new ArrayDeque<>();
     private State dragStart;
     private final List<JuliaParameters> points = new ArrayList<>();
+    private final List<Segment> motion = new ArrayList<>();
     private int selected = -1;
     private CoordinateEdit edit;
     private JuliaVideoPath.Playback playback = JuliaVideoPath.Playback.ONE_WAY;
@@ -49,6 +52,8 @@ final class JuliaVideoPathDraft {
         dragStart = null;
         points.clear();
         points.addAll(project.points());
+        motion.clear();
+        motion.addAll(project.motion());
         selected = project.selected();
         edit = project.edit();
         playback = project.playback();
@@ -116,7 +121,7 @@ final class JuliaVideoPathDraft {
     }
 
     private State snapshot() {
-        return new State(points(), selected);
+        return new State(points(), motion(), selected);
     }
 
     /** Start before inserting a new point or just after picking an existing one. */
@@ -137,7 +142,8 @@ final class JuliaVideoPathDraft {
     }
 
     private void record(State before) {
-        if (dragStart != null || (before.selected() == selected && before.points().equals(points))) return;
+        if (dragStart != null || (before.selected() == selected && before.points().equals(points)
+                && before.motion().equals(motion))) return;
         undo.addLast(new Change(before, snapshot()));
         if (undo.size() > HISTORY_LIMIT) undo.removeFirst();
         redo.clear();
@@ -163,7 +169,37 @@ final class JuliaVideoPathDraft {
     private void apply(State state) {
         points.clear();
         points.addAll(state.points());
+        motion.clear();
+        motion.addAll(state.motion());
         selected = state.selected();
+    }
+
+    List<Segment> motion() {
+        return List.copyOf(motion);
+    }
+
+    // Only the last point of a coincident run owns its outgoing segment.
+    boolean hasOutgoingSegment(JuliaVideoPath path) {
+        if (selected < 0 || path == null) return false;
+        int segment = 0;
+        for (int i = 0; i <= selected; i++) {
+            if (i + 1 < size() && JuliaVideoPath.coincident(point(i), point(i + 1))) {
+                if (i == selected) return false;
+            } else if (i < selected) {
+                segment++;
+            }
+        }
+        return segment < path.segments();
+    }
+
+    Segment selectedMotion() {
+        return selected < 0 ? Segment.DEFAULT : motion.get(selected);
+    }
+
+    void setMotion(Segment segment) {
+        State before = beforeChange();
+        motion.set(selected, Objects.requireNonNull(segment));
+        record(before);
     }
 
     /** Appends a keyframe and selects it. */
@@ -181,6 +217,8 @@ final class JuliaVideoPathDraft {
         }
         State before = beforeChange();
         points.add(index, Objects.requireNonNull(point));
+        boolean duplicate = index > 0 && JuliaVideoPath.coincident(point(index - 1), point);
+        motion.add(index, duplicate ? motion.get(index - 1) : Segment.DEFAULT);
         select(index);
         record(before);
     }
@@ -189,6 +227,7 @@ final class JuliaVideoPathDraft {
         if (selected < 0 || index < 0 || index >= size() || index == selected) return;
         State before = beforeChange();
         points.add(index, points.remove(selected));
+        motion.add(index, motion.remove(selected));
         select(index);
         record(before);
     }
@@ -196,6 +235,7 @@ final class JuliaVideoPathDraft {
     void reverse() {
         State before = beforeChange();
         Collections.reverse(points);
+        Collections.reverse(motion);
         if (selected >= 0) select(size() - 1 - selected);
         record(before);
     }
@@ -204,6 +244,7 @@ final class JuliaVideoPathDraft {
         if (playback != JuliaVideoPath.Playback.CLOSED_PATH || selected <= 0) return;
         State before = beforeChange();
         Collections.rotate(points, -selected);
+        Collections.rotate(motion, -selected);
         select(0);
         record(before);
     }
@@ -220,6 +261,7 @@ final class JuliaVideoPathDraft {
         if (selected < 0) return;
         State before = beforeChange();
         points.remove(selected);
+        motion.remove(selected);
         revertEdit();
         select(Math.min(selected, size() - 1));
         record(before);
@@ -229,6 +271,7 @@ final class JuliaVideoPathDraft {
     void clearPoints() {
         State before = beforeChange();
         points.clear();
+        motion.clear();
         select(-1);
         record(before);
     }
@@ -267,6 +310,7 @@ final class JuliaVideoPathDraft {
         if (points.stream().allMatch(p -> p.real() == first.real() && p.imaginary() == first.imaginary())) {
             return null;
         }
-        return JuliaVideoPath.of(points, playback);
+        return new JuliaVideoPath(points, JuliaPathInterpolation.CENTRIPETAL_CATMULL_ROM,
+                playback, motion);
     }
 }

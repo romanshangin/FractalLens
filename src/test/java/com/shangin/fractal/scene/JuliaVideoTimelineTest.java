@@ -16,6 +16,62 @@ class JuliaVideoTimelineTest {
     private static final BoundaryFieldSettings FIELD = new BoundaryFieldSettings(64, 48, 100, 8, 0.1);
 
     @Test
+    void holdsUseSegmentTimeAndConstantSpeedEndsAtTheCorner() {
+        var path = new JuliaVideoPath(List.of(c(0, 0), c(1, 0), c(1, 1)),
+                JuliaPathInterpolation.CENTRIPETAL_CATMULL_ROM, JuliaVideoPath.Playback.ONE_WAY,
+                List.of(new JuliaVideoPath.Segment(true, JuliaVideoPath.Pace.CONSTANT, 50),
+                        new JuliaVideoPath.Segment(true, JuliaVideoPath.Pace.EASE, 0),
+                        JuliaVideoPath.Segment.DEFAULT));
+        var timeline = JuliaVideoTimeline.of(video(path, "1", 41));
+        for (int i = 0; i <= 10; i++) assertEquals(path.first(), timeline.parameterAt(i));
+        for (int i = 11; i <= 20; i++) {
+            assertEquals((i - 10) / 10.0, timeline.parameterAt(i).real(), 1e-14);
+            assertEquals(0, timeline.parameterAt(i).imaginary());
+        }
+        assertEquals(JuliaVideoTimeline.ease(0.05), timeline.parameterAt(21).imaginary(), 1e-14);
+        assertEquals(path.last(), timeline.parameterAt(40));
+        assertThrows(IllegalArgumentException.class,
+                () -> new JuliaVideoPath.Segment(false, JuliaVideoPath.Pace.AUTO, 100));
+    }
+
+    @Test
+    void constantSpeedIgnoresBoundarySlowdownOnlyOnThatSegment() {
+        var path = new JuliaVideoPath(List.of(c(0, 0), c(1, 0), c(2, 0)),
+                JuliaPathInterpolation.CENTRIPETAL_CATMULL_ROM, JuliaVideoPath.Playback.ONE_WAY,
+                List.of(new JuliaVideoPath.Segment(true, JuliaVideoPath.Pace.CONSTANT, 0),
+                        new JuliaVideoPath.Segment(true, JuliaVideoPath.Pace.AUTO, 0),
+                        JuliaVideoPath.Segment.DEFAULT));
+        var timeline = JuliaVideoTimeline.of(video(path, JuliaVideoTiming.boundarySlowdown(FIELD), "1", 23),
+                field(FIELD, (x, y) -> 0));
+        assertEquals(0.5, timeline.parameterAt(1).real(), 1e-14);
+        assertEquals(1, timeline.parameterAt(2).real(), 1e-14);
+        assertEquals(1.5, timeline.parameterAt(12).real(), 1e-14);
+    }
+
+    @Test
+    void mixedSegmentsSurviveManifestRoundTripAtEveryFrame() {
+        var motion = List.of(new JuliaVideoPath.Segment(true, JuliaVideoPath.Pace.CONSTANT, 25),
+                new JuliaVideoPath.Segment(false, JuliaVideoPath.Pace.EASE, 10),
+                new JuliaVideoPath.Segment(true, JuliaVideoPath.Pace.AUTO, 50));
+        for (var mode : JuliaVideoPath.Playback.values()) {
+            var path = new JuliaVideoPath(List.of(c(0, 0), c(1, 0), c(1, 1)),
+                    JuliaPathInterpolation.CENTRIPETAL_CATMULL_ROM, mode, motion);
+            assertEquals(c(0.5, 0), path.outline().get(16));
+            assertNotEquals(1, path.outline().get(48).real());
+            var preview = JuliaVideoTimeline.of(video(path, "1", 51));
+            String json = JuliaVideoJobManifest.create(preview.video(), null).write();
+            assertTrue(json.contains("\"schemaVersion\": 6"));
+            var export = JuliaVideoTimeline.of(JuliaVideoJobManifest.read(json).video());
+            assertEquals(path, export.video().path());
+            for (int i = 0; i < preview.frameCount(); i++) {
+                assertEquals(preview.parameterAt(i), export.parameterAt(i));
+            }
+            assertThrows(IllegalArgumentException.class, () -> JuliaVideoJobManifest.read(
+                    json.replace("\"holdPercent\": 25", "\"holdPercent\": -1")));
+        }
+    }
+
+    @Test
     void theFirstAndLastFramesShowTheEndPointsExactly() {
         JuliaVideoTimeline timeline = JuliaVideoTimeline.of(threePointVideo());
 

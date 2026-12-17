@@ -67,11 +67,26 @@ class JuliaVideoProjectTest {
         assertFalse(daemonFlag.get());
     }
 
+    @Test void versionOneProjectsUseOriginalTiming(@TempDir Path directory) throws IOException {
+        var draft = new JuliaVideoPathDraft();
+        draft.add(new JuliaParameters(0, 0));
+        draft.add(new JuliaParameters(1, 1));
+        var file = directory.resolve("legacy.fljp");
+        JuliaVideoProject.capture(SCENE, draft, FORM).save(file);
+        byte[] bytes = Files.readAllBytes(file);
+        // Drop the two default motion records (flag, UTF length, AUTO, hold) before the CRC.
+        bytes[7] = 1;
+        writeWithChecksum(file, java.util.Arrays.copyOf(bytes, bytes.length - 16));
+        draft.restore(JuliaVideoProject.read(file));
+        assertFalse(draft.path().customized());
+    }
+
     @Test void restartPreservesTheEditableStateAndBothExportFormats(@TempDir Path directory) throws IOException {
         var path = new JuliaVideoPathDraft();
         path.add(new JuliaParameters(-0.0, Double.MIN_VALUE));
         path.add(new JuliaParameters(0.1, Math.nextUp(0.1)));
         path.select(0);
+        path.setMotion(new JuliaVideoPath.Segment(true, JuliaVideoPath.Pace.CONSTANT, 25));
         path.editCoordinates("1e-", "0.0");
         path.setPlayback(JuliaVideoPath.Playback.CLOSED_PATH);
         path.setBoundarySlowdown(true);

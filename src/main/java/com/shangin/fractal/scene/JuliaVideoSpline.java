@@ -6,6 +6,7 @@ import java.util.List;
 /** The spatial curve shared by the path editor and the frame timeline. */
 final class JuliaVideoSpline {
     private final int segments;
+    private final List<JuliaVideoPath.Segment> motion;
     /** Power of two dividing every coordinate, so the spline never overflows on finite paths. */
     private final double scale;
     /**
@@ -22,6 +23,7 @@ final class JuliaVideoSpline {
         List<JuliaParameters> points = path.points();
         int count = points.size();
         segments = path.segments();
+        motion = path.motion();
         scale = normalizingScale(points);
         constantReal = constant(points, true);
         constantImaginary = constant(points, false);
@@ -86,6 +88,7 @@ final class JuliaVideoSpline {
     private void requireFiniteCurve() {
         if (segments == 1) return; // The bounded interpolation never leaves the segment's ends.
         for (int segment = 0; segment < segments; segment++) {
+            if (motion.get(segment).linear()) continue;
             double[][] samples = new double[4][];
             for (int node = 0; node < 4; node++) samples[node] = pointAt(segment + node / 3.0);
             for (int axis = 0; axis < 2; axis++) {
@@ -154,10 +157,10 @@ final class JuliaVideoSpline {
     double[] pointAt(double parameter) {
         int segment = Math.min((int) parameter, segments - 1);
         double local = parameter - segment;
-        if (segments == 1) {
+        if (segments == 1 || motion.get(segment).linear()) {
             return new double[] {
-                    lerp(controlReal[1], controlReal[2], local),
-                    lerp(controlImaginary[1], controlImaginary[2], local)};
+                    lerp(controlReal[segment + 1], controlReal[segment + 2], local),
+                    lerp(controlImaginary[segment + 1], controlImaginary[segment + 2], local)};
         }
         int i0 = segment;
         int i1 = segment + 1;

@@ -1520,6 +1520,18 @@ requires a selection and locks during a drag, pending input or preview.
 If Undo empties the path while Keyframes has focus, focus returns to the
 map so the next keyboard Redo restores the point.
 
+**Segment motion.** In Keyframes, choose Outgoing Segment (Curved or Linear),
+Speed (Automatic, Constant or Ease In and Out) and Hold at Start (0, 10, 25
+or 50% of the segment time). The hold shortens motion within the same duration.
+Constant ignores Slow near boundary on this segment. Changing any speed from
+Automatic or adding a hold replaces whole-path easing with segment timing.
+Choose Ease In and Out on each segment that should accelerate and brake.
+
+Settings follow the starting point through reordering and undo. A duplicate
+inherits them. Only the last point in a coincident run controls the next
+segment. Controls are disabled where there is no outgoing segment. Ping-pong
+retraces the same motion in reverse, including holds.
+
 <a id="julia-path-history"></a>
 **Path history.** The ↶ and ↷ buttons undo and redo the last 100 point edits in
 this window. With Path focused outside text fields, Edit → Undo and Redo
@@ -1530,7 +1542,7 @@ Pending coordinate text, dragging and preview lock path undo and redo.
 A drag includes insertion on empty space. Moving an existing point restores
 that point selected on undo. Selection alone and unchanged coordinates add no
 step. Add current, applying both coordinates, Remove and confirmed Clear Path
-each restore their before and after selections. Timing and playback stay unchanged.
+each restore their before and after selections. Duration, frame rate and playback stay unchanged.
 Closing the map keeps history. Replacing the project resets it. Project files
 and recovery snapshots exclude undo and redo.
 
@@ -1553,7 +1565,7 @@ project explicitly to keep multiple drafts or protect work against a crash.
 
 **Playback** selects one cycle for both Preview and Export. **One way** (default)
 travels from first to last. **Ping-pong** goes there and back within the same
-duration. **Closed path** draws and follows a smooth return segment through
+duration. **Closed path** draws and follows a return segment through
 the first point. With two points it behaves like Ping-pong. The two cyclic
 modes omit a duplicate start at the end, so a looping player supplies that
 frame on the next cycle. Preview plays once. Playback mode is locked during

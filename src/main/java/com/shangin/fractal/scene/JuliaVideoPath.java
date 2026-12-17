@@ -11,7 +11,29 @@ import java.util.Objects;
  * binary64 range, including outside the Mandelbrot map.
  */
 public record JuliaVideoPath(List<JuliaParameters> points, JuliaPathInterpolation interpolation,
-                             Playback playback) {
+                             Playback playback, List<Segment> motion) {
+    public enum Pace { AUTO, CONSTANT, EASE }
+
+    /** Outgoing motion, with a hold measured as a percentage of the segment's time. */
+    public record Segment(boolean linear, Pace pace, int holdPercent) {
+        public static final Segment DEFAULT = new Segment(false, Pace.AUTO, 0);
+
+        public Segment {
+            Objects.requireNonNull(pace);
+            if (holdPercent < 0 || holdPercent >= 100) {
+                throw new IllegalArgumentException("Hold must be between 0 and 99 percent");
+            }
+        }
+    }
+
+    public JuliaVideoPath(List<JuliaParameters> points, JuliaPathInterpolation interpolation, Playback playback) {
+        this(points, interpolation, playback, java.util.Collections.nCopies(points.size(), Segment.DEFAULT));
+    }
+
+    public boolean customized() {
+        return motion.stream().anyMatch(segment -> !segment.equals(Segment.DEFAULT));
+    }
+
     public enum Playback {
         ONE_WAY("One way"), PING_PONG("Ping-pong"), CLOSED_PATH("Closed path");
 
@@ -43,12 +65,20 @@ public record JuliaVideoPath(List<JuliaParameters> points, JuliaPathInterpolatio
         if (points.size() > MAX_POINTS) {
             throw new IllegalArgumentException("A path holds at most " + MAX_POINTS + " points");
         }
+        if (motion.size() != points.size()) throw new IllegalArgumentException("Expected motion for every point");
+        var settings = new ArrayList<Segment>();
         List<JuliaParameters> merged = new ArrayList<>(points.size());
-        for (JuliaParameters point : points) {
+        for (int i = 0; i < points.size(); i++) {
+            JuliaParameters point = points.get(i);
             Objects.requireNonNull(point, "Points must not contain null");
             // Signed zero is normalized so the manifest's decimal text reads back the same point.
             JuliaParameters normalized = new JuliaParameters(point.real() + 0.0, point.imaginary() + 0.0);
-            if (merged.isEmpty() || !coincident(merged.getLast(), normalized)) merged.add(normalized);
+            if (merged.isEmpty() || !coincident(merged.getLast(), normalized)) {
+                merged.add(normalized);
+            } else {
+                settings.removeLast();
+            }
+            settings.add(Objects.requireNonNull(motion.get(i)));
         }
         if (merged.size() < 2) {
             throw new IllegalArgumentException("A path needs at least two distinct points");
@@ -56,7 +86,12 @@ public record JuliaVideoPath(List<JuliaParameters> points, JuliaPathInterpolatio
         Objects.requireNonNull(playback, "Playback must not be null");
         if (playback == Playback.CLOSED_PATH && merged.getFirst().equals(merged.getLast())) {
             merged.removeLast();
+            settings.removeLast();
         }
+        if (playback != Playback.CLOSED_PATH || merged.size() == 2) {
+            settings.set(settings.size() - 1, Segment.DEFAULT);
+        }
+        motion = List.copyOf(settings);
         points = List.copyOf(merged);
     }
 
@@ -70,7 +105,7 @@ public record JuliaVideoPath(List<JuliaParameters> points, JuliaPathInterpolatio
         return playback == Playback.CLOSED_PATH && points.size() > 2;
     }
 
-    int segments() {
+    public int segments() {
         return periodicSpline() ? points.size() : points.size() - 1;
     }
 
@@ -98,7 +133,7 @@ public record JuliaVideoPath(List<JuliaParameters> points, JuliaPathInterpolatio
     }
 
     // Numeric comparison: +0.0 and -0.0 are the same Julia constant.
-    private static boolean coincident(JuliaParameters a, JuliaParameters b) {
+    public static boolean coincident(JuliaParameters a, JuliaParameters b) {
         return a.real() == b.real() && a.imaginary() == b.imaginary();
     }
 }
