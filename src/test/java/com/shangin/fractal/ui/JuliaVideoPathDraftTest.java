@@ -14,6 +14,45 @@ class JuliaVideoPathDraftTest {
     private static final JuliaParameters C = new JuliaParameters(-0.4, 0.6);
 
     @Test
+    void orderEditsRestoreTheExactOccurrenceAndKeepTheExportSnapshot() {
+        var draft = new JuliaVideoPathDraft();
+        draft.add(A);
+        draft.add(B);
+        draft.add(C);
+        draft.select(1);
+        var exported = draft.path();
+        draft.insertAfterSelected(B);
+        assertEquals(List.of(A, B, B, C), draft.points());
+        assertEquals(exported, draft.path());
+        draft.moveSelectedTo(1);
+        assertEquals(1, draft.selected());
+        draft.undo();
+        assertEquals(2, draft.selected());
+        draft.redo();
+        assertEquals(1, draft.selected());
+        draft.moveSelectedTo(0);
+        draft.reverse();
+        assertEquals(List.of(C, B, A, B), draft.path().points());
+        assertEquals(3, draft.selected());
+        draft.undo();
+        assertEquals(List.of(B, A, B, C), draft.points());
+        assertEquals(0, draft.selected());
+        draft.redo();
+        draft.startAtSelected();
+        assertEquals(3, draft.selected());
+        draft.setPlayback(JuliaVideoPath.Playback.CLOSED_PATH);
+        draft.startAtSelected();
+        assertEquals(0, draft.selected());
+        assertEquals(List.of(B, C, B, A), draft.path().points());
+        draft.undo();
+        assertEquals(3, draft.selected());
+        assertEquals(List.of(C, B, A, B), draft.points());
+        draft.redo();
+        assertEquals(B, draft.path().first());
+        assertEquals(List.of(A, B, C), exported.points());
+    }
+
+    @Test
     void keepsOrderedPointsSelectionAndMotionOptions() {
         var draft = new JuliaVideoPathDraft();
         assertTrue(draft.isEmpty());
@@ -181,6 +220,7 @@ class JuliaVideoPathDraftTest {
         assertThrows(NullPointerException.class, () -> draft.add(null));
         for (int index = 0; index < JuliaVideoPath.MAX_POINTS; index++) draft.add(new JuliaParameters(index, 0));
         assertThrows(IllegalStateException.class, () -> draft.add(A));
+        assertThrows(IllegalStateException.class, () -> draft.insertAfterSelected(A));
         assertEquals(JuliaVideoPath.MAX_POINTS, draft.size());
     }
 

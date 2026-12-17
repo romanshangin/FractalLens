@@ -5,6 +5,7 @@ import com.shangin.fractal.scene.JuliaVideoPath;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
@@ -136,7 +137,7 @@ final class JuliaVideoPathDraft {
     }
 
     private void record(State before) {
-        if (dragStart != null || before.points().equals(points)) return;
+        if (dragStart != null || (before.selected() == selected && before.points().equals(points))) return;
         undo.addLast(new Change(before, snapshot()));
         if (undo.size() > HISTORY_LIMIT) undo.removeFirst();
         redo.clear();
@@ -167,12 +168,43 @@ final class JuliaVideoPathDraft {
 
     /** Appends a keyframe and selects it. */
     void add(JuliaParameters point) {
+        insert(size(), point);
+    }
+
+    void insertAfterSelected(JuliaParameters point) {
+        if (selected >= 0) insert(selected + 1, point);
+    }
+
+    private void insert(int index, JuliaParameters point) {
         if (points.size() >= JuliaVideoPath.MAX_POINTS) {
             throw new IllegalStateException("A path holds at most " + JuliaVideoPath.MAX_POINTS + " points");
         }
         State before = beforeChange();
-        points.add(Objects.requireNonNull(point));
-        select(points.size() - 1);
+        points.add(index, Objects.requireNonNull(point));
+        select(index);
+        record(before);
+    }
+
+    void moveSelectedTo(int index) {
+        if (selected < 0 || index < 0 || index >= size() || index == selected) return;
+        State before = beforeChange();
+        points.add(index, points.remove(selected));
+        select(index);
+        record(before);
+    }
+
+    void reverse() {
+        State before = beforeChange();
+        Collections.reverse(points);
+        if (selected >= 0) select(size() - 1 - selected);
+        record(before);
+    }
+
+    void startAtSelected() {
+        if (playback != JuliaVideoPath.Playback.CLOSED_PATH || selected <= 0) return;
+        State before = beforeChange();
+        Collections.rotate(points, -selected);
+        select(0);
         record(before);
     }
 

@@ -37,8 +37,7 @@ parallel when equipment becomes available.
 | --- | --- | --- | --- | --- | --- |
 | EXPLORE | M1 | High | Implemented | - | [Exploration](docs/roadmap/ACCEPTANCE.md#exploration-acceptance) — resolve Live Julia timing and CPU fallback, then review gallery and histogram evidence. |
 | P1.7 | M1 | High | Implemented | - | [Metal](docs/roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) — check Spaces return, thumbnail, partial swipe and intermediate AA on enlargement. |
-| UX-11 | M2 | High | Implemented | - | [Path history](docs/roadmap/ACCEPTANCE.md#julia-path-history) — check drag grouping, selection and focus routing. |
-| UX-12 | M2 | High | Planned | UX-11 | [Keyframes](#proposed-julia-editor-work) — make reordering undoable. |
+| UX-12 | M2 | High | Implemented | - | [Keyframes](docs/roadmap/ACCEPTANCE.md#julia-keyframe-order) — check selection, undo and playback after reordering. |
 | UX-13 | M2 | Normal | Planned | - | [Timing](#proposed-julia-editor-work) — align preview and export by segment. |
 | UX-14 | M2 | Normal | Planned | - | [Recording](#proposed-julia-editor-work) — turn a drag into editable points. |
 | UX-15 | M2 | Normal | Planned | - | [Frame preview](#proposed-julia-editor-work) — compare at export quality. |
@@ -61,7 +60,8 @@ is available. Track P1.7 installation, minimum OS, displays and other hosts,
 and [GPU hardware checks (8.7–8.8)](docs/roadmap/PERFORMANCE.md#8-gpu-residency-and-platform-acceptance) independently. For
 [Julia video acceptance](docs/roadmap/ACCEPTANCE.md#julia-video-acceptance), verify GIF-only export on
 Windows and Linux and compare Fast GPU draft output on additional devices.
-Repeat [UX-10 project checks](docs/roadmap/ACCEPTANCE.md#julia-projects) and
+Repeat [UX-11 history checks](docs/roadmap/ACCEPTANCE.md#julia-path-history),
+[UX-10 project checks](docs/roadmap/ACCEPTANCE.md#julia-projects) and
 [JOURNEY acceptance](docs/roadmap/ACCEPTANCE.md#journey-video-export)
 on Windows and Linux. The Mac results include player timing limitations.
 Keep final CI tied to the reviewed commit. Local results apply only to the
@@ -79,11 +79,6 @@ editable work and does not resume an interrupted GIF or MP4 export.
 Preserve the [video checks](docs/roadmap/COMPLETED.md#julia-video-acceptance)
 and [editor UI checks](docs/roadmap/COMPLETED.md#explore-julia-and-animation-export-ux)
 for each change.
-
-**High priority**
-
-- [ ] **UX-12. Reorder keyframes.** Insert, duplicate, move and reverse points.
-  Allow a new starting point on closed paths. Check selection and playback order.
 
 **Normal priority**
 

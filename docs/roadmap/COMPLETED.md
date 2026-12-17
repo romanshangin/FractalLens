@@ -1055,6 +1055,17 @@ the FX and unit tests. Windows and Linux were not checked.
   640 × 360 GIF matched the view scrubbed to 1.500 s; a 300 × 300 custom size
   shaded the sides, and an invalid size hid the guide.
 
+### Julia path history on macOS
+
+**UX-11.** [PR #138](https://github.com/romanshangin/FractalLens/pull/138)
+records macOS acceptance for the [history controls](../platform/MACOS_UI.md#julia-path-history).
+Live checks on `60c86fe` covered focus routing for Edit and shortcuts,
+drag insertion as one step and pending input. The report carries forward
+`900eeaf` checks for moving, adding, editing, removing and clearing points,
+preview locking, reopening the map, loading projects and layout, including
+a shorter fallback check. The draft tests cover no-op drag and redo.
+[Windows and Linux](ACCEPTANCE.md#julia-path-history) remain open.
+
 ### Julia projects on macOS
 
 - [x] **UX-10. Save and reopen animation projects (M1, 2026-12-15).**

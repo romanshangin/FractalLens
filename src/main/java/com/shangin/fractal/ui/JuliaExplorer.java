@@ -154,7 +154,6 @@ final class JuliaExplorer extends Stage {
         speedChoice.getItems().setAll(JuliaClickSpeed.values());
         speedChoice.setValue(clickSpeed);
         speedChoice.setOnAction(event -> onClickSpeedChanged.accept(speedChoice.getValue()));
-        pathEditor = new JuliaVideoPathEditor(view, view.juliaVideoPathDraft(), view.juliaVideoExport(owner));
         FractalScene initialScene = view.sceneSnapshot();
         committed = submitted = desired = initialScene.juliaParameters();
         thumbnailColoring = thumbnailColoring(initialScene.coloring());
@@ -166,7 +165,10 @@ final class JuliaExplorer extends Stage {
         var imageView = new ImageView(thumbnail);
         marker.setStroke(Color.WHITE);
         marker.setMouseTransparent(true);
-        map = new Pane(imageView, marker, pathEditor.overlay());
+        map = new Pane(imageView, marker);
+        pathEditor = new JuliaVideoPathEditor(view, view.juliaVideoPathDraft(), view.juliaVideoExport(owner),
+                map::requestFocus);
+        map.getChildren().add(pathEditor.overlay());
         marker.setViewOrder(-1);
         map.setPrefSize(WIDTH, HEIGHT);
         map.setPickOnBounds(true);

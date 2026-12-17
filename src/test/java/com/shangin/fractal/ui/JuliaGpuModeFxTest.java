@@ -1584,6 +1584,96 @@ class JuliaGpuModeFxTest {
     }
 
     @Test
+    void keyboardRedoStillTargetsThePathAfterUndoDisablesKeyframes() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            fx(() -> { explorer.requestFocus(); return null; });
+            awaitCondition(() -> fx(() -> explorer.isFocused() && window.view.isLatencyIdle()));
+            var scene = fx(explorer::getScene);
+            fx(() -> {
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                clickMap(explorer.map(), 45, 40);
+                var menu = (javafx.scene.control.MenuButton) scene.lookup("#julia-video-keyframes");
+                menu.requestFocus();
+                menu.getItems().get(1).fire();
+                assertSame(menu, scene.getFocusOwner());
+                var draft = window.view.juliaVideoPathDraft();
+                assertEquals(2, draft.size());
+                historyShortcut(scene, false);
+                assertEquals(1, draft.size());
+                historyShortcut(scene, false);
+                assertTrue(draft.isEmpty());
+                assertTrue(menu.isDisabled());
+                return null;
+            });
+            // Let JavaFX finish focus traversal before sending Redo to the actual owner.
+            awaitCondition(() -> fx(() -> scene.getFocusOwner() != null && !scene.getFocusOwner().isDisabled()));
+            fx(() -> {
+                assertSame(explorer.map(), scene.getFocusOwner());
+                historyShortcut(scene, true);
+                assertEquals(1, window.view.juliaVideoPathDraft().size(),
+                        () -> "Redo was routed to " + scene.getFocusOwner());
+                return null;
+            });
+        }
+    }
+
+    private static void historyShortcut(Scene scene, boolean redo) {
+        boolean mac = System.getProperty("os.name").startsWith("Mac");
+        scene.getFocusOwner().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.Z,
+                redo, !mac, false, mac));
+    }
+
+    @Test
+    void keyframeMenuKeepsSelectionAndRotatesOnlyClosedPaths() throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                var menu = (javafx.scene.control.MenuButton) scene.lookup("#julia-video-keyframes");
+                var items = menu.getItems();
+                var draft = window.view.juliaVideoPathDraft();
+                assertTrue(menu.isDisabled());
+                clickMap(explorer.map(), 45, 40);
+                clickMap(explorer.map(), 230, 110);
+                var first = draft.point(0);
+                var last = draft.point(1);
+                assertFalse(menu.isDisabled());
+                assertTrue(items.get(3).isDisable());
+                assertTrue(items.get(5).isDisable());
+                items.get(2).fire();
+                assertEquals(List.of(last, first), draft.points());
+                assertTrue(items.get(2).isDisable());
+                items.get(0).fire();
+                var current = window.view.sceneSnapshot().juliaParameters();
+                assertEquals(List.of(last, current, first), draft.points());
+                assertEquals(1, draft.selected());
+                ((Button) scene.lookup("#julia-video-undo")).fire();
+                items.get(1).fire();
+                items.get(2).fire();
+                assertEquals(List.of(last, last, first), draft.points());
+                assertEquals(0, draft.selected());
+                var canvas = (Canvas) scene.lookup("#julia-video-path");
+                assertEquals(Color.GOLD, canvas.snapshot(null, null).getPixelReader().getColor(230, 110));
+                clickMap(explorer.map(), 230, 110);
+                assertEquals(0, draft.selected(), "Pick the highlighted duplicate first");
+                items.get(3).fire();
+                var playback = (ChoiceBox<?>) scene.lookup("#julia-video-playback");
+                playback.getSelectionModel().select(playback.getItems().indexOf(JuliaVideoPath.Playback.CLOSED_PATH));
+                assertFalse(items.get(5).isDisable());
+                items.get(5).fire();
+                assertEquals(List.of(last, first, last), draft.points());
+                assertEquals(0, draft.selected());
+                ((TextField) scene.lookup("#julia-video-real")).appendText("x");
+                assertTrue(menu.isDisabled());
+                return null;
+            });
+        }
+    }
+
+    @Test
     void clearPathAsksFirstAndCancellingKeepsEveryEdit() throws Exception {
         try (var window = new MainWindow()) {
             var explorer = openExplorer(window);
@@ -1813,15 +1903,18 @@ class JuliaGpuModeFxTest {
                 var play = (Button) scene.lookup("#julia-video-preview");
                 assertTrue(play.isDisabled());
                 var map = explorer.map();
-                clickMap(map, 55, 50);
+                clickMap(map, 224, 86);
                 assertTrue(play.isDisabled());
                 clickMap(map, 120, 75);
-                clickMap(map, 224, 86);
+                clickMap(map, 55, 50);
                 clickMap(map, 180, 175);
                 ((Button) scene.lookup("#julia-video-remove-point")).fire();
                 map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 120, 75, true));
                 map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 120, 42, true));
                 map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 120, 42, false));
+                var menu = (javafx.scene.control.MenuButton) scene.lookup("#julia-video-keyframes");
+                menu.getItems().get(4).fire();
+                assertEquals(video.path(), window.view.juliaVideoPathDraft().path());
                 var overlay = (Canvas) scene.lookup("#julia-video-path");
                 assertTrue(overlay.isVisible());
                 var snapshot = new SnapshotParameters();
@@ -1837,6 +1930,7 @@ class JuliaGpuModeFxTest {
                 });
                 play.fire();
                 assertTrue(playback.isDisabled());
+                assertTrue(menu.isDisabled());
                 return play;
             });
             awaitCondition(() -> fx(() -> "Preview".equals(preview.getText()) && window.view.isLatencyIdle()
