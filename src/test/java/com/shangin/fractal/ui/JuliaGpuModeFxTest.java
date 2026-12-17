@@ -2251,6 +2251,59 @@ class JuliaGpuModeFxTest {
     }
 
     @Test
+    void frameButtonRendersTheScrubbedExportFrameAndKeepsScrubbing() throws Exception {
+        try (var window = new MainWindow()) {
+            var original = fx(window.view::sceneSnapshot);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            var draft = new JuliaVideoExportSettings.Draft(5, 1, 0, 0, "48", "32", "0.9", "10", "20");
+            var path = new JuliaVideoPath(List.of(JuliaExplorer.point(45, 40), JuliaExplorer.point(230, 110)));
+            var settings = JuliaVideoTiming.BoundaryFieldSettings.DEFAULT;
+            var video = new JuliaVideo(original, path, JuliaVideoTiming.boundarySlowdown(settings),
+                    new BigDecimal("0.9"), 10, 48, 32, VideoRenderQuality.ANTIALIASED, VideoFormat.GIF);
+            var timeline = JuliaVideoTimeline.of(video, JuliaVideoBoundaryField.compute(settings, () -> false));
+            var button = fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                var frame = (Button) scene.lookup("#julia-video-export-frame");
+                assertTrue(frame.isDisabled());
+                clickMap(explorer.map(), 45, 40);
+                assertTrue(frame.isDisabled());
+                clickMap(explorer.map(), 230, 110);
+                window.view.juliaVideoExport(window.stage).accept(draft);
+                ((CheckBox) scene.lookup("#julia-video-boundary-slowdown")).setSelected(true);
+                assertFalse(frame.isDisabled());
+                ((Slider) scene.lookup("#julia-video-scrub")).setValue(6);
+                return frame;
+            });
+            awaitShown(window, timeline.parameterAt(6));
+            fx(() -> {
+                assertFalse(button.isDisabled());
+                assertTrue(button.getWidth() >= button.prefWidth(-1), "The caption is not truncated");
+                button.fire();
+                return null;
+            });
+            awaitCondition(() -> fx(() -> JuliaVideoExportFxTest.frameStatus()
+                    .equals("Frame 7 of 9 · 0.600 s · 48 × 32 · High · 100%, before encoding")));
+            int[] expected = com.shangin.fractal.export.JuliaVideoFramePreview.render(video, null, 6, () -> false);
+            fx(() -> {
+                var image = (javafx.scene.image.ImageView) JuliaVideoExportFxTest.frameStage().getScene()
+                        .lookup("#video-frame-image");
+                assertArrayEquals(expected, JuliaVideoExportFxTest.pixels(image));
+                assertTrue(explorer.isPreviewingVideo(), "The main window keeps the scrubbed frame");
+                var preview = (Button) explorer.getScene().lookup("#julia-video-preview");
+                preview.fire();
+                preview.fire();
+                assertTrue(button.isDisabled(), "Playback has no scrubbed frame");
+                preview.fire();
+                return null;
+            });
+            awaitShown(window, original.juliaParameters());
+            assertEquals(original, fx(window.view::sceneSnapshot));
+        }
+    }
+
+    @Test
     void invalidTimingDisablesSeekingUntilBothValuesAreValid() throws Exception {
         try (var window = new MainWindow()) {
             var explorer = openExplorer(window);

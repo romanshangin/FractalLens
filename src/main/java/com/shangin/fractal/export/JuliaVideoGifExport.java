@@ -129,8 +129,8 @@ public final class JuliaVideoGifExport {
         }
         try (var staging = new StagedFile(parent, ".fractallens-gif-", "video.gif")) {
             try (var writer = writerFactory.open(staging.file(), manifest, shouldStop)) {
-                JuliaVideoFramePipeline.render(video, writer, gpuDraft != null ? () -> gpuDraft.renderer(video)
-                        : JuliaVideoFramePipeline.cpu(video, rendererFactory), shouldStop, onProgress);
+                JuliaVideoFramePipeline.render(video, writer,
+                        JuliaVideoFramePipeline.renderers(video, gpuDraft, rendererFactory), shouldStop, onProgress);
                 writer.finish(video.frameCount());
             }
             checkCancelled(shouldStop);

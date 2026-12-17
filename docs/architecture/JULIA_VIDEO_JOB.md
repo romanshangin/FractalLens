@@ -265,6 +265,14 @@ elapsed time per frame estimates the remaining time. Cancellation signals the
 renderer and encoder and drains active render tasks before discarding the
 staged file.
 
+`export/JuliaVideoFramePreview` renders one frame with the job's own timeline,
+size check, whole-timeline draft check and frame renderer, and returns the pixels
+the encoder would receive, with alpha forced opaque (encoders ignore it). It writes
+no file and checks neither storage nor the encoder. The
+[frame preview window](../platform/MACOS_UI.md#julia-export-frame-preview) runs one
+such render at a time, and an export waits for a cancelled one to drain, because each
+render's memory admission assumes no other.
+
 `export/GifSequenceWriter` encodes with the JDK GIF writer (`java.desktop`), so
 no dependency or native code is needed on any platform. The rendered
 premultiplied ARGB frames are opaque and are passed as RGB without copying. The

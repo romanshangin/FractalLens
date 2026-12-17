@@ -26,6 +26,25 @@ memory separately from interactive preview. Keep the
 [9.9 batch gates](PERFORMANCE.md#99-promote-only-validated-improvements-separate-preview-and-export)
 for future optimizations.
 
+## Julia export frame preview
+
+**UX-15. Preview one export frame.** The development Mac passed the
+[frame preview checks](COMPLETED.md#julia-export-frame-preview-on-macos).
+The owner accepted it on 2026-12-16 without the environments below.
+Repeat the [frame preview](../platform/MACOS_UI.md#julia-export-frame-preview)
+checks there when available: Standard, High and Draft (GPU) where supported,
+GIF and MP4 sizes, a frame larger than the screen, and comparison at 100% with
+the pre-encoding frame, including the first, last and reversal frames and
+boundary slowdown. Request another frame, close the window and start an export
+during a slow render. Check that no superseded frame appears, that scrubbing,
+the scene and its history are unchanged, and both appearances.
+
+- [ ] **Windows.** Run the checks, including a fractional display scale.
+- [ ] **Linux.** Run the checks in a graphical session, including a
+  fractional display scale.
+- [ ] **Second display.** Move the window between displays with different
+  scales. Check that one image pixel still covers one screen pixel.
+
 ## Julia drag recording
 
 **UX-14. Record a drag.** Check [recording](../platform/MACOS_UI.md#julia-drag-recording)

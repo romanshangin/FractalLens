@@ -1,5 +1,6 @@
 package com.shangin.fractal.ui;
 
+import com.shangin.fractal.export.JuliaVideoFramePreview;
 import com.shangin.fractal.export.JuliaVideoGpuDraft;
 import com.shangin.fractal.export.JuliaVideoMp4Export;
 import com.shangin.fractal.gpu.FakeJuliaPreviewRuntime;
@@ -25,6 +26,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -46,6 +48,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -349,6 +352,176 @@ class JuliaVideoExportFxTest {
         });
         awaitPane(dialog -> progressText(dialog).equals("MP4 video saved as Julia.mp4."));
         assertTrue(Files.size(output) > 0);
+    }
+
+    @Test void framePreviewShowsThePreEncodingPixelsAtOneImagePixelPerScreenPixel() throws Exception {
+        var job = job(JuliaVideoTiming.uniform());
+        var draft = new JuliaVideoExportSettings.Draft(5, 1, 0, 0, "48", "32", "0.5", "10", "20");
+        var export = fx(() -> exportWindow(draft));
+        int[] expected = JuliaVideoFramePreview.render(job.validate(draft), null, 3, () -> false);
+
+        fx(() -> { export.previewFrame(job, 3); return null; });
+        awaitFrameStatus("Frame 4 of 5 · 0.300 s · 48 × 32 · High · 100%, before encoding");
+        Stage stage = fx(() -> {
+            var window = frameStage();
+            assertSame(owner, window.getOwner());
+            assertEquals(javafx.stage.Modality.NONE, window.getModality());
+            var view = (ImageView) window.getScene().lookup("#video-frame-image");
+            assertFalse(view.isSmooth());
+            // In physical pixels; ImageView rounds its logical bounds to float, inexact at fractional scales.
+            assertEquals(48, view.getBoundsInParent().getWidth() * window.getOutputScaleX(), 1e-4);
+            assertEquals(32, view.getBoundsInParent().getHeight() * window.getOutputScaleY(), 1e-4);
+            assertArrayEquals(expected, pixels(view));
+            return window;
+        });
+
+        fx(() -> { owner.close(); return null; });
+        assertFalse(fx(stage::isShowing));
+    }
+
+    @Test void aNewerFrameReplacesOneStillRenderingInTheSameWindow() throws Exception {
+        var runtime = new FakeJuliaPreviewRuntime();
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var active = new AtomicInteger();
+        var mostActive = new AtomicInteger();
+        var gpu = blockingGpu(runtime, started, release, active, mostActive);
+        var job = job(JuliaVideoTiming.uniform(), gpu);
+        var draft = new JuliaVideoExportSettings.Draft(5, 2, 0, 0, "32", "24", "0.5", "10", "20");
+        var export = fx(() -> exportWindow(draft));
+        int[] expected = JuliaVideoFramePreview.render(job.validate(draft),
+                new JuliaVideoGpuDraft(fakeGpu(runtime), false), 4, () -> false);
+        try {
+            fx(() -> { export.previewFrame(job, 1); return null; });
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            fx(() -> {
+                export.previewFrame(job, 4);
+                assertNull(((ImageView) frameStage().getScene().lookup("#video-frame-image")).getImage());
+                return null;
+            });
+        } finally {
+            release.countDown();
+        }
+        awaitFrameStatus("Frame 5 of 5 · 0.400 s · 32 × 24 · Draft (GPU) · 100%, before encoding");
+        assertArrayEquals(expected, fx(() ->
+                pixels((ImageView) frameStage().getScene().lookup("#video-frame-image"))));
+        assertEquals(1, mostActive.get(), "The superseded frame stops before the next one renders");
+    }
+
+    @Test void startingAnExportCancelsAFrameStillRenderingAndBlocksNewOnes() throws Exception {
+        var runtime = new FakeJuliaPreviewRuntime();
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var active = new AtomicInteger();
+        var mostActive = new AtomicInteger();
+        var job = job(JuliaVideoTiming.uniform(), blockingGpu(runtime, started, release, active, mostActive));
+        var draft = new JuliaVideoExportSettings.Draft(5, 2, 0, 0, "32", "24", "0.5", "10", "20");
+        var export = fx(() -> exportWindow(draft));
+        try {
+            fx(() -> { export.previewFrame(job, 1); return null; });
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            fx(() -> {
+                export.start(job, draft, destination.resolve("Julia.gif"));
+                assertEquals("Frame preview cancelled.", frameStatus());
+                export.previewFrame(job, 2);
+                assertEquals("Frame preview cancelled.", frameStatus());
+                return null;
+            });
+        } finally {
+            release.countDown();
+        }
+        awaitPane(dialog -> progressText(dialog).equals("GIF animation saved as Julia.gif."));
+        assertEquals(1, mostActive.get(), "The export waits for the cancelled frame");
+        assertEquals("Frame preview cancelled.", fx(JuliaVideoExportFxTest::frameStatus));
+    }
+
+    @Test void aRefusedRequestStillCancelsTheFrameRenderingBeforeIt() throws Exception {
+        var runtime = new FakeJuliaPreviewRuntime();
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var job = job(JuliaVideoTiming.uniform(),
+                blockingGpu(runtime, started, release, new AtomicInteger(), new AtomicInteger()));
+        // The draft kernel needs both parts of the constant within ±4.
+        var refused = new JuliaVideoExportWindow.JobSnapshot(job.scene(), new JuliaVideoPath(
+                List.of(new JuliaParameters(-0.7, 0.2), new JuliaParameters(5, 0.8))), job.timing(), job.gpu());
+        var draft = new JuliaVideoExportSettings.Draft(5, 2, 0, 0, "32", "24", "0.5", "10", "20");
+        var export = fx(() -> exportWindow(draft));
+        try {
+            fx(() -> { export.previewFrame(job, 1); return null; });
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            fx(() -> { export.previewFrame(refused, 1); return null; });
+        } finally {
+            release.countDown();
+        }
+        await(() -> Thread.getAllStackTraces().keySet().stream()
+                .noneMatch(thread -> thread.getName().equals("Julia video frame")));
+        // Runs after anything the finished worker queued.
+        fx(() -> {
+            assertEquals("Frame preview cancelled.", frameStatus());
+            assertNull(((ImageView) frameStage().getScene().lookup("#video-frame-image")).getImage());
+            return null;
+        });
+    }
+
+    @Test void aFrameTheExportCannotRenderReportsTheReason() throws Exception {
+        var runtime = new FakeJuliaPreviewRuntime();
+        runtime.setEmptyResult(true);
+        var job = job(JuliaVideoTiming.uniform(), fakeGpu(runtime));
+        var draft = new JuliaVideoExportSettings.Draft(5, 2, 0, 0, "32", "24", "0.5", "10", "20");
+        fx(() -> { exportWindow(draft).previewFrame(job, 0); return null; });
+        await(() -> fx(() -> frameStatus().startsWith("Could not render frame 1 of 5. The GPU became unavailable")));
+    }
+
+    /** An export window whose last accepted settings are {@code draft}. */
+    private JuliaVideoExportWindow exportWindow(JuliaVideoExportSettings.Draft draft) {
+        var window = new JuliaVideoExportWindow(owner, new JuliaVideoPathDraft());
+        window.accept(draft);
+        return window;
+    }
+
+    /** Holds every render until {@code release} and records how many run at once. */
+    private static JuliaVideoGpuDraft.Gpu blockingGpu(FakeJuliaPreviewRuntime runtime, CountDownLatch started,
+                                                     CountDownLatch release, AtomicInteger active,
+                                                     AtomicInteger mostActive) {
+        var delegate = fakeGpu(runtime);
+        return new JuliaVideoGpuDraft.Gpu() {
+            @Override public boolean isAvailableSnapshot() { return delegate.isAvailableSnapshot(); }
+            @Override public GpuCapabilityReport capabilityReport() { return delegate.capabilityReport(); }
+            @Override public Optional<GpuJuliaPreviewResult> render(GpuJuliaPreviewRequest request)
+                    throws InterruptedException {
+                mostActive.accumulateAndGet(active.incrementAndGet(), Math::max);
+                started.countDown();
+                try {
+                    release.await();
+                    return delegate.render(request);
+                } finally {
+                    active.decrementAndGet();
+                }
+            }
+        };
+    }
+
+    static Stage frameStage() {
+        return Window.getWindows().stream().filter(Stage.class::isInstance).map(Stage.class::cast)
+                .filter(stage -> stage.getTitle() != null && stage.getTitle().equals(JuliaVideoFrameWindow.TITLE))
+                .findFirst().orElseThrow();
+    }
+
+    static String frameStatus() {
+        return ((Label) frameStage().getScene().lookup("#video-frame-status")).getText();
+    }
+
+    private static void awaitFrameStatus(String text) throws Exception {
+        await(() -> fx(() -> frameStatus().equals(text)));
+    }
+
+    static int[] pixels(ImageView view) {
+        var shown = view.getImage();
+        int width = (int) shown.getWidth();
+        int[] result = new int[width * (int) shown.getHeight()];
+        shown.getPixelReader().getPixels(0, 0, width, (int) shown.getHeight(),
+                javafx.scene.image.PixelFormat.getIntArgbInstance(), result, 0, width);
+        return result;
     }
 
     @Test void cancelClosesProgressAndLeavesTheOwnerOpen() throws Exception {

@@ -82,8 +82,8 @@ public final class JuliaVideoMp4Export {
         try (var staging = new StagedFile(parent, ".fractallens-mp4-", "video.mp4")) {
             // Open and preflight the chosen settings before computing the timeline or rendering any frames.
             try (var writer = MacMp4Writer.open(staging.file(), manifest, shouldStop)) {
-                JuliaVideoFramePipeline.render(video, writer, gpuDraft != null ? () -> gpuDraft.renderer(video)
-                        : JuliaVideoFramePipeline.cpu(video, AdaptivePngExportService::new), shouldStop, onProgress);
+                JuliaVideoFramePipeline.render(video, writer,
+                        JuliaVideoFramePipeline.renderers(video, gpuDraft, AdaptivePngExportService::new), shouldStop, onProgress);
                 writer.finish(video.frameCount());
             }
             checkCancelled(shouldStop);
