@@ -366,6 +366,8 @@ final class JuliaVideoExportWindow {
         }
     }
 
+    private record Sample(VideoExportProgress progress, long elapsedNanos) {}
+
     private final class ExportRun {
         private final JobSnapshot job;
         private final JuliaVideo video;
@@ -375,7 +377,9 @@ final class JuliaVideoExportWindow {
         private final Label status;
         private final ProgressBar progress = new ProgressBar();
         private final AtomicBoolean cancelled = new AtomicBoolean();
-        private final AtomicReference<VideoExportProgress> latest = new AtomicReference<>();
+        private final Label speed = new Label();
+        private long startedNanos; // Export coordinator only.
+        private final AtomicReference<Sample> latest = new AtomicReference<>();
         private final Timeline refresh = new Timeline(new KeyFrame(Duration.millis(150), event -> updateProgress()));
         private boolean finished;
 
@@ -386,11 +390,13 @@ final class JuliaVideoExportWindow {
             this.accepted = accepted;
             status = wrapped("Preparing " + video.frameCount() + " frames…", "dialog-hint");
             status.setId("video-export-progress-status");
+            speed.setId("video-export-speed");
+            speed.getStyleClass().add("dialog-hint");
             progress.setId("video-export-progress-bar");
             progress.setMaxWidth(Double.MAX_VALUE);
             dialog.setTitle(TITLE);
             dialog.getDialogPane().setPrefWidth(460);
-            dialog.getDialogPane().setContent(new VBox(12, status, progress));
+            dialog.getDialogPane().setContent(new VBox(8, status, speed, progress));
             DialogAppearance.install(dialog, owner, Modality.NONE,
                     () -> dialog.getDialogPane().lookupButton(ButtonType.CANCEL));
             var cancel = DialogAppearance.buttons(dialog, ButtonType.CANCEL);
@@ -427,10 +433,10 @@ final class JuliaVideoExportWindow {
                     JuliaVideoGpuDraft gpuDraft = accepted.gpuDraft(job.gpu());
                     if (accepted.mp4()) {
                         JuliaVideoMp4Export.export(video, gpuDraft, destination, accepted.averageBitrate(),
-                                cancelled::get, latest::set);
+                                cancelled::get, this::sample);
                     } else {
                         new JuliaVideoGifExport().export(video, gpuDraft, destination, cancelled::get,
-                                latest::set);
+                                this::sample);
                     }
                     succeeded = true;
                 } catch (CancellationException cancelledExport) {
@@ -456,24 +462,35 @@ final class JuliaVideoExportWindow {
         void cancel() {
             cancelled.set(true);
             refresh.stop();
+            speed.setText("");
             status.setText("Cancelling…");
             dialog.getDialogPane().lookupButton(ButtonType.CANCEL).setDisable(true);
         }
 
+        private void sample(VideoExportProgress update) {
+            long now = System.nanoTime();
+            if (update.completedFrames() == 0) startedNanos = now;
+            latest.set(new Sample(update, now - startedNanos));
+        }
+
         private void updateProgress() {
-            var update = latest.getAndSet(null);
-            if (update == null) return;
+            var sample = latest.getAndSet(null);
+            if (sample == null) return;
+            var update = sample.progress();
             progress.setProgress((double) update.completedFrames() / update.totalFrames());
-            String remaining = update.remaining().map(time -> {
+            if (update.completedFrames() == 0 || sample.elapsedNanos() <= 0) return;
+            double rate = update.completedFrames() * 1e9 / sample.elapsedNanos();
+            String average = rate < 0.01 ? "<0.01" : String.format(Locale.ROOT, "%.2f", rate);
+            String remaining = update.remaining().filter(java.time.Duration::isPositive).map(time -> {
                 String estimate = time.toHours() > 0 ? time.toHours() + " h " + time.toMinutesPart() + " m"
-                        : time.toMinutesPart() + " m " + time.toSecondsPart() + " s";
+                        : time.toSeconds() == 0 ? "<1 s" : time.toMinutesPart() + " m " + time.toSecondsPart() + " s";
                 return " · About " + estimate + " remaining";
             }).orElse("");
+            speed.setText("Average: " + average + " frames/s" + remaining);
             if (accepted.mp4() && update.completedFrames() == update.totalFrames()) {
                 status.setText("Finalizing MP4…");
             } else {
-                status.setText(update.completedFrames() + " of " + update.totalFrames() + " frames complete"
-                        + remaining);
+                status.setText(update.completedFrames() + " of " + update.totalFrames() + " frames complete");
             }
         }
 
@@ -482,6 +499,7 @@ final class JuliaVideoExportWindow {
             refresh.stop();
             active = null;
             if (owner.isShowing() && error == null && !stopped) {
+                updateProgress();
                 progress.setProgress(1);
                 status.setText((accepted.mp4() ? "MP4 video" : "GIF animation") + " saved as "
                         + destination.getFileName() + ".");

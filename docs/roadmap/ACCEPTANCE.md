@@ -26,6 +26,25 @@ memory separately from interactive preview. Keep the
 [9.9 batch gates](PERFORMANCE.md#99-promote-only-validated-improvements-separate-preview-and-export)
 for future optimizations.
 
+## Julia export estimates
+
+**UX-16. Estimate export time and storage.** Check GIF on macOS, Windows and
+Linux and MP4 on macOS. Keep untested platforms open.
+
+[UX-2](COMPLETED.md#explore-julia-and-animation-export-ux) still defines the current window-scoped draft. Saving a project restores
+editable work and does not resume an interrupted GIF or MP4 export.
+Preserve the [video checks](COMPLETED.md#julia-video-acceptance)
+and [editor UI checks](COMPLETED.md#explore-julia-and-animation-export-ux)
+for each change.
+
+- [ ] Change duration, frame rate, resolution and MP4 bitrate. Compare the
+  displayed size with the [storage estimate](../architecture/JULIA_VIDEO_JOB.md).
+- [ ] During a longer export check completed frames, average render and
+  encode rate and remaining time. Check finalization, success and cancellation.
+- [ ] Refuse insufficient free space before rendering.
+- [ ] Reduce free space during export. Check the error, staging cleanup,
+  unchanged destination and retry with the submitted settings.
+
 ## Julia export frame preview
 
 **UX-15. Preview one export frame.** The development Mac passed the

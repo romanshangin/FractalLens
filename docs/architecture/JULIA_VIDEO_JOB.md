@@ -36,6 +36,15 @@ pixel, one length byte per 255-byte data sub-block, 1 KiB per frame for its
 descriptors and local color table, and 2 MiB for the header, trailer and manifest.
 MP4 storage depends on encoder settings and is estimated by the MP4 writer. Both
 exports refuse a job whose estimate exceeds the destination folder's usable space.
+Before each frame write, the coordinator rechecks the same volume for the
+remaining frames, including the current one. GIF uses the per-frame bound
+above. MP4 uses the target bitrate times the remaining playback duration,
+rounded up to whole bytes. Both retain a 2 MiB file allowance. Frames already
+accepted by the encoder no longer count toward the estimate, regardless of
+how well they compressed. The previous destination remains in place.
+This check cannot reserve space or predict encoder
+buffering, bitrate overshoot or concurrent writes. A failed check or write
+discards the staged output and returns the user to the submitted settings.
 
 ## Path
 

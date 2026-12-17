@@ -40,7 +40,7 @@ parallel when equipment becomes available.
 | UX-12 | M2 | High | Implemented | - | [Keyframes](docs/roadmap/ACCEPTANCE.md#julia-keyframe-order) — check selection, undo and playback after reordering. |
 | UX-13 | M2 | Normal | Implemented | - | [Timing](docs/roadmap/ACCEPTANCE.md#julia-segment-timing) — compare segment motion in preview and export. |
 | UX-14 | M2 | Normal | Implemented | - | [Recording](docs/roadmap/ACCEPTANCE.md#julia-drag-recording) — check editing, endpoints and playback of recorded strokes. |
-| UX-16 | M2 | Normal | Planned | - | [Estimates](#proposed-julia-editor-work) — show time and storage needs. |
+| UX-16 | M2 | Normal | Implemented | - | [Estimates](docs/roadmap/ACCEPTANCE.md#julia-export-estimates) — check throughput, remaining time and low-space recovery. |
 | COMPARE | M3 | Normal | Planned | - | [Comparison](#comparison-mode) — bound resources for two independent views before linking cameras. |
 | FRACTALS-2D | M4 | Later | Planned | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — start with Burning Ship Julia, then Nova and Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
 | PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
@@ -72,19 +72,6 @@ tested configuration.
 bottleneck to select one CPU experiment at a time (9.2–9.5). Refresh the 9.1
 baseline for each experiment. P0.3 needs no repeat. Keep GPU research in order
 9.6 → 9.7 → 9.9, with 9.8 hardware and API alternatives last.
-
-### Proposed Julia editor work
-
-[UX-2](docs/roadmap/COMPLETED.md#explore-julia-and-animation-export-ux) still defines the current window-scoped draft. Saving a project restores
-editable work and does not resume an interrupted GIF or MP4 export.
-Preserve the [video checks](docs/roadmap/COMPLETED.md#julia-video-acceptance)
-and [editor UI checks](docs/roadmap/COMPLETED.md#explore-julia-and-animation-export-ux)
-for each change.
-
-**Normal priority**
-
-- [ ] **UX-16. Estimate export time and storage.** Show render rate, progress
-  and remaining time. Check free space and handle low disk space during export.
 
 ### Comparison mode
 

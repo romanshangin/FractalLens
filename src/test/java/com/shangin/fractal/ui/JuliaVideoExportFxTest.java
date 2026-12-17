@@ -316,6 +316,32 @@ class JuliaVideoExportFxTest {
         });
     }
 
+    @Test void progressShowsThroughputAndEtaWhileTheSecondFrameIsPending() throws Exception {
+        var started = new CountDownLatch(2);
+        var release = new CountDownLatch(1);
+        var gpu = blockingGpu(new FakeJuliaPreviewRuntime(), started, release, new AtomicInteger(), new AtomicInteger());
+        var draft = new JuliaVideoExportSettings.Draft(5, 2, 0, 0, "32", "24", "0.1", "20", "20");
+        try {
+            fx(() -> {
+                exportWindow(draft).start(job(JuliaVideoTiming.uniform(), gpu), draft, destination.resolve("Julia.gif"));
+                return null;
+            });
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            var pane = awaitPane(dialog -> progressText(dialog).equals("1 of 2 frames complete"));
+            fx(() -> {
+                var speed = (Label) pane.lookup("#video-export-speed");
+                assertTrue(speed.getText().contains("frames/s · About "), speed.getText());
+                assertTrue(speed.getText().endsWith(" remaining"));
+                assertTrue(speed.getWidth() >= speed.prefWidth(-1) - 1);
+                return null;
+            });
+        } finally {
+            release.countDown();
+        }
+        var finished = awaitPane(dialog -> progressText(dialog).equals("GIF animation saved as Julia.gif."));
+        assertTrue(fx(() -> ((Label) finished.lookup("#video-export-speed")).getText().endsWith("frames/s")));
+    }
+
     @Test void progressFinishesAnActualExport() throws Exception {
         fx(() -> {
             new JuliaVideoExportWindow(owner, new JuliaVideoPathDraft()).start(job(JuliaVideoTiming.uniform()), shortDraft(),
@@ -479,7 +505,7 @@ class JuliaVideoExportFxTest {
         return window;
     }
 
-    /** Holds every render until {@code release} and records how many run at once. */
+    /** Holds renders from the countdown reaching zero until {@code release} and records how many run at once. */
     private static JuliaVideoGpuDraft.Gpu blockingGpu(FakeJuliaPreviewRuntime runtime, CountDownLatch started,
                                                      CountDownLatch release, AtomicInteger active,
                                                      AtomicInteger mostActive) {
@@ -492,7 +518,7 @@ class JuliaVideoExportFxTest {
                 mostActive.accumulateAndGet(active.incrementAndGet(), Math::max);
                 started.countDown();
                 try {
-                    release.await();
+                    if (started.getCount() == 0) release.await();
                     return delegate.render(request);
                 } finally {
                     active.decrementAndGet();

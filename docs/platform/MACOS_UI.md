@@ -1674,6 +1674,13 @@ in render pixels. Invalid dimensions hide the guide. Closing settings removes
 it without changing the camera, scene, history or encoded pixels.
 
 The live estimate shows frame count, actual duration and estimated storage.
+For both formats the progress window shows completed frames and, after the
+first frame, average export speed in frames per second and estimated time
+remaining. Speed includes rendering and encoding up to frame acceptance,
+excluding preparation and finalization. The final average stays visible on
+success. If the destination runs low on space before or during export, the
+settings reopen with an error so you can retry in another folder.
+
 The job uses the current Julia scene and the map's **Playback** and
 **Slow near boundary** settings. **Standard** (Base) and **High** (Antialiased) render offline on the CPU.
 
@@ -1682,8 +1689,7 @@ file in the save dialog. The animation loops forever, each frame has its own
 palette of up to 256 colors, and the frame rate is limited to 50 frames per
 second because GIF stores frame delays in hundredths of a second. For GIF the
 dialog shows the playing time of the encoded delays, rounded to hundredths of a
-second. The size estimate is an upper bound. The progress window reports completed frames and
-estimates the remaining time. You can keep using the main window, and the export
+second. The size estimate is an upper bound. You can keep using the main window, and the export
 continues if the parameter map closes. **Cancel** waits for rendering to stop and for the palette of the frame being
 encoded (up to about a second for a 4K frame);
 the file is written to a staging file beside the destination and replaces it
