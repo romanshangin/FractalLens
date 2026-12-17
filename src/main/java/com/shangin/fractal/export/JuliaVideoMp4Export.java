@@ -32,8 +32,12 @@ public final class JuliaVideoMp4Export {
     }
 
     public static long estimatedBytes(JuliaVideo video, int averageBitrate) {
+        return estimatedBytes(video.frameCount(), video.framesPerSecond(), averageBitrate);
+    }
+
+    private static long estimatedBytes(int frames, int fps, int averageBitrate) {
         // The target bitrate is approximate; leave space for the MP4 container and manifest.
-        return (long) Math.ceil(video.actualDurationSeconds() * averageBitrate / Byte.SIZE) + 2_097_152;
+        return Math.ceilDiv((long) frames * averageBitrate, (long) fps * Byte.SIZE) + 2_097_152;
     }
 
     /** Runs on a background caller. Cancellation drains rendering and encoding before removing staging files. */
@@ -53,6 +57,13 @@ public final class JuliaVideoMp4Export {
      */
     public static void export(JuliaVideo video, JuliaVideoGpuDraft gpuDraft, Path requested, int averageBitrate,
                               BooleanSupplier cancelled, Consumer<VideoExportProgress> onProgress)
+            throws IOException, InterruptedException {
+        export(video, gpuDraft, requested, averageBitrate, cancelled, onProgress, null);
+    }
+
+    static void export(JuliaVideo video, JuliaVideoGpuDraft gpuDraft, Path requested, int averageBitrate,
+                       BooleanSupplier cancelled, Consumer<VideoExportProgress> onProgress,
+                       JuliaVideoStorage.Space space)
             throws IOException, InterruptedException {
         Objects.requireNonNull(video);
         Objects.requireNonNull(cancelled);
@@ -76,13 +87,12 @@ public final class JuliaVideoMp4Export {
                 || (Files.exists(destination, NOFOLLOW_LINKS) && !Files.isRegularFile(destination, NOFOLLOW_LINKS))) {
             throw new IOException("Choose an MP4 file in an existing folder.");
         }
-        if (estimatedBytes(video, averageBitrate) > Files.getFileStore(parent).getUsableSpace()) {
-            throw new IOException("The estimated MP4 size exceeds the space available in the destination folder.");
-        }
+        var storage = JuliaVideoStorage.check(parent, video.frameCount(),
+                remaining -> estimatedBytes(remaining, video.framesPerSecond(), averageBitrate), space);
         try (var staging = new StagedFile(parent, ".fractallens-mp4-", "video.mp4")) {
             // Open and preflight the chosen settings before computing the timeline or rendering any frames.
             try (var writer = MacMp4Writer.open(staging.file(), manifest, shouldStop)) {
-                JuliaVideoFramePipeline.render(video, writer,
+                JuliaVideoFramePipeline.render(video, storage.guard(writer),
                         JuliaVideoFramePipeline.renderers(video, gpuDraft, AdaptivePngExportService::new), shouldStop, onProgress);
                 writer.finish(video.frameCount());
             }

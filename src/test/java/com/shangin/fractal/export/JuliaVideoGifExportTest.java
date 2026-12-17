@@ -221,6 +221,53 @@ class JuliaVideoGifExportTest {
     }
 
     @Test
+    void storageChecksIncludeTheCurrentFrameAndKeepTheFileReserve() throws Exception {
+        var free = new AtomicInteger(99);
+        assertThrows(IOException.class, () ->
+                JuliaVideoStorage.check(temporary, 3, remaining -> 10 + 30L * remaining, free::get));
+        free.set(100);
+        var storage = JuliaVideoStorage.check(temporary, 3, remaining -> 10 + 30L * remaining, free::get);
+        var writer = storage.guard((frame, pixels) -> {});
+        writer.writeFrame(0, new int[0]);
+        free.set(70);
+        writer.writeFrame(1, new int[0]);
+        free.set(39);
+        assertThrows(IOException.class, () -> writer.writeFrame(2, new int[0]));
+    }
+
+    @Test
+    void compressedGifCanFinishWithOnlyTheLastFrameBudgetFree() throws Exception {
+        var base = video(VideoRenderQuality.BASE, 30);
+        var video = new JuliaVideo(base.baseScene(), base.path(), base.timing(), BigDecimal.ONE,
+                30, 640, 480, base.quality(), base.format());
+        var destination = temporary.resolve("Julia.gif");
+        var completed = new AtomicInteger();
+        long full = JuliaVideoGifExport.estimatedBytes(video);
+        long last = JuliaVideoGifExport.estimatedBytes(video.width(), video.height(), 1);
+
+        exporter.export(video, null, destination, () -> false, update -> completed.set(update.completedFrames()),
+                () -> completed.get() == 29 ? last : full);
+
+        assertEquals(30, completed.get());
+        assertTrue(Files.size(destination) < full - last, "The old whole-file check would refuse the last frame");
+        assertNoStaging();
+    }
+
+    @Test
+    void lossOfSpaceAfterOneFramePreservesTheOriginalAndRemovesStaging() throws Exception {
+        var video = video(VideoRenderQuality.BASE, 3);
+        var destination = Files.writeString(temporary.resolve("Julia.gif"), "original");
+        var completed = new AtomicInteger();
+        var failure = assertThrows(IOException.class, () -> exporter.export(
+                video, null, destination, () -> false, update -> completed.set(update.completedFrames()),
+                () -> completed.get() == 0 ? Long.MAX_VALUE : 1));
+        assertTrue(failure.getMessage().contains("free space"), failure.getMessage());
+        assertEquals(1, completed.get());
+        assertEquals("original", Files.readString(destination));
+        assertNoStaging();
+    }
+
+    @Test
     void anExistingFileIsReplacedOnlyByACompleteGif() throws Exception {
         var video = video(VideoRenderQuality.BASE, 3);
         Path file = Files.writeString(temporary.resolve("Julia.gif"), "earlier");

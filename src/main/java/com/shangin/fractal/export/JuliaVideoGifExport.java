@@ -103,6 +103,12 @@ public final class JuliaVideoGifExport {
      */
     public void export(JuliaVideo video, JuliaVideoGpuDraft gpuDraft, Path requested, BooleanSupplier cancelled,
                        Consumer<VideoExportProgress> onProgress) throws IOException, InterruptedException {
+        export(video, gpuDraft, requested, cancelled, onProgress, null);
+    }
+
+    void export(JuliaVideo video, JuliaVideoGpuDraft gpuDraft, Path requested, BooleanSupplier cancelled,
+                Consumer<VideoExportProgress> onProgress,
+                JuliaVideoStorage.Space space) throws IOException, InterruptedException {
         Objects.requireNonNull(video);
         Objects.requireNonNull(requested);
         Objects.requireNonNull(cancelled);
@@ -124,12 +130,11 @@ public final class JuliaVideoGifExport {
                 || (Files.exists(destination, NOFOLLOW_LINKS) && !Files.isRegularFile(destination, NOFOLLOW_LINKS))) {
             throw new IOException("Choose a GIF file in an existing folder.");
         }
-        if (estimatedBytes(video) > Files.getFileStore(parent).getUsableSpace()) {
-            throw new IOException("The GIF may exceed the space available in the destination folder.");
-        }
+        var storage = JuliaVideoStorage.check(parent, video.frameCount(),
+                remaining -> estimatedBytes(video.width(), video.height(), remaining), space);
         try (var staging = new StagedFile(parent, ".fractallens-gif-", "video.gif")) {
             try (var writer = writerFactory.open(staging.file(), manifest, shouldStop)) {
-                JuliaVideoFramePipeline.render(video, writer,
+                JuliaVideoFramePipeline.render(video, storage.guard(writer),
                         JuliaVideoFramePipeline.renderers(video, gpuDraft, rendererFactory), shouldStop, onProgress);
                 writer.finish(video.frameCount());
             }

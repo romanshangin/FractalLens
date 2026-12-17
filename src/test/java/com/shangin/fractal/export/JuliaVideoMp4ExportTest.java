@@ -77,6 +77,36 @@ class JuliaVideoMp4ExportTest {
         verifyDecodedVideo(video(VideoFormat.MP4_HEVC, VideoRenderQuality.ANTIALIASED), 0x68766331); // hvc1
     }
 
+    @Test
+    void mp4CanFinishWithOnlyOneFrameAtTargetBitrateAndContainerReserveFree() throws Exception {
+        var video = video(VideoFormat.MP4_H264, VideoRenderQuality.BASE);
+        var destination = temporary.resolve("Julia.mp4");
+        var completed = new AtomicInteger();
+        long last = Math.ceilDiv(BITRATE, Byte.SIZE * video.framesPerSecond()) + 2_097_152L;
+
+        JuliaVideoMp4Export.export(video, null, destination, BITRATE, () -> false,
+                update -> completed.set(update.completedFrames()),
+                () -> completed.get() == video.frameCount() - 1 ? last : Long.MAX_VALUE);
+
+        assertEquals(video.frameCount(), completed.get());
+        assertTrue(Files.size(destination) > 0);
+        assertOnlyDestination(destination);
+    }
+
+    @Test
+    void lossOfSpaceAfterOneFramePreservesTheOriginalAndRemovesStaging() throws Exception {
+        var video = video(VideoFormat.MP4_H264, VideoRenderQuality.BASE);
+        var destination = Files.writeString(temporary.resolve("Julia.mp4"), "original");
+        var completed = new AtomicInteger();
+        var failure = assertThrows(IOException.class, () -> JuliaVideoMp4Export.export(
+                video, null, destination, BITRATE, () -> false, update -> completed.set(update.completedFrames()),
+                () -> completed.get() == 0 ? Long.MAX_VALUE : 1));
+        assertTrue(failure.getMessage().contains("free space"), failure.getMessage());
+        assertEquals(1, completed.get());
+        assertEquals("original", Files.readString(destination));
+        assertOnlyDestination(destination);
+    }
+
     @Test void cancellationOrFailurePreservesTheDestinationAndRemovesStaging() throws Exception {
         var video = video(VideoFormat.MP4_H264, VideoRenderQuality.BASE);
         Path destination = Files.writeString(temporary.resolve("Julia.mp4"), "original data");
