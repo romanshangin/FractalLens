@@ -59,12 +59,26 @@ final class JuliaDragRecording {
         double dx = JuliaExplorer.mapX(samples.get(to)) - x;
         double dy = JuliaExplorer.mapY(samples.get(to)) - y;
         double lengthSquared = dx * dx + dy * dy;
+        double length = Math.sqrt(lengthSquared);
+        double furthest = 0;
+        int peak = from;
         int at = from;
         double error = 0;
         for (int i = from + 1; i < to; i++) {
             double px = JuliaExplorer.mapX(samples.get(i)) - x;
             double py = JuliaExplorer.mapY(samples.get(i)) - y;
             double t = lengthSquared == 0 ? 0 : Math.clamp((px * dx + py * dy) / lengthSquared, 0, 1);
+            // A straight segment also needs monotone progress. Measure the whole retreat,
+            // even when each pointer step is tiny. Splitting at the peak exposes the return leg.
+            if (t > furthest) {
+                furthest = t;
+                peak = i;
+            }
+            double retreat = (furthest - t) * length;
+            if (retreat > error) {
+                at = peak;
+                error = retreat;
+            }
             double distance = Math.hypot(px - t * dx, py - t * dy);
             if (distance > error) {
                 at = i;

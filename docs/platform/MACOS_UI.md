@@ -1475,9 +1475,12 @@ two free slots and no pending coordinate edit or preview.
 
 The editor keeps the press and release positions clipped to the map. It
 reduces the trace to at most 64 editable points or the remaining capacity,
-whichever is smaller. It splits at the largest deviation until it reaches
-one logical map point of tolerance or runs out of slots. Long strokes are
-also compacted during capture, so fine detail can be lost. A stroke with
+whichever is smaller. It compares distance from the segment with the distance
+traveled back from the furthest position along it, so even straight-line
+reversals count. It splits at the largest error until it reaches one logical
+map point of tolerance or runs out of slots. Long strokes are also compacted
+during capture using the same rule with a quarter-point tolerance and a
+256-point budget, so fine detail can be lost. A stroke with
 no distinct points after simplification leaves the path unchanged.
 Recorded segments start linear with automatic pacing and no hold. Playback
 uses the shared video timing and does not reproduce pointer speed.

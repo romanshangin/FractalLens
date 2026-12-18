@@ -17,6 +17,52 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class JuliaDragRecordingTest {
     @Test
+    void playbackFollowsBothCollinearReversals() {
+        var stroke = new JuliaDragRecording();
+        for (int x : new int[]{10, 210, 30, 310}) stroke.sample(x, 80);
+        var draft = new JuliaVideoPathDraft();
+        draft.appendRecording(stroke);
+        assertEquals(List.of(JuliaExplorer.point(10, 80), JuliaExplorer.point(210, 80),
+                JuliaExplorer.point(30, 80), JuliaExplorer.point(310, 80)), draft.points());
+        assertEquals(3, stroke.finish(3).size());
+        var scene = FractalScene.create(FractalPreset.JULIA, PalettePreset.ICE);
+        // Both turns fall in the cruise phase, at (0.075 + 0.85 * distance / 660) * 1320.
+        var timeline = JuliaVideoTimeline.of(new JuliaVideo(scene, draft.path(), JuliaVideoTiming.uniform(),
+                new BigDecimal("13.21"), 100, 640, 480, VideoRenderQuality.BASE, VideoFormat.MP4_H264));
+        assertEquals(210, JuliaExplorer.mapX(timeline.parameterAt(439)), 1e-8);
+        assertEquals(30, JuliaExplorer.mapX(timeline.parameterAt(745)), 1e-8);
+        double previous = 10;
+        double distance = 0;
+        for (int i = 0; i < timeline.frameCount(); i++) {
+            var point = timeline.parameterAt(i);
+            double x = JuliaExplorer.mapX(point);
+            distance += Math.abs(x - previous);
+            previous = x;
+            assertEquals(80, JuliaExplorer.mapY(point), 1e-8);
+        }
+        assertEquals(660, distance, 1e-8);
+    }
+
+    @Test
+    void compactionPreservesNearlyStraightReversalsEvenWithSmallSteps() {
+        var stroke = new JuliaDragRecording();
+        stroke.sample(310, 80);
+        stroke.sample(110, 80.1);
+        for (int i = 1; i <= 240; i++) stroke.sample(110 + i * 0.75, 80);
+        for (int i = 1; i <= 280; i++) stroke.sample(290 - i, 80);
+        assertTrue(stroke.trace().size() < 512);
+        assertEquals(List.of(JuliaExplorer.point(310, 80), JuliaExplorer.point(110, 80.1),
+                JuliaExplorer.point(290, 80), JuliaExplorer.point(10, 80)), stroke.finish(64));
+    }
+
+    @Test
+    void subToleranceBacktrackingDoesNotSpendKeyframes() {
+        var stroke = new JuliaDragRecording();
+        for (double x : new double[]{10, 210, 209.5, 310}) stroke.sample(x, 80);
+        assertEquals(List.of(JuliaExplorer.point(10, 80), JuliaExplorer.point(310, 80)), stroke.finish(64));
+    }
+
+    @Test
     void playbackFollowsBothLegsWithoutRoundingTheCorner() {
         var stroke = new JuliaDragRecording();
         for (int i = 0; i <= 100; i++) stroke.sample(10 + i, 10);
