@@ -77,7 +77,8 @@ Windows and Linux, including whether the window manager intercepts Alt.
   that the previous draft and history survive and ordinary drags still work.
 - [ ] Check playback fidelity against the drawn route. Compare the outline,
   scrub, preview and pre-encoding export positions at matching times, including
-  a sharp turn, a return to the start and a stroke appended to an existing path.
+  a sharp turn, a return to the start, two reversals on a straight line
+  (x = 10 → 210 → 30 → 310 at y = 80) and a stroke appended to an existing path.
 
 ## Julia segment timing
 
