@@ -27,7 +27,8 @@ open. Release CI and packaging apply to the reviewed release candidate.
 - [ ] **M1 on the development Mac.** All [exploration checks](docs/roadmap/ACCEPTANCE.md#development-mac-checks)
   and [owner decisions](docs/roadmap/ACCEPTANCE.md#owner-decisions) resolved,
   required corrections accepted and both local P1.7 checks passed. Report
-  both Live Julia p95 metrics per engine and size against approved limits.
+  Live Julia publication latency and interval p95 against approved limits.
+  Report input-to-captured-frame latency separately for each engine and size.
 - [ ] **M2 on the development Mac.** All Mac boxes for UX-12, UX-13, UX-14,
   UX-16 and [editor integration](docs/roadmap/ACCEPTANCE.md#julia-editor-integration)
   passed. No mismatched reference frames or overwritten files on cancellation.
@@ -64,8 +65,7 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| EXPLORE | M1 | High | Implemented | - | [Exploration](docs/roadmap/ACCEPTANCE.md#development-mac-checks) — measure physical latency and review Live Julia, gallery and histogram evidence. |
-| EXPLORE-OWNER | M1 | High | Blocked | EXPLORE | [Owner decisions](docs/roadmap/ACCEPTANCE.md#owner-decisions) — only gallery acceptance awaits the EXPLORE gallery review. The owner can decide timing limits, fallback and GPU settling now. |
+| EXPLORE-OWNER | M1 | High | Blocked | - | [Owner decisions](docs/roadmap/ACCEPTANCE.md#owner-decisions) — decide timing limits, CPU fallback, GPU settling and gallery acceptance. |
 | P1.7 | M1 | High | Implemented | - | [Metal](docs/roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) — check Spaces return, thumbnail, partial swipe and intermediate AA on enlargement. |
 | UX-12 | M2 | High | Implemented | - | [Keyframes](docs/roadmap/ACCEPTANCE.md#julia-keyframe-order) — check selection, undo and playback after reordering. |
 | UX-13 | M2 | Normal | Implemented | - | [Timing](docs/roadmap/ACCEPTANCE.md#julia-segment-timing) — compare segment motion in preview and export. |

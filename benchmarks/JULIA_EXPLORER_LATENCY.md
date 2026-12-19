@@ -91,6 +91,37 @@ Frame intervals are differences between consecutive frames of one trial at the
 publication, pulse and screen boundaries. Release metrics use the last frame
 published before the commit as the final frame.
 
+### M1 captured response
+
+Use the 1000-iteration drag workload from the [publication runs](JULIA_EXPLORER_LATENCY_RESULTS.md#exploration-acceptance-at-1000-iterations)
+on CPU and GPU at both 2× Retina sizes. Pair each capture run with an
+otherwise identical no-screen run. Keep warmups separate.
+
+1. Use the same input source and pacing in both arms. Match each event
+   to its map handler and record the mapping to a common monotonic clock.
+   M1 accepts either source below. Label them separately and never pool them.
+   - For OS input, start at the drag event timestamp obtained from the
+     system (for example, via CGEventTap).
+   - For synthetic AppKit input, start at the timestamp assigned when
+     creating the NSEvent before posting it to the application's own queue.
+     This excludes device latency and WindowServer input delivery. If the
+     driver waits for FX delivery before posting another drag, it also
+     excludes backlog from independently arriving drag events.
+2. Capture the main Julia canvas asynchronously (for example, with
+   ScreenCaptureKit). Use the first captured frame timestamp whose decoded
+   marker identifies a render started at or after the matched input.
+   Exclude stale frames, cursor motion and changes to the map alone.
+   Record missing events, dropped frames and undecodable markers separately.
+3. Report the build, environment, refresh and capture rates, matched and
+   unmatched counts, p50, p95, p99 and maximum latency per configuration.
+   Compare publication latency and intervals with the no-screen control
+   to quantify capture overhead. Flag incomplete traces and repeat them
+   if input attribution or timing cannot be established.
+
+This measures software response through capture. The publication and
+continuity limits apply only to their original metrics. M1 requires the
+capture measurements without imposing a new latency threshold.
+
 ### Prism painting
 
 Prism texture upload, drawing and presentation run on the render thread after the

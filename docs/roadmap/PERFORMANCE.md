@@ -2,6 +2,15 @@
 
 [Execution order](../../ROADMAP.md#execution-order) · [Completed experiments](COMPLETED.md)
 
+## Optional Live Julia panel timing
+
+- [ ] If high-speed video equipment is available, record the pointer device
+  and display together. Measure motion onset to the first changed Julia pixels
+  on the panel for CPU and GPU at 2400×1520 and 3360×2000. Report camera rate,
+  display refresh rate, sample counts and distributions per configuration.
+  Keep these results separate from synthetic input and compositor capture.
+  This research is outside the [M1 acceptance checks](ACCEPTANCE.md#development-mac-checks).
+
 ## 8. GPU residency and platform acceptance
 
 CPU remains the mandatory default/fallback. Failed 8.4–8.6 performance gates

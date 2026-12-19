@@ -225,6 +225,67 @@ Evidence selection and archive limits follow the
   menu in light appearance, a real keyboard-invoked menu and real Windows/Linux
   runs. Live Julia preview has [separate acceptance](ACCEPTANCE.md#exploration-acceptance).
 
+### EXPLORE Mac capture
+
+On 2026-12-19 the [M1 software capture check](../../benchmarks/JULIA_EXPLORER_LATENCY_RESULTS.md#m1-captured-response-on-the-development-mac)
+passed on the development Mac at `fdb07dd` under the revised synthetic
+AppKit protocol. The run excluded WindowServer input delivery and drag backlog. CPU capture
+overhead at 3360×2000 remains [inconclusive](../../benchmarks/JULIA_EXPLORER_LATENCY_RESULTS.md#full-repeats-at-3360x2000).
+All 1,920 measured drag events matched captured markers across the four
+configurations. The report records paired controls, unreadable samples and repeats.
+This completes [EXPLORE](ACCEPTANCE.md#development-mac-checks) on this
+Mac. [Owner decisions](ACCEPTANCE.md#owner-decisions) remain open.
+[Physical panel timing](PERFORMANCE.md#optional-live-julia-panel-timing)
+is optional.
+
+### EXPLORE Mac evidence review
+
+On 2026-12-19, reviewed the [recorded Mac checks](ACCEPTANCE.md#exploration-evidence)
+and ran 41 targeted tests through `scripts/ci/run-fx-tests` at `fdb07dd`
+(macOS 27.2.1 arm64, JDK 26.0.1, JavaFX 26.0.2, AppKit). All passed
+without skips. The timing results below belong to the earlier builds.
+
+**Live Julia.** Compared the [1000-iteration drag summaries at 46e5a25](../../benchmarks/JULIA_EXPLORER_LATENCY_RESULTS.md#exploration-acceptance-at-1000-iterations)
+against both provisional limits independently. Each cell shows observed
+p95 / limit in milliseconds. No raw traces were reprocessed.
+
+| Engine | Retina pixels | Input to publication | Publication interval |
+| --- | --- | ---: | ---: |
+| GPU | 2400×1520 | 24.7 / 40 | 17.2 / 25 |
+| GPU | 3360×2000 | 32.9 / 40 | 18.7 / 25 |
+| CPU | 2400×1520 | 50.5 / 100 | 30.4 / 40 |
+| CPU | 3360×2000 | 83.2 / 100 | 29.7 / 40 |
+
+All eight comparisons pass. CPU intervals peaked at 86.2 and 116.3 ms.
+Median release to commit (961–995 ms) includes paced motion and excludes
+subsequent exact rendering. Neither metric measures physical panel latency.
+`FractalView.settleExplorerPoint` requests exact replacement for CPU previews
+(median grid scales 3 and 4 in the recorded run). GPU mode commits the
+constant but retains approximate pixels. The 12 selected `JuliaGpuModeFxTest`
+cases covered click and drag pacing, CPU settlement, GPU display and
+fallback on refusal, exception, disable and resize with a test GPU runtime.
+They do not measure native GPU performance. [Owner decisions](ACCEPTANCE.md#owner-decisions)
+on limits, fallback and exact GPU settlement remain open.
+
+**Interesting Places.** The recorded Right, Down, Up sequence ends on the
+second Mandelbrot entry, Seahorse. Its scale gives 2.4 / 0.016 = 150 and
+300 + floor(50 × log₂ 150) = 661 iterations. The three added Newton entries
+leave this order intact. `MacGalleryPanelFxTest` checked all previews, Right,
+Return, exact scene restoration on Undo and Escape on the native panel.
+`SceneGalleryExportFxTest` checked PNG export. The full keyboard sequence
+and return to Julia are from the earlier system Light run.
+
+**Histogram.** Compared both archived [progressive pan buffers](../../benchmarks/HISTOGRAM_AA_REUSE_RESULTS.md#progressive-pan-captures)
+as ARGB at 640×480. Differences in columns 0–479 (185,346) and 480–639
+(30,071) match the reported deficits against the shifted source and prior
+histogram respectively. The probe source digest matches the replay protocol.
+The [November screen comparison](#implemented-exploration-features-and-evidence)
+supports unchanged first preview (~34 ms) and seam removal only for that
+series. Completion took longer. No screen timing was repeated.
+`HistogramInteractionColorsFxTest` checked progressive pan, overlap, wide
+preview and revisits. `PersistentAntialiasingFxTest` confirmed bit-exact
+histogram AA after a Base only restart.
+
 ### Implemented exploration features and evidence
 
 - **Live Julia preview from a Mandelbrot point.** Click or drag on the map in
@@ -289,7 +350,7 @@ Evidence selection and archive limits follow the
   preserves exact coordinates and parameters and keeps bookmarks independent.
   Acceptance covers missing or invalid entries, navigation, visible loading
   and supported render/export modes.
-  Implemented (2026-11-17), awaiting review and owner acceptance: Go to →
+  Implemented (2026-11-17), awaiting owner acceptance: Go to →
   Interesting Places…, 19 places in a versioned bundled catalog with
   background-rendered previews, shown in a native AppKit panel on macOS with a
   JavaFX fallback window; see
@@ -303,7 +364,7 @@ Evidence selection and archive limits follow the
   generations, atomic publication and AA reuse. Compare progressive tiles,
   wide preview, pan overlap and revisits at pixel level. Require before/after
   screenshots and gesture-to-visible latency within the control budget.
-  Implemented (2026-11-18), awaiting review and owner acceptance: progressive
+  Implemented (2026-11-18): progressive
   tiles, pan-reused pixels and the wide-preview reserve use the last completed
   frame's histogram of the same fractal; values outside its range continue the
   palette position linearly (one sweep per range width) instead of clamping. The
