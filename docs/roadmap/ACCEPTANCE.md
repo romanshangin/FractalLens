@@ -299,18 +299,17 @@ JavaFX and preserves user overrides and Maven/jpackage entry points.
   The owner's performance waiver requires no new timing campaign and closes
   no other gate. Screen-latency and long-session RSS/GPU comparisons remain
   unperformed. Bounded worker preparation was rejected and remains benchmark-only.
-- [ ] Inspect intermediate AA presentation during Window > Zoom and drag resize.
-  The owner also reported base-before-AA on window enlargement in Antialiased
-  display. PR #56 corrected the resize mode selection. On the installed Metal
-  build, fullscreen enlargement showed coarse edges with Wide preview enabled
-  and retained the sharp center with blank pending edges when disabled. Ordinary
-  Window > Zoom completed visually; its intermediate presentation remains open.
 
-See [accepted Mac checks](COMPLETED.md#metal-acceptance-already-recorded-p17-partial).
+The [December 19 attempts](../platform/METAL_MIGRATION_CHECKLIST.md#controlled-attempts)
+produced no valid Spaces trials. Repeat with a desktop observer and a
+trackpad for the partial swipe. Keep hide/restore results separate.
+
+See [accepted Mac checks](COMPLETED.md#metal-acceptance-already-recorded-p17-partial),
+including [intermediate AA on enlargement](../platform/METAL_MIGRATION_CHECKLIST.md#window-enlargement-on-metal).
 
 **Additional environments and final delivery**
 
-The two local checks above define the P1.7 scope for M1. Final-candidate
+Spaces and the accepted enlargement check define the P1.7 scope for M1. Final-candidate
 correctness, lifecycle, packaging and platform acceptance remain open
 separately under the [migration checklist](../platform/METAL_MIGRATION_CHECKLIST.md).
 

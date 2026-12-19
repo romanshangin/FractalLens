@@ -77,7 +77,8 @@ Two different equality criteria apply:
 
 - [x] Resize: slow, fast, down to the minimum size (owner-reported acceptance).
 - [x] Fullscreen: enter, exit, switch between fullscreen apps (owner-reported
-  acceptance; separate AA-policy and keyboard-exit observations remain).
+  acceptance). See the development Mac results for
+  [intermediate AA on enlargement and keyboard exit](../roadmap/COMPLETED.md#metal-acceptance-already-recorded-p17-partial).
 - [ ] Move the window between Retina and non-Retina displays and between
   displays with different refresh rates.
 - [ ] **Large frames.** ES2 is clamped to 4096 texture size in the pinned
@@ -632,3 +633,165 @@ transparent pending borders and retained AA center on a synthetic surface.
 This does not observe intermediate compositor frames. The wrapper did not
 identify the Prism pipeline of each fork. Only the probe runs above have
 confirmed pipeline identities for this follow-up.
+
+## Window enlargement on Metal
+
+On 2026-12-19 the development Mac ran revision `3b538eb2c414` on macOS
+27.2.1 (arm64), Oracle JDK 26.0.1, Retina 2×. Both processes used
+`FractalLauncher` with no Prism override and logged `MTLPipeline`.
+This follows the [fullscreen observations](#antialiased-display-enlargement-check-2026-11-13).
+
+To reproduce the inspection, use the
+[desktop probe launch setup](../../benchmarks/SPACE_SWITCH_VALIDATION.md#build-and-launch)
+with the following changes. The temporary driver and raw logs stayed private.
+
+1. Use an isolated session per Wide preview setting (off, then 2× at 8 px).
+   Open production `MainView` at 880×560 content points. Select Antialiased
+   display and zoom in three times from Mandelbrot home, waiting for each
+   render. Start at center (−0.75, 0), scale 1.2288, 348 iterations.
+2. Replace the focus gate with a delay **after** the direct-double backend
+   returns its frame. Forward all tile and timing callbacks unchanged. For
+   widths above 1800 physical pixels, hold the result on the render thread
+   for up to 100 intervals of 100 ms, checking cancellation each interval.
+   This exposes the screen after base calculation and before backend return.
+3. Choose Window > Zoom, capture the window while Rendering, wait for
+   completion and restore with Zoom. From the completed original size,
+   drag the window border outward and repeat the inspection.
+
+| Action | Wide preview | Canvas in pixels | Badge | Newly exposed area |
+| --- | --- | --- | --- | --- |
+| Window > Zoom | Off | 3288×2104 | Rendering 64% | Uniform background on four sides |
+| Window > Zoom | On | 3288×2104 | Rendering 64% | Coarse preview around the center |
+| Right edge drag | Off | 1960×1120 | Rendering 94% | Two blank 100 px strips |
+| Lower right corner drag | On | 1978×1286 | Rendering 88% | Coarse preview on the expanded border |
+
+All four captures retained the sharp 1760×1120 center. No base tiles were
+visible in the pending area with preview disabled. The matched Zoom pair
+isolates the effect of Wide preview. The two drag geometries differ.
+All four holds ended without cancellation and the view became idle with
+a completed frame at the target size. This checks sampled intermediate
+states only. The deliberate delay precludes timing conclusions.
+
+The companion run of
+`scripts/ci/run-fx-tests FractalResizeFxTest#resizePublishesOnlyTheSelectedPresentation+resizeMustFinishUnpublishedRefinementEvenWhenAllSamplesAreReady`
+passed all four cases without skips. Pipeline identification above applies
+to the two visual runs only.
+
+### Repeated enlargement run (2026-12-19)
+
+A second run of the same procedure and revision by a separate session is
+recorded here and does not replace the table above. Both processes logged
+`MTLPipeline` and all four holds ended without cancellation. The final frame
+matched the retained center in every action.
+
+| Action | Wide preview | Canvas in pixels | Badge | Newly exposed area |
+| --- | --- | --- | --- | --- |
+| Window > Zoom | Off | 3296×2104 | Rendering 64% | Uniform background |
+| Window > Zoom | On | 3296×2104 | Rendering 64% | Coarse preview |
+| Right edge drag (from 1768×1120) | Off | 1958×1120 | Rendering 95% | Two blank strips of about 95 px |
+| Lower right corner drag | On | 1976×1284 | Rendering 88% | Coarse preview |
+
+Two sampled captures differed from the held state. In the Zoom run with
+preview enabled, one capture taken after the hold showed AA delivered to only
+part of the new border. In the corner run, one capture showed the old frame
+at the top left with white in the uncovered area. The next inspected captures
+were normal.
+
+### White flash and corrected build (2026-12-19)
+
+The white area was a product defect, not a capture artifact. macOS can show
+the resized window before JavaFX presents matching content, which exposes the
+white native background. [PR #147](https://github.com/romanshangin/FractalLens/pull/147)
+makes the content layer black
+([behavior](MACOS_UI.md#commands)).
+
+The corner drag was repeated with real mouse input on the corrected revision
+`2359990` and on control revision `3b538eb2c414`, each with its own rebuilt
+AppKit bridge, the same driver, Wide preview enabled and confirmed Metal. A
+screen recording covered a fixed region around the window. Every second pixel
+in both directions was sampled in each recorded frame. A sample is near-white
+when all channels exceed 235. A frame counts as white when near-white samples
+exceed 1% of the region. Text and fractal detail kept every other frame
+between 0.04% and 0.49%.
+
+| Recording | Control: white frames | Corrected: white frames |
+| --- | ---: | ---: |
+| One corner enlargement | Not run | 0 of 1568 |
+| Short series of corner reversals | 1 of 716 | 0 of 836 |
+| Long series with eight enlargements | 7 of 933 | 0 of 1027 (437 before overlap) |
+
+White covered 24–31% of the recorded region in the affected control frames.
+Totals include idle frames before and after the drags. In the long corrected
+series, another application window covered up to a third of the region from
+frame 437 onward, after the last enlargement. Only the first 437 frames are
+evidence for that series. In all recordings another window also occupied a
+narrow strip at the right edge of the region, which the largest window sizes
+reached.
+The pointer path of each series matched, but the starting window size did not.
+Recording samples the screen and cannot exclude a shorter flash. The frame
+counts are not a rate or a timing result.
+
+During the single corrected enlargement from 1760×1120 to 1958×1254, held
+captures retained the center exactly and showed no white area. They differed
+from the completed frame in 2.75% of pixels (more than 2 levels in any
+channel) until the hold ended without cancellation, then matched it within
+the same tolerance. Window > Zoom and the right edge drag were not
+repeated on the corrected revision. Raw recordings and logs stayed private.
+Other Macs and macOS versions were not checked.
+
+## Focus and Spaces follow-up (2026-12-19)
+
+Same development build and environment as the
+[enlargement check](#window-enlargement-on-metal). The following desktop
+wrapper runs passed with zero skips. Counts include overlapping coverage.
+
+| Run | Cases | Scope |
+| --- | ---: | --- |
+| Desktop | 113 | Launcher, SpaceSwitchProbe, resize, fullscreen, native menus and indicators, frame retention, AA and Wide preview |
+| Focus | 3 | One fresh process per requested and confirmed pipeline |
+| Without the AppKit bridge | 20 | Dialog routing, resize presentation and refinement, Wide preview and ES2 focus |
+
+Reproduce from the repository root with these selectors.
+
+```sh
+scripts/ci/run-fx-tests SpaceSwitchProbeTest,FractalLauncherFxTest,FractalResizeFxTest,MacContextMenuFxTest,MacStatusBadgeFxTest,MacSystemMenuFxTest,MacLoadingMaterialFxTest,FractalSwitchFrameRetentionFxTest,PersistentAntialiasingFxTest,WidePreviewFxTest -Dfractal.fx.fullscreen=true -Dfractal.fx.newton=true
+
+scripts/ci/run-fx-tests MacEs2FocusFxTest -Dfractal.test.focusOrder=mtl -Dfractal.test.expectedPipeline=MTLPipeline
+scripts/ci/run-fx-tests MacEs2FocusFxTest -Dfractal.test.focusOrder=es2 -Dfractal.test.expectedPipeline=ES2Pipeline
+scripts/ci/run-fx-tests MacEs2FocusFxTest -Dfractal.test.focusOrder=sw -Dfractal.test.expectedPipeline=SWPipeline
+
+scripts/ci/run-fx-tests --fallback DialogRoutingFallbackFxTest,FractalResizeFxTest#resizePublishesOnlyTheSelectedPresentation+resizeMustFinishUnpublishedRefinementEvenWhenAllSamplesAreReady,WidePreviewFxTest,MacEs2FocusFxTest -Dfractal.test.focusOrder=es2 -Dfractal.test.expectedPipeline=ES2Pipeline
+```
+
+Only the focus test reads the two focus properties. It exercises the window
+focus property and checks image invalidation on ES2 only. Other test forks
+do not inherit a verified pipeline identity from that test. The trackpad
+case reported matching buffer and display sizes of 3456×2168. The trackpad
+and 60/120-step fullscreen snapshots showed filled frames. These are JavaFX
+surface observations. The JDK emitted native-access warnings and the fallback
+build reported the unavailable native menu as expected.
+
+### Controlled attempts
+
+Using the [Spaces protocol](../../benchmarks/SPACE_SWITCH_VALIDATION.md),
+each fresh process started at the overview, zoomed by wheel to 1.5625×
+and used F8 once (120 points right, 1200×760 content points at 2×).
+
+- Default order `mtl,es2,sw`, confirmed Metal. Control-Right, Control-Left
+  and Control-Up did not produce focus loss within the 30-second gate.
+  The timeout sheet appeared. Focus loss came 30.15 seconds after waiting,
+  followed by release without completion. Invalid trial.
+- Explicit ES2, confirmed ES2. Control-Left left the probe waiting with
+  focus. Selecting Hide FractalLens produced focus loss, then release,
+  promotion and completion while unfocused. After Raise the window capture
+  showed the fractal and Complete. The log had no focus gain yet. After
+  title-bar activation and F9, the log showed focus gain followed by a
+  checkpoint matching the completed 2400×1520 viewport and iteration limit.
+  This is a hide/restore observation only. It cannot isolate the effect of
+  the focus listener. Invalid Spaces trial.
+
+Neither attempt independently established a desktop switch. The available
+window capture excludes the Mission Control desktop strip and the input
+interface cannot hold a partial trackpad swipe. There were zero valid
+Spaces trials and no ungated attempts. The directional, natural gesture,
+thumbnail and partial-swipe checks remain open.

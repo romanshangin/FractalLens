@@ -201,6 +201,15 @@ Evidence selection and archive limits follow the
   recorded. These are owner observations, not controlled trials; the
   checklist's window-return, thumbnail and partial-swipe items remain open
   ([evidence and scope](../platform/METAL_MIGRATION_CHECKLIST.md#spaces-and-focus)).
+- [x] Intermediate AA during Window > Zoom and drag resize on the development
+  Mac (2026-12-19). After the owner's base-before-AA report and the resize
+  mode correction in PR #56, the installed build had shown coarse preview
+  edges or blank pending edges in fullscreen. The
+  [windowed checks](../platform/METAL_MIGRATION_CHECKLIST.md#window-enlargement-on-metal)
+  now show the same distinction on the development build.
+  A repeated run exposed a white flash during the corner drag, corrected in
+  PR #147. The [corrected build](../platform/METAL_MIGRATION_CHECKLIST.md#white-flash-and-corrected-build-2026-12-19)
+  showed no white frames in repeated mouse corner drags.
 - [x] Keyboard exit on Metal: Escape and Control-Command-F restored windowed
   mode in the development probe. Native Settings focus, validation and
   dismissal checked in the [December follow-up](../platform/METAL_MIGRATION_CHECKLIST.md#development-mac-follow-up-2026-12-13).
