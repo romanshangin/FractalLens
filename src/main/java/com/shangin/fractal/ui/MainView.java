@@ -40,6 +40,7 @@ public class MainView extends BorderPane {
     private final EventHandler<WindowEvent> closeRequestHandler = event -> {
         if (!confirmClose()) event.consume();
     };
+    private final EventHandler<WindowEvent> shownHandler;
     private final FractalView fractalView;
     private final MainMenuBar menuBar;
     private final LastSessionStore sessionStore;
@@ -111,6 +112,8 @@ public class MainView extends BorderPane {
         setCenter(new StackPane(fractalView));
         exportStatusTimeout.setOnFinished(event -> fractalView.setExportStatus(""));
         stage.addEventHandler(WindowEvent.WINDOW_CLOSE_REQUEST, closeRequestHandler);
+        shownHandler = event -> MacContextMenu.darkenContentBackground(stage);
+        stage.addEventHandler(WindowEvent.WINDOW_SHOWN, shownHandler);
         stage.setTitle("FractalLens");
     }
 
@@ -345,6 +348,7 @@ public class MainView extends BorderPane {
         }
         closed = true;
         stage.removeEventHandler(WindowEvent.WINDOW_CLOSE_REQUEST, closeRequestHandler);
+        stage.removeEventHandler(WindowEvent.WINDOW_SHOWN, shownHandler);
         exportStatusTimeout.stop();
         exportRequest++;
         if (System.getProperty("os.name", "").startsWith("Mac")) {

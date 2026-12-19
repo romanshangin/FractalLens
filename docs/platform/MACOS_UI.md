@@ -152,6 +152,14 @@ only exposed strips. Equal dimension parity keeps centered copies on integer
 pixels. Interrupted AA publication completes missing display tiles even with
 cached samples.
 
+With the Metal Prism pipeline, macOS can show the window at its new size for a
+frame or two before JavaFX presents matching content. The uncovered strips would
+show the native window background, white by default. `MainView` therefore makes
+the content view's layer black through the AppKit bridge when the window is
+shown. The scene fill and window background stay unchanged because AppKit tints
+the title bar with the window background. Without the bridge the default
+background remains.
+
 The native JavaFX regression checks can be run with
 `mvn -Dfractal.fx.tests=true -Dtest=FractalResizeFxTest test` on a desktop session.
 

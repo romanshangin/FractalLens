@@ -50,6 +50,26 @@ final class MacContextMenu implements AutoCloseable {
 
     private static native void configureUtilityWindow(long handle, long owner);
 
+    /**
+     * Paints the content area black behind the JavaFX layer, which can lag a resized window by
+     * a frame. The window background stays unchanged because AppKit tints the title bar with it.
+     */
+    static void darkenContentBackground(Window window) {
+        if (!isAvailable()) return;
+        try {
+            darkenContentBackground(windowHandle(window));
+        } catch (LinkageError | RuntimeException error) {
+            System.getLogger(MacContextMenu.class.getName()).log(System.Logger.Level.WARNING,
+                    "Using the default window content background", error);
+        }
+    }
+
+    /** Content background for tests as sRGB ARGB, or 0 when none is set. */
+    static int contentBackground(Window window) { return contentBackground(windowHandle(window)); }
+
+    private static native void darkenContentBackground(long handle);
+    private static native int contentBackground(long handle);
+
     static long windowHandle(Window window) {
         requireFxThread();
         if (!isAvailable()) throw new IllegalStateException("Native window bridge is unavailable");
