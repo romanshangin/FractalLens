@@ -686,7 +686,129 @@ Median / p95 from FX drag input to the first captured response was
 thread perturbed cadence to roughly 50 ms median on both engines. These
 values describe the instrumented compositor capture only.
 
-Physical acceptance remains open. Record the pointer device and display
-together with a high-speed camera and correlate movement onset with the
-first changed Julia pixels on the panel. Report camera rate, refresh rate,
-sample count and latency distribution separately from synthetic FX input.
+On 2026-12-19, the project owner decided to replace the mandatory M1
+physical latency check with a software measurement from input to the
+first captured response and move physical timing to
+[optional research](../docs/roadmap/PERFORMANCE.md#optional-live-julia-panel-timing).
+The single-size Robot probe above starts at the FX handler and does not
+satisfy the [M1 capture protocol](JULIA_EXPLORER_LATENCY.md#m1-captured-response).
+
+## M1 captured response on the development Mac
+
+2026-12-19 UTC, Apple M3 Pro, macOS 27.2.1 arm64, JDK 26.0.1,
+JavaFX 26.0.2, LWJGL 3.4.2, requested Prism order `mtl,es2,sw`, 2 GiB
+heap, 2× Retina (adaptive, 120 Hz maximum), AC power. Each campaign ran
+under command-scoped `caffeinate -di` with both assertions checked.
+The probe checked the active console, lock and display state at press
+and release. No thermal or performance warnings at campaign boundaries.
+
+An isolated copy of `fdb07dd` used unchanged production renderers and
+map handlers with a private adaptation of the [latency driver](JULIA_EXPLORER_LATENCY.md#m1-captured-response).
+For each size and engine, a fresh JVM without capture preceded a fresh JVM
+with capture. Each ran two warmups then ten 48-event drags at 1000 iterations
+(16 ms target spacing, 250 ms hold). The trace confirmed the requested
+engine and physical dimensions. Each trial checked the committed constant
+at the delivered release point and waited for settlement.
+
+The original protocol called for an OS event timestamp. This run deviated
+from that requirement. The revised M1 protocol accepts the synthetic
+AppKit source used here. The driver assigned the start timestamp when
+creating each left-button NSEvent and queued it with `[NSApp postEvent:atStart:]`.
+This bypassed device input and WindowServer input delivery. Waiting for
+each drag's FX event filter before sending the next prevented a backlog
+of injected drag events. The run does not test sustained input queueing.
+
+Analysis checked order, counts and screen coordinates within one logical
+point per axis and matched each handler input ID to the first captured
+publication carrying that or a later input ID. Multiple events can share
+one response.
+
+ScreenCaptureKit streamed the benchmark window's bottom-left 80×32 region
+at a requested 120 Hz, excluding the cursor. A serial callback decoded
+the magenta sentinel and 12-bit publication number. The end time was
+the sample presentation timestamp in host nanoseconds, independent of
+callback delay. The driver used CLOCK_UPTIME_RAW. Minimum-round-trip
+samples across 100 clock reads at JVM run boundaries checked the offset
+to System.nanoTime. Analysis required offsets below 1 µs, increasing
+timestamps, a zero marker before motion, nondecreasing codes and no
+capture before its publication.
+
+### Capture results
+
+Times in ms from AppKit input to the first matching captured marker.
+Median and nearest-rank tail percentiles pool the 480 drag events per
+configuration. Rate is the median complete samples per second over the
+ten trials, including repeated codes. Unseen counts published frames
+without a captured marker, including frames superseded before presentation.
+The trace cannot distinguish those from capture drops.
+
+| Engine | Pixels | Matched / missing | p50 | p95 | p99 | Max | Hz | Unseen / published |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GPU | 2400×1520 | 480 / 0 | 39.6 | 54.7 | 62.7 | 70.0 | 99.3 | 107 / 1937 |
+| GPU | 3360×2000 | 480 / 0 | 50.1 | 70.8 | 79.7 | 109.4 | 95.5 | 147 / 1759 |
+| CPU | 2400×1520 | 480 / 0 | 53.2 | 83.2 | 103.7 | 110.4 | 62.1 | 0 / 880 |
+| CPU | 3360×2000 | 480 / 0 | 61.4 | 102.5 | 149.4 | 163.3 | 77.7 | 5 / 777 |
+
+At 3360×2000 three measured drags contained one unreadable sample
+each. Both pairs were repeated. For each zero-based drag index we took
+the first trace with no unreadable markers, together with its matched
+control, regardless of latency. GPU indices 1 and 7 and CPU index 8
+came from the repeat. The repeat GPU trace also had two unreadable
+samples at index 3, where the first trace was complete. The selected
+40 drags had zero unreadable markers and no unmatched events.
+
+### Capture overhead
+
+Paired p95 values in ms, measured from FX handler entry to publication
+and between consecutive publications within each drag. The difference
+includes normal run-to-run variation. The capture endpoint has no
+approved numeric limit.
+
+| Engine | Pixels | Publication off → on | Interval off → on |
+| --- | --- | ---: | ---: |
+| GPU | 2400×1520 | 25.17 → 25.25 | 17.20 → 17.20 |
+| GPU | 3360×2000 | 33.22 → 33.88 | 18.24 → 18.63 |
+| CPU | 2400×1520 | 60.16 → 57.03 | 27.35 → 26.84 |
+| CPU | 3360×2000 | 77.19 → 74.37 | 32.30 → 32.35 |
+
+These measurements cover software delivery and compositor capture only.
+They exclude hardware input, display scanout and pixel response. The
+earlier Robot measurement used another time origin and capture method.
+This campaign tests no renderer optimization.
+
+### Full repeats at 3360x2000
+
+Each row includes all ten measured drags in the repeat, with the same
+units and definitions as the selected results above. The GPU repeat
+includes two unreadable samples in drag 3. Its first decodable response
+may be late. These rows show run variability and overlap with the
+selected sample.
+
+| Engine | Matched / missing | p50 | p95 | p99 | Max | Hz | Unseen / published |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GPU | 480 / 0 | 47.2 | 68.0 | 75.7 | 83.4 | 95.8 | 147 / 1786 |
+| CPU | 480 / 0 | 62.8 | 125.3 | 167.3 | 192.2 | 75.1 | 6 / 765 |
+
+| Engine | Publication p95 off → on (ms) | Interval p95 off → on (ms) |
+| --- | ---: | ---: |
+| GPU | 32.17 → 32.73 | 18.42 → 18.62 |
+| CPU | 62.48 → 90.08 | 33.44 → 32.97 |
+
+CPU capture overhead at 3360×2000 is inconclusive. Publication p95
+changed by −2.82 ms in the selected pairs and +27.60 ms in the full
+repeat. The latter reached 90.1 ms against the provisional 100 ms
+publication limit. Capture p95 rose from 102.5 to 125.3 ms between
+summaries. The publication limit does not apply to capture latency.
+
+### Local replay
+
+Private archive on the development Mac: `benchmarks/explore-capture-private-20261219/`.
+It contains the probe, driver patch, build and run scripts, analyzers and
+raw traces. The raw files are excluded from publication. In a fresh
+`git archive fdb07dd` extraction copy the archived tools to the root,
+apply `driver.patch` with `git apply`, run `bash build`, then
+`caffeinate -di ./run m1` and `caffeinate -di ./repeat retry` on the
+unlocked Mac. Use `python3 analyze.py m1*.csv retry*.csv` to validate
+individual runs and `python3 pairs.py` for paired summaries. The driver
+disables the original Robot probe in both arms. The filename's first
+boolean selects GPU and the last selects ScreenCaptureKit.

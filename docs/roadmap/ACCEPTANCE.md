@@ -218,13 +218,21 @@ decisions are listed separately from the implementation history.
 
 ### Development Mac checks
 
-- [ ] Measure physical input to panel latency for Live Julia on CPU and GPU.
-  Record the method and both Retina sizes separately from software timestamps.
-- [ ] Independently review Live Julia publication, continuity and settling
-  against the limits below. Record any remaining precision or fallback gaps.
-- [ ] Review gallery previews, keyboard selection, opening, Undo and dismissal
+- [x] Measure Live Julia drag input to the first captured response using the
+  [M1 capture protocol](../../benchmarks/JULIA_EXPLORER_LATENCY.md#m1-captured-response).
+  Report CPU and GPU separately at 2400×1520 and 3360×2000. Link all four
+  distributions and the paired controls. Record uncertainty in capture
+  overhead. This Mac used synthetic AppKit events without WindowServer
+  input delivery or drag backlog.
+  [Completed on the development Mac](COMPLETED.md#explore-mac-capture).
+  The [earlier evidence review](COMPLETED.md#explore-mac-evidence-review)
+  covers publication and continuity. [Physical timing](PERFORMANCE.md#optional-live-julia-panel-timing)
+  is optional and does not block M1.
+- [x] Independently review Live Julia publication, continuity and settling
+  against the linked provisional limits. Record any remaining precision or fallback gaps.
+- [x] Review gallery previews, keyboard selection, opening, Undo and dismissal
   against the recorded sequence below.
-- [ ] Review the combined histogram evidence below for pan, first preview
+- [x] Review the combined histogram evidence below for pan, first preview
   latency and restored AA.
 
 ### Owner decisions
@@ -233,8 +241,8 @@ decisions are listed separately from the implementation history.
 - [ ] Accept or revise the CPU preview fallback.
 - [ ] Decide whether GPU motion must settle on an exact CPU frame.
   Track required changes before closing M1.
-- [ ] After the [EXPLORE gallery review](#development-mac-checks), accept
-  Interesting Places or record required corrections.
+- [ ] Accept Interesting Places or record required corrections using the
+  [completed gallery review](COMPLETED.md#explore-mac-evidence-review).
 
 ### Other exploration environments
 
