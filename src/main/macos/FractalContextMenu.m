@@ -169,3 +169,34 @@ JNIEXPORT void JNICALL Java_com_shangin_fractal_ui_MacContextMenu_configureUtili
     window.hidesOnDeactivate = YES;
     if (window.parentWindow != owner) [owner addChildWindow:window ordered:NSWindowAbove];
 }
+
+// Glass pins its last frame to the top-left corner until the next one arrives, so
+// this layer shows through beside it during resize. NSWindow.backgroundColor would
+// also cover that area, but AppKit blends it into the title bar.
+JNIEXPORT void JNICALL Java_com_shangin_fractal_ui_MacContextMenu_darkenContentBackground
+(JNIEnv *env, jclass type, jlong windowHandle) {
+    (void)type;
+    if (!requireMainThread(env) || !windowHandle) return;
+    NSWindow *window = (__bridge NSWindow *)(void *)(intptr_t)windowHandle;
+    NSView *content = window.contentView;
+    // AppKit would otherwise create this layer only when it first displays the window.
+    content.wantsLayer = YES;
+    content.layer.backgroundColor = NSColor.blackColor.CGColor;
+}
+
+// Test contract: the content layer background as sRGB ARGB, or 0 without one.
+JNIEXPORT jint JNICALL Java_com_shangin_fractal_ui_MacContextMenu_contentBackground
+(JNIEnv *env, jclass type, jlong windowHandle) {
+    (void)type;
+    if (!requireMainThread(env) || !windowHandle) return 0;
+    NSWindow *window = (__bridge NSWindow *)(void *)(intptr_t)windowHandle;
+    CGColorRef background = window.contentView.layer.backgroundColor;
+    if (!background) return 0;
+    NSColor *color = [[NSColor colorWithCGColor:background] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    if (!color) return 0;
+    uint32_t argb = (uint32_t)lround(color.alphaComponent * 255) << 24
+            | (uint32_t)lround(color.redComponent * 255) << 16
+            | (uint32_t)lround(color.greenComponent * 255) << 8
+            | (uint32_t)lround(color.blueComponent * 255);
+    return (jint)argb;
+}
