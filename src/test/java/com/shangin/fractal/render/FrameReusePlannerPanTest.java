@@ -4,7 +4,8 @@ import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.math.Viewport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -41,61 +42,21 @@ class FrameReusePlannerPanTest {
         parallelCalculator.close();
     }
 
-    @Test
-    void pan01_50PixelsRight() throws InterruptedException {
-        assertPanReuse(1, 50, 0, 665_000);
-    }
-
-    @Test
-    void pan02_100PixelsRight() throws InterruptedException {
-        assertPanReuse(2, 100, 0, 630_000);
-    }
-
-    @Test
-    void pan03_200PixelsRight() throws InterruptedException {
-        assertPanReuse(3, 200, 0, 560_000);
-    }
-
-    @Test
-    void pan04_400PixelsRight() throws InterruptedException {
-        assertPanReuse(4, 400, 0, 420_000);
-    }
-
-    @Test
-    void pan05_50PixelsDown() throws InterruptedException {
-        assertPanReuse(5, 0, 50, 650_000);
-    }
-
-    @Test
-    void pan06_100PixelsDown() throws InterruptedException {
-        assertPanReuse(6, 0, 100, 600_000);
-    }
-
-    @Test
-    void pan07_200PixelsDown() throws InterruptedException {
-        assertPanReuse(7, 0, 200, 500_000);
-    }
-
-    @Test
-    void pan08_100PixelsRightAnd100Down() throws InterruptedException {
-
-        assertPanReuse(8, 100, 100, 540_000);
-    }
-
-    @Test
-    void pan09_300PixelsRightAnd200Down() throws InterruptedException {
-
-        assertPanReuse(9, 300, 200, 350_000);
-    }
-
-    @Test
-    void pan10_100PixelsLeft() throws InterruptedException {
-
-        assertPanReuse(10, -100, 0, 630_000);
-    }
-
-    private void assertPanReuse(int testNumber, int dx, int dy, int expectedReusablePixels) throws InterruptedException {
-
+    @ParameterizedTest(name = "Pan #{0} by ({1}, {2}) reuses {3} pixels")
+    @CsvSource({
+            "1, 50, 0, 665000",
+            "2, 100, 0, 630000",
+            "3, 200, 0, 560000",
+            "4, 400, 0, 420000",
+            "5, 0, 50, 650000",
+            "6, 0, 100, 600000",
+            "7, 0, 200, 500000",
+            "8, 100, 100, 540000",
+            "9, 300, 200, 350000",
+            "10, -100, 0, 630000"
+    })
+    void panReusesOverlappingPixels(int testNumber, int dx, int dy, int expectedReusablePixels)
+            throws InterruptedException {
         /* Calculate the source frame before starting the reuse measurement. */
         RenderFrame sourceFrame = RenderFrame.create(sourceRequest);
 

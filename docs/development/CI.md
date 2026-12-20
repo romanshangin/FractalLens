@@ -26,6 +26,43 @@ separate `orchestrator` job.
 Native GPU, graphical JavaFX and benchmark profiles remain opt-in. A hosted
 portable pass is not device conformance or a performance result.
 
+## Combined Java coverage
+
+The optional `coverage` profile instruments Surefire forks only. It requires no
+change to the application module or packaged runtime. For a local macOS run
+with an unlocked desktop and a supported Vulkan device, run these commands
+sequentially from the same checkout, stopping on the first failure:
+
+```sh
+caffeinate -di ./mvnw -Dfractal.coverage=true clean test
+scripts/ci/run-fx-tests -Dfractal.coverage=true
+caffeinate -di ./mvnw -Dfractal.coverage=true -Pgpu-smoke test
+caffeinate -di ./mvnw -Dfractal.coverage=true -Pfp32-native test
+```
+
+Start each campaign with `clean` only on the first command. Every JVM appends
+to `target/jacoco.exec`, including the isolated JavaFX forks. Each successful
+test phase refreshes `target/site/jacoco/index.html`, `jacoco.xml` and
+`jacoco.csv` in that directory. Counts represent the union of covered Java
+instructions, lines and branches across the runs. They exclude test sources,
+native code and shader bodies. Check Surefire totals and skips after each
+command. A report alone cannot certify which suites passed. Restart from
+clean after a failure or source change to avoid stale or partial coverage.
+Keep the execution data and reports private, as they can include host details.
+
+The JavaFX forks run the full-size deep Julia visibility test with its normal
+deadline. Probes inside the per-pixel orbit loop can push this test past the
+deadline, so only the JavaFX agent skips `JuliaReferenceSampler` and its nested
+classes. The portable run instruments them and the report always includes
+them in its totals. A JavaFX-only run cannot measure those classes.
+
+On other platforms apply the [long-run protections](LONG_RUNS.md) and use the
+platform's Maven Wrapper. Pass the same property to the normal JavaFX test
+command described in [AGENTS.md](../../AGENTS.md#javafx-and-visible-behavior).
+The macOS `--fallback` wrapper uses a separate temporary build and does not
+contribute to this report. Omit unsupported GPU checks and label the resulting
+scope explicitly. Coverage runs are unsuitable for performance measurements.
+
 ## Console output and artifacts
 
 Test/packaging commands use `scripts/ci/run-ci-tests` or PowerShell equivalent

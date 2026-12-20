@@ -2,15 +2,64 @@ package com.shangin.fractal.math;
 
 import com.shangin.fractal.formula.FractalPreset;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class ViewportTest {
     private static final double DELTA = 1e-10;
+
+    @ParameterizedTest
+    @ValueSource(doubles = {Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY})
+    void nonFiniteCoordinatesAreRejectedOnEitherAxis(double value) {
+        assertThrows(IllegalArgumentException.class, () -> new Viewport(value, 0, 1));
+        assertThrows(IllegalArgumentException.class, () -> new Viewport(0, value, 1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {0, -1, Double.NaN, Double.POSITIVE_INFINITY})
+    void invalidScaleAndPrecisionThresholdCannotEnableRendering(double value) {
+        assertThrows(IllegalArgumentException.class, () -> new Viewport(0, 0, value));
+        Viewport view = new Viewport(0, 0, 2);
+        assertFalse(view.hasSufficientPrecision(800, 600, value));
+    }
+
+    @Test
+    void pixelMappingRequiresAnIntervalOnEachAxis() {
+        Viewport view = new Viewport(0, 0, 2);
+        assertThrows(IllegalArgumentException.class, () -> view.realAt(0, 1, 2));
+        assertThrows(IllegalArgumentException.class, () -> view.realAt(0, 2, 1));
+        assertThrows(IllegalArgumentException.class, () -> view.imaginaryAt(0, 1));
+        assertThrows(IllegalArgumentException.class, () -> view.imaginaryUnitsPerPixel(1));
+    }
+
+    @Test
+    void decimalZoomRequiresPositiveFactorsAtTheCenterAndCursor() {
+        Viewport view = new Viewport(0, 0, 2);
+        assertThrows(IllegalArgumentException.class, () -> view.zoom(BigDecimal.ZERO));
+        assertThrows(IllegalArgumentException.class, () ->
+                view.zoomAt(BigDecimal.ONE, BigDecimal.ONE, 3, 3, BigDecimal.ONE.negate()));
+    }
+
+    @Test
+    void deepZoomRatioAndCoordinateRoundTripSurviveDoubleUnderflow() {
+        Viewport reference = new Viewport("0", "0", "2e-400");
+        Viewport view = new Viewport("-0.7500000000000000000000001", "3e-405", "5e-401");
+        assertEquals(4.0, view.zoomFactorFrom(reference));
+        assertFalse(view.hasSufficientPrecision(800, 600, 1));
+        assertEquals(view, view.snapToPixelGrid(reference, 800, 600));
+
+        Viewport restored = new Viewport(view.center().realText(), view.center().imaginaryText(), "50e-402");
+        assertEquals(view, restored);
+        assertEquals(view.hashCode(), restored.hashCode());
+    }
 
     @Test
     void repeatedZoomsDoNotAddAnotherGuardBudgetOnEveryGesture() {
@@ -53,11 +102,10 @@ public class ViewportTest {
 
     @Test
     void leftPixelShouldMapToMinReal() {
-        Viewport viewport = new Viewport(0.0, 0.0, 2.4);
+        Viewport viewport = new Viewport(-0.75, 0.0, 2.0);
 
-        double imaginary = viewport.imaginaryAt(0, 700);
-
-        assertEquals(1.2, imaginary, DELTA);
+        // 1200 horizontal intervals span twice the 600 vertical intervals.
+        assertEquals(-2.75, viewport.realAt(0, 1201, 601), DELTA);
     }
 
     @Test
@@ -98,6 +146,7 @@ public class ViewportTest {
         assertEquals(0.0, zoomed.centerImaginary(), DELTA);
 
         assertEquals(1.2, zoomed.scale(), DELTA);
+        assertEquals(1.2, zoomed.visibleHeight(), DELTA);
     }
 
     @Test

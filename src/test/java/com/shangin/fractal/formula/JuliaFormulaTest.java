@@ -1,30 +1,25 @@
 package com.shangin.fractal.formula;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JuliaFormulaTest {
 
     private final JuliaFormula formula = new JuliaFormula(0.0, 0.0);
 
-    @Test
-    void originShouldNotEscape() {
+    @ParameterizedTest
+    @ValueSource(doubles = {0.0, 0.5})
+    void pointsInsideUnitCircleShouldNotEscape(double real) {
         int maxIterations = 1000;
-
-        FractalSample sample = formula.calculate(0.0, 0.0, maxIterations);
+        FractalSample sample = formula.calculate(real, 0.0, maxIterations);
 
         assertEquals(maxIterations, sample.iterations());
-    }
-
-    @Test
-    void pointInsideUnitCircleShouldNotEscape() {
-        int maxIterations = 1000;
-
-        FractalSample sample = formula.calculate(0.5, 0.0, maxIterations);
-
-        assertEquals(maxIterations, sample.iterations());
+        assertFalse(sample.escaped());
     }
 
     @Test

@@ -74,6 +74,21 @@ class JuliaVideoDraftAccessTest {
     }
 
     @Test
+    void capabilityQueriesReleaseTheRuntimeAndCannotReopenClosedAccess() {
+        assertEquals(GpuRuntimeState.AVAILABLE, access.capabilityReport().state());
+        runtime.setAvailable(false);
+        assertFalse(access.isAvailableSnapshot());
+        assertEquals(GpuRuntimeState.UNAVAILABLE, access.capabilityReport().state());
+
+        var closes = new AtomicInteger();
+        access.close(closes::incrementAndGet);
+        assertEquals(1, closes.get());
+        runtime.setAvailable(true);
+        assertEquals(GpuRuntimeState.UNAVAILABLE, access.capabilityReport().state());
+        assertFalse(access.isAvailableSnapshot());
+    }
+
+    @Test
     void closingWithoutAFrameRunsTheCallbackAtOnce() {
         var closes = new AtomicInteger();
         assertTrue(access.isAvailableSnapshot());
