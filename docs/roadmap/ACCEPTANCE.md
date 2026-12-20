@@ -91,8 +91,8 @@ the scene and its history are unchanged, and both appearances.
 
 ## Julia drag recording
 
-**UX-14. Record a drag.** Check [recording](../platform/MACOS_UI.md#julia-drag-recording)
-on macOS with AppKit and JavaFX fallback. Repeat with an active desktop on
+**UX-14. Record a drag.** See the [Mac results](COMPLETED.md#julia-drag-recording-on-macos).
+Check [recording](../platform/MACOS_UI.md#julia-drag-recording) on an active desktop on
 Windows and Linux, including whether the window manager intercepts Alt.
 
 1. Simplify a long drag into a bounded set of editable points. Check
@@ -105,8 +105,6 @@ Windows and Linux, including whether the window manager intercepts Alt.
    a sharp turn, a return to the start, two reversals on a straight line
    (x = 10 → 210 → 30 → 310 at y = 80) and a stroke appended to an existing path.
 
-- [ ] macOS with AppKit
-- [ ] macOS with JavaFX fallback
 - [ ] Windows · check Alt interception
 - [ ] Linux · check Alt interception
 
@@ -177,8 +175,8 @@ check recovery of unsaved work separately.
 
 **JULIA-INTEGRATION.** Run per platform and format after the applicable
 UX-10 through UX-16 checks pass there. On macOS use the recorded UX-10,
-UX-11, UX-12, UX-13 and UX-15 scope and the corresponding UX-14 and UX-16
-boxes above. Use the [project and timeline contract](../architecture/JULIA_VIDEO_JOB.md)
+UX-11, UX-12, UX-13, UX-14 and UX-15 scope and the corresponding UX-16
+box above. Use the [project and timeline contract](../architecture/JULIA_VIDEO_JOB.md)
 and the [shared requirements](#shared-julia-editor-requirements). A second
 display and additional GPU devices have separate checks.
 

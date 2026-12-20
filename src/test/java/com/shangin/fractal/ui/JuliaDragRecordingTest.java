@@ -4,6 +4,7 @@ import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.JuliaVideo;
+import com.shangin.fractal.scene.JuliaVideoPath;
 import com.shangin.fractal.scene.JuliaVideoTimeline;
 import com.shangin.fractal.scene.JuliaVideoTiming;
 import com.shangin.fractal.scene.VideoFormat;
@@ -93,6 +94,30 @@ class JuliaDragRecordingTest {
         assertEquals(JuliaExplorer.point(195, 200), stroke.finish(1024).getLast());
         assertEquals(List.of(JuliaExplorer.point(0, 0), JuliaExplorer.point(195, 200)), stroke.finish(2));
         assertTrue(stroke.finish(1).isEmpty());
+    }
+
+    @Test
+    void recordingUsesOnlyRemainingSlotsAndCannotReplaceAnExistingPoint() {
+        var draft = new JuliaVideoPathDraft();
+        for (int i = 0; i < JuliaVideoPath.MAX_POINTS - 2; i++) draft.add(JuliaExplorer.point(i % 300, 15));
+        var original = draft.points();
+        var stroke = new JuliaDragRecording();
+        stroke.sample(10, 80);
+        stroke.sample(210, 80);
+        stroke.sample(210, 180);
+        draft.appendRecording(stroke);
+        assertEquals(JuliaVideoPath.MAX_POINTS, draft.size());
+        assertEquals(original, draft.points().subList(0, original.size()));
+        assertEquals(List.of(JuliaExplorer.point(10, 80), JuliaExplorer.point(210, 180)),
+                draft.points().subList(original.size(), draft.size()));
+        draft.undo();
+        assertEquals(original, draft.points());
+        draft.add(JuliaExplorer.point(50, 50));
+        var oneSlot = draft.points();
+        draft.appendRecording(stroke);
+        assertEquals(oneSlot, draft.points());
+        draft.undo();
+        assertEquals(original, draft.points());
     }
 
     @Test

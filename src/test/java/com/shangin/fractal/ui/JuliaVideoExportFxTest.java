@@ -353,12 +353,6 @@ class JuliaVideoExportFxTest {
     }
 
     private void assertExportOrder(JuliaVideoPath.Playback mode, boolean mp4, boolean mixed) throws Exception {
-        var runtime = new FakeJuliaPreviewRuntime();
-        var rendered = new java.util.concurrent.CopyOnWriteArrayList<JuliaParameters>();
-        runtime.setOnFrame(rendered::add);
-        var started = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        var gpu = blockingGpu(runtime, started, release, new AtomicInteger(), new AtomicInteger());
         var path = mixed ? JuliaSegmentFixture.draft(mode) : new JuliaVideoPathDraft();
         if (!mixed) {
             var first = JuliaExplorer.point(55, 50);
@@ -373,11 +367,34 @@ class JuliaVideoExportFxTest {
             assertEquals(JuliaVideoPath.of(List.of(first, middle, last), mode), path.path());
         }
         var timing = mixed ? JuliaSegmentFixture.TIMING : JuliaVideoTiming.uniform();
+        assertExportOrder(path, mp4, timing);
+    }
+
+    @ParameterizedTest
+    @EnumSource(JuliaStrokeFixture.class)
+    void recordedStrokeGif(JuliaStrokeFixture stroke) throws Exception {
+        assertExportOrder(stroke.recorded(), false, JuliaVideoTiming.uniform());
+    }
+
+    @ParameterizedTest
+    @EnumSource(JuliaStrokeFixture.class)
+    void recordedStrokeMp4(JuliaStrokeFixture stroke) throws Exception {
+        assumeTrue(JuliaVideoMp4Export.unavailableReason().isEmpty());
+        assertExportOrder(stroke.recorded(), true, JuliaVideoTiming.uniform());
+    }
+
+    private void assertExportOrder(JuliaVideoPathDraft path, boolean mp4, JuliaVideoTiming timing) throws Exception {
+        var runtime = new FakeJuliaPreviewRuntime();
+        var rendered = new java.util.concurrent.CopyOnWriteArrayList<JuliaParameters>();
+        runtime.setOnFrame(rendered::add);
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var gpu = blockingGpu(runtime, started, release, new AtomicInteger(), new AtomicInteger());
         var snapshot = new JuliaVideoExportWindow.JobSnapshot(job(timing).scene(), path.path(), timing, gpu);
         var settings = new JuliaVideoExportSettings.Draft(mp4 ? 4 : 5, 2, mp4 ? 1 : 0, 0,
                 "160", "120", path.duration(), path.frameRate(), "8");
         var timeline = JuliaVideoTimeline.of(snapshot.validate(settings),
-                mixed ? JuliaVideoBoundaryField.compute(timing.boundaryField(), () -> false) : null);
+                timing.boundaryField() != null ? JuliaVideoBoundaryField.compute(timing.boundaryField(), () -> false) : null);
         var file = destination.resolve(mp4 ? "Julia.mp4" : "Julia.gif");
         try {
             fx(() -> {
