@@ -112,9 +112,9 @@ Windows and Linux, including whether the window manager intercepts Alt.
 
 ## Julia segment timing
 
-**UX-13. Control segment timing.** Check [Keyframes](../platform/MACOS_UI.md#julia-keyframes)
-and the [timeline](../architecture/JULIA_VIDEO_JOB.md#timeline) on macOS
-with AppKit and JavaFX fallback. Repeat on Windows and Linux when available.
+**UX-13. Control segment timing.** See the [Mac results](COMPLETED.md#julia-segment-timing-on-macos).
+On Windows and Linux check [Keyframes](../platform/MACOS_UI.md#julia-keyframes)
+and the [timeline](../architecture/JULIA_VIDEO_JOB.md#timeline).
 
 1. Mix linear and curved segments, holds, easing and constant speed.
    Check the outline, coincident points, undo, reorder and project restart.
@@ -122,8 +122,6 @@ with AppKit and JavaFX fallback. Repeat on Windows and Linux when available.
    encoding across all modes, including holds, turns, the closing segment
    and boundary slowdown. Check legacy projects retain their timing.
 
-- [ ] macOS with AppKit
-- [ ] macOS with JavaFX fallback
 - [ ] Windows
 - [ ] Linux
 
@@ -179,7 +177,7 @@ check recovery of unsaved work separately.
 
 **JULIA-INTEGRATION.** Run per platform and format after the applicable
 UX-10 through UX-16 checks pass there. On macOS use the recorded UX-10,
-UX-11, UX-12 and UX-15 scope and the corresponding UX-13, UX-14 and UX-16
+UX-11, UX-12, UX-13 and UX-15 scope and the corresponding UX-14 and UX-16
 boxes above. Use the [project and timeline contract](../architecture/JULIA_VIDEO_JOB.md)
 and the [shared requirements](#shared-julia-editor-requirements). A second
 display and additional GPU devices have separate checks.
