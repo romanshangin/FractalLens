@@ -129,9 +129,9 @@ with AppKit and JavaFX fallback. Repeat on Windows and Linux when available.
 
 ## Julia keyframe order
 
-**UX-12. Reorder keyframes.** Depends on [UX-11 on macOS](COMPLETED.md#julia-path-history-on-macos).
-Check [Keyframes](../platform/MACOS_UI.md#julia-keyframes) on macOS with AppKit and
-the JavaFX fallback. Repeat on Windows and Linux with their UX-11 checks.
+**UX-12. Reorder keyframes.** See the [Mac results](COMPLETED.md#julia-keyframe-order-on-macos).
+Check [Keyframes](../platform/MACOS_UI.md#julia-keyframes) on Windows and
+Linux after UX-11 passes on the same host.
 
 1. Insert and duplicate after a middle point. Check selection, coordinate
    editing, coincident markers, the point limit and disabled commands during
@@ -142,8 +142,6 @@ the JavaFX fallback. Repeat on Windows and Linux with their UX-11 checks.
 3. Compare preview and export playback order for all three modes. Check
    that editing during export leaves the running job unchanged.
 
-- [ ] macOS with AppKit
-- [ ] macOS with JavaFX fallback
 - [ ] Windows · include [UX-11](#julia-path-history)
 - [ ] Linux · include [UX-11](#julia-path-history)
 
@@ -181,7 +179,7 @@ check recovery of unsaved work separately.
 
 **JULIA-INTEGRATION.** Run per platform and format after the applicable
 UX-10 through UX-16 checks pass there. On macOS use the recorded UX-10,
-UX-11 and UX-15 scope and the corresponding UX-12, UX-13, UX-14 and UX-16
+UX-11, UX-12 and UX-15 scope and the corresponding UX-13, UX-14 and UX-16
 boxes above. Use the [project and timeline contract](../architecture/JULIA_VIDEO_JOB.md)
 and the [shared requirements](#shared-julia-editor-requirements). A second
 display and additional GPU devices have separate checks.

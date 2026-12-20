@@ -16,6 +16,7 @@ import com.shangin.fractal.scene.JuliaParameters;
 import com.shangin.fractal.scene.JuliaVideoJobManifest;
 import com.shangin.fractal.scene.JuliaVideoPath;
 import com.shangin.fractal.scene.JuliaVideoTiming;
+import com.shangin.fractal.scene.JuliaVideoTimeline;
 import com.shangin.fractal.scene.VideoRenderQuality;
 import javafx.application.Platform;
 import javafx.scene.Scene;
@@ -37,6 +38,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import javax.imageio.ImageIO;
 import java.nio.file.Files;
@@ -138,8 +141,14 @@ class JuliaVideoExportFxTest {
                 var submit = (Button) pane.lookupButton(pane.getButtonTypes().getLast());
                 assertTrue(submit.isDefaultButton());
                 assertTrue(((Button) pane.lookupButton(ButtonType.CANCEL)).isCancelButton());
-                assertEquals(!JuliaVideoMp4Export.unavailableReason().isEmpty(),
-                        format.getItems().get(1).isDisable());
+                String reason = JuliaVideoMp4Export.unavailableReason();
+                if (Boolean.getBoolean("fractal.fallback.tests")) assertFalse(reason.isBlank());
+                assertEquals(!reason.isEmpty(), format.getItems().get(1).isDisable());
+                if (!reason.isEmpty()) {
+                    assertTrue(pane.lookupAll(".dialog-hint").stream()
+                            .anyMatch(node -> node instanceof Label label && label.isVisible()
+                                    && reason.equals(label.getText())));
+                }
                 assertTrue(quality.getItems().getLast().isDisable());
                 assertTrue(width.isDisabled());
                 size.getItems().getLast().fire();
@@ -314,6 +323,66 @@ class JuliaVideoExportFxTest {
             }
             return null;
         });
+    }
+
+    @ParameterizedTest
+    @EnumSource(JuliaVideoPath.Playback.class)
+    void reorderedGifKeepsItsFrameOrderDuringEdits(JuliaVideoPath.Playback mode) throws Exception {
+        assertExportOrder(mode, false);
+    }
+
+    @ParameterizedTest
+    @EnumSource(JuliaVideoPath.Playback.class)
+    void reorderedMp4KeepsItsFrameOrderDuringEdits(JuliaVideoPath.Playback mode) throws Exception {
+        assumeTrue(JuliaVideoMp4Export.unavailableReason().isEmpty());
+        assertExportOrder(mode, true);
+    }
+
+    private void assertExportOrder(JuliaVideoPath.Playback mode, boolean mp4) throws Exception {
+        var runtime = new FakeJuliaPreviewRuntime();
+        var rendered = new java.util.concurrent.CopyOnWriteArrayList<JuliaParameters>();
+        runtime.setOnFrame(rendered::add);
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var gpu = blockingGpu(runtime, started, release, new AtomicInteger(), new AtomicInteger());
+        var path = new JuliaVideoPathDraft();
+        var first = JuliaExplorer.point(55, 50);
+        var middle = JuliaExplorer.point(120, 42);
+        var last = JuliaExplorer.point(224, 86);
+        path.add(last);
+        path.add(middle);
+        path.add(first);
+        path.reverse();
+        path.setPlayback(mode);
+        var timing = JuliaVideoTiming.uniform();
+        var snapshot = new JuliaVideoExportWindow.JobSnapshot(job(timing).scene(), path.path(), timing, gpu);
+        assertEquals(JuliaVideoPath.of(List.of(first, middle, last), mode), snapshot.path());
+        var settings = new JuliaVideoExportSettings.Draft(mp4 ? 4 : 5, 2, mp4 ? 1 : 0, 0,
+                "160", "120", "0.5", "24", "8");
+        var timeline = JuliaVideoTimeline.of(snapshot.validate(settings));
+        var file = destination.resolve(mp4 ? "Julia.mp4" : "Julia.gif");
+        try {
+            fx(() -> {
+                new JuliaVideoExportWindow(owner, path).start(snapshot, settings, file);
+                return null;
+            });
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            fx(() -> {
+                path.reverse();
+                assertEquals(last, path.path().first());
+                return null;
+            });
+        } finally {
+            release.countDown();
+        }
+        String saved = mp4 ? "MP4 video saved as Julia.mp4." : "GIF animation saved as Julia.gif.";
+        awaitPane(dialog -> progressText(dialog).equals(saved));
+        assertEquals(timeline.frameCount(), rendered.size());
+        for (int index = 0; index < timeline.frameCount(); index++) {
+            var point = timeline.parameterAt(index);
+            assertEquals(new JuliaParameters((float) point.real(), (float) point.imaginary()), rendered.get(index),
+                    "Draft FP32 request for frame " + index);
+        }
     }
 
     @Test void progressShowsThroughputAndEtaWhileTheSecondFrameIsPending() throws Exception {

@@ -2,6 +2,7 @@ package com.shangin.fractal.gpu;
 
 import com.shangin.fractal.coloring.SmoothPaletteColoring;
 import com.shangin.fractal.scene.ColoringSettings;
+import com.shangin.fractal.scene.JuliaParameters;
 
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +19,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  * report, while {@link #isUsableSnapshotFor} reads a volatile field without waiting.
  */
 public final class FakeJuliaPreviewRuntime implements GpuRuntime {
+    private java.util.function.Consumer<JuliaParameters> onFrame;
+
+    public synchronized void setOnFrame(java.util.function.Consumer<JuliaParameters> listener) {
+        onFrame = listener;
+    }
+
     private volatile boolean available = true;
     private volatile boolean emptyResult;
     private volatile int maxFrameWidth = Integer.MAX_VALUE;
@@ -124,6 +131,7 @@ public final class FakeJuliaPreviewRuntime implements GpuRuntime {
     @Override
     public synchronized Optional<GpuJuliaPreviewResult> renderJuliaPreview(GpuJuliaPreviewRequest request)
             throws InterruptedException {
+        if (onFrame != null) onFrame.accept(new JuliaParameters(request.cReal(), request.cImaginary()));
         lastCallNanos = System.nanoTime();
         lastStartedWidth = request.width();
         started.incrementAndGet();

@@ -1126,6 +1126,48 @@ the FX and unit tests. Windows and Linux were not checked.
   640 × 360 GIF matched the view scrubbed to 1.500 s; a 300 × 300 custom size
   shaded the sides, and an invalid size hid the guide.
 
+### Julia keyframe order on macOS
+
+**UX-12.** Graphical checks on 2026-12-19 with application sources
+`ef9d182` and the tests in this change, macOS 27.2.1 arm64, JDK 26.0.1,
+JavaFX 26.0.2. [UX-11](#julia-path-history-on-macos) passed previously.
+
+- [x] AppKit build, GIF and native H.264 MP4 (18 FX cases).
+- [x] JavaFX fallback, GIF (14 FX cases). MP4 was disabled with the
+  encoder's explanation visible in the settings dialog.
+
+Reproduce with the following [FX wrapper](../../scripts/README.md)
+selectors in an active desktop session.
+
+```sh
+scripts/ci/run-fx-tests 'JuliaGpuModeFxTest#keyframe*+videoPathEditorDrawsAndPlays*+clearingThePathKeeps*+keyboardRedoStill*,JuliaVideoExportFxTest#fallbackKeeps*+progressFinishes*+reordered*+mp4Progress*'
+scripts/ci/run-fx-tests --fallback 'JuliaGpuModeFxTest#keyframe*+videoPathEditorDrawsAndPlays*+clearingThePathKeeps*+keyboardRedoStill*,JuliaVideoExportFxTest#fallbackKeeps*+progressFinishes*+reorderedGif*'
+caffeinate -di ./mvnw -Dfractal.mp4.tests=true -Dtest=JuliaVideoMp4ExportTest,JuliaVideoGifExportTest,JuliaVideoPathDraftTest,JuliaVideoProjectTest test
+```
+
+1. `JuliaGpuModeFxTest` drove the [Keyframes](../platform/MACOS_UI.md#julia-keyframes)
+   commands in a shown editor. Duplicate and insert in the middle, move
+   earlier and later, reverse and Start Here each passed an undo/redo
+   cycle with ordered points, selected index, gold overlay pixel and
+   displayed main-view parameter checked. Editing the second copy kept
+   the first intact. Saving and reading the reordered project and replacing
+   a changed draft restored the snapshot. Also covered coincident hits,
+   the 1,024-point limit, keyboard redo and drag, pending input and preview
+   locks.
+2. After reversal, published preview parameters followed the export
+   timeline in One way, Closed path and Ping-pong, allowing skipped frames.
+   `JuliaVideoExportFxTest` used the same three points with uniform timing,
+   160×120 at 24 fps for 0.5 s. With the first render blocked, reversing
+   the draft left all 12 FP32 requests in their original order per mode
+   and format. The test uses a fake GPU and actual file encoders.
+3. The 51 model and codec cases include separate CPU reference comparisons
+   for decoded GIF and H.264 frames in all three modes. Native encoding failed
+   in the sandbox (`Cannot Encode`), so run the MP4 checks outside it.
+
+These checks exercised controls programmatically, with project file I/O
+below the file chooser. They do not measure player speed or validate GPU
+hardware. [Windows and Linux](ACCEPTANCE.md#julia-keyframe-order) remain open.
+
 ### Julia path history on macOS
 
 **UX-11.** [PR #138](https://github.com/romanshangin/FractalLens/pull/138)

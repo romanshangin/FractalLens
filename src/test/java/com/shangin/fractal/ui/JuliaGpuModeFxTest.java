@@ -27,6 +27,7 @@ import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
@@ -1666,6 +1667,124 @@ class JuliaGpuModeFxTest {
     }
 
     @Test
+    void keyframeOrderSurvivesUndoRedoAndProjectReload(@TempDir Path directory) throws Exception {
+        try (var window = new MainWindow()) {
+            window.runtime.setAvailable(false);
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            var scene = fx(explorer::getScene);
+            var menu = fx(() -> {
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                var playback = (ChoiceBox<?>) scene.lookup("#julia-video-playback");
+                playback.getSelectionModel().select(playback.getItems().indexOf(JuliaVideoPath.Playback.CLOSED_PATH));
+                var map = explorer.map();
+                clickMap(map, 45, 40);
+                clickMap(map, 140, 90);
+                clickMap(map, 230, 110);
+                var button = (MenuButton) scene.lookup("#julia-video-keyframes");
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 140, 90, true));
+                assertTrue(button.isDisabled());
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 140, 90, false));
+                return button;
+            });
+            var a = JuliaExplorer.point(45, 40);
+            var b = JuliaExplorer.point(140, 90);
+            var c = JuliaExplorer.point(230, 110);
+            var current = fx(() -> window.view.sceneSnapshot().juliaParameters());
+            record Step(String command, int selected, List<JuliaParameters> points) {}
+            var before = new Step("", 1, List.of(a, b, c));
+            for (var after : List.of(
+                    new Step("Duplicate", 2, List.of(a, b, b, c)),
+                    new Step("Insert Current After Selection", 3, List.of(a, b, b, current, c)),
+                    new Step("Move Earlier", 2, List.of(a, b, current, b, c)),
+                    new Step("Move Later", 3, List.of(a, b, b, current, c)),
+                    new Step("Reverse Path", 1, List.of(c, current, b, b, a)),
+                    new Step("Start Here", 0, List.of(current, b, b, a, c)))) {
+                fx(() -> {
+                    var command = menu.getItems().stream().filter(item -> after.command().equals(item.getText()))
+                            .findFirst().orElseThrow();
+                    assertFalse(menu.isDisabled() || command.isDisable(), after.command());
+                    command.fire();
+                    return null;
+                });
+                assertKeyframe(window, scene, after.points(), after.selected());
+                fx(() -> { ((Button) scene.lookup("#julia-video-undo")).fire(); return null; });
+                assertKeyframe(window, scene, before.points(), before.selected());
+                fx(() -> { ((Button) scene.lookup("#julia-video-redo")).fire(); return null; });
+                assertKeyframe(window, scene, after.points(), after.selected());
+                before = after;
+            }
+            // Edit only the second occurrence of the coincident pair.
+            fx(() -> {
+                var next = (Button) scene.lookup("#julia-video-next");
+                next.fire();
+                next.fire();
+                var real = (TextField) scene.lookup("#julia-video-real");
+                real.setText("-0.5");
+                pressKey(real, KeyCode.ENTER);
+                return null;
+            });
+            assertKeyframe(window, scene, List.of(current, b, new JuliaParameters(-0.5, b.imaginary()), a, c), 2);
+            var export = fx(() -> window.view.juliaVideoExport(window.stage));
+            var project = fx(() -> export.project(window.view.sceneSnapshot()));
+            var file = directory.resolve("reordered.fljp");
+            project.save(file);
+            var loaded = JuliaVideoProject.read(file);
+            fx(() -> {
+                ((Button) scene.lookup("#julia-video-remove-point")).fire();
+                window.view.juliaProjects.replace(export.project(window.view.sceneSnapshot()), loaded,
+                        window.view::applyProjectScene, export);
+                assertEquals(project, export.project(window.view.sceneSnapshot()));
+                return null;
+            });
+        }
+    }
+
+    private static void assertKeyframe(MainWindow window, Scene scene, List<JuliaParameters> points, int selected)
+            throws Exception {
+        var point = points.get(selected);
+        fx(() -> {
+            var draft = window.view.juliaVideoPathDraft();
+            assertEquals(points, draft.points());
+            assertEquals(selected, draft.selected());
+            var overlay = (Canvas) scene.lookup("#julia-video-path");
+            var pixels = overlay.snapshot(null, null).getPixelReader();
+            assertEquals(Color.GOLD, pixels.getColor((int) Math.round(JuliaExplorer.mapX(point)),
+                    (int) Math.round(JuliaExplorer.mapY(point))));
+            return null;
+        });
+        awaitShown(window, point);
+    }
+
+    @Test
+    void keyframeInsertionLocksAtCapacityAndUndoReenablesIt() throws Exception {
+        try (var window = new MainWindow()) {
+            var draft = fx(() -> {
+                var path = window.view.juliaVideoPathDraft();
+                while (path.size() < JuliaVideoPath.MAX_POINTS - 1) path.add(JuliaExplorer.point(45, 40));
+                return path;
+            });
+            var explorer = openExplorer(window);
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                var menu = (MenuButton) scene.lookup("#julia-video-keyframes");
+                var insert = menu.getItems().get(0);
+                var duplicate = menu.getItems().get(1);
+                duplicate.fire();
+                assertEquals(JuliaVideoPath.MAX_POINTS, draft.size());
+                assertTrue(insert.isDisable() && duplicate.isDisable());
+                ((Button) scene.lookup("#julia-video-undo")).fire();
+                assertFalse(insert.isDisable() || duplicate.isDisable());
+                insert.fire();
+                assertEquals(JuliaVideoPath.MAX_POINTS, draft.size());
+                assertTrue(insert.isDisable() && duplicate.isDisable());
+                return null;
+            });
+        }
+    }
+
+    @Test
     void keyframeMenuKeepsSelectionAndRotatesOnlyClosedPaths() throws Exception {
         try (var window = new MainWindow()) {
             var explorer = openExplorer(window);
@@ -1990,10 +2109,20 @@ class JuliaGpuModeFxTest {
                             "The preview returned after the reversal");
                 }
                 assertTrue(published.size() > 3, "The live renderer published intermediate points");
-                assertTrue(published.stream().filter(point -> !original.juliaParameters().equals(point))
-                        .allMatch(point -> timelinePoints.stream().anyMatch(expected ->
-                                Math.hypot(point.real() - expected.real(), point.imaginary() - expected.imaginary()) < 1e-12)),
-                        "Every preview frame must be on the export timeline");
+                // Slow previews may skip frames. Match forward only, including the return leg.
+                int next = 0;
+                for (var point : published) {
+                    if (original.juliaParameters().equals(point)) continue;
+                    while (next < timelinePoints.size()) {
+                        var expected = timelinePoints.get(next);
+                        if (Math.hypot(point.real() - expected.real(), point.imaginary() - expected.imaginary()) < 1e-12) {
+                            break;
+                        }
+                        next++;
+                    }
+                    assertTrue(next < timelinePoints.size(), "Preview out of export order at " + point);
+                    next++;
+                }
                 assertEquals(original, window.view.sceneSnapshot());
                 assertEquals(couldUndo, window.view.canUndo(), "The preview must not create history");
                 return null;
