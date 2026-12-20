@@ -40,7 +40,11 @@ public final class JuliaVideoMp4Export {
         return Math.ceilDiv((long) frames * averageBitrate, (long) fps * Byte.SIZE) + 2_097_152;
     }
 
-    /** Runs on a background caller. Cancellation drains rendering and encoding before removing staging files. */
+    /**
+     * Runs on a background caller. Cancellation drains rendering and encoding before removing staging files.
+     * If the system encoder stalls, the caller returns after a bounded wait, the staging files stay until
+     * the encoder stops, and further exports are refused meanwhile.
+     */
     public static void export(JuliaVideo video, Path requested, int averageBitrate, BooleanSupplier cancelled,
                               Consumer<VideoExportProgress> onProgress)
             throws IOException, InterruptedException {
@@ -74,6 +78,10 @@ public final class JuliaVideoMp4Export {
         JuliaVideoGpuDraft.requireDraft(video, gpuDraft);
         String unavailable = unavailableReason();
         if (!unavailable.isEmpty()) throw new IOException(unavailable);
+        if (EncoderRelease.anyStalled()) {
+            throw new IOException("The macOS video encoder is still stopping an earlier export. "
+                    + "Try again later, or restart FractalLens.");
+        }
         validateSize(video);
         String aa = video.quality() == VideoRenderQuality.ANTIALIASED
                 ? AdaptivePngExportService.ALGORITHM_VERSION : null;
@@ -92,6 +100,7 @@ public final class JuliaVideoMp4Export {
         try (var staging = new StagedFile(parent, ".fractallens-mp4-", "video.mp4")) {
             // Open and preflight the chosen settings before computing the timeline or rendering any frames.
             try (var writer = MacMp4Writer.open(staging.file(), manifest, shouldStop)) {
+                staging.retainUntil(writer.released());
                 JuliaVideoFramePipeline.render(video, storage.guard(writer),
                         JuliaVideoFramePipeline.renderers(video, gpuDraft, AdaptivePngExportService::new), shouldStop, onProgress);
                 writer.finish(video.frameCount());

@@ -25,6 +25,7 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -160,6 +161,49 @@ class JuliaVideoMp4ExportTest {
             assertEquals("original data", Files.readString(destination));
             assertOnlyDestination(destination);
         }
+    }
+
+    /** Holds AVFoundation's cancellation or finalization signal, as a stalled hardware encoder does. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void aStalledEncoderReleasesTheCallerAndKeepsStagingUntilItStops(boolean finalizing) throws Exception {
+        var video = video(VideoFormat.MP4_H264, VideoRenderQuality.BASE);
+        Path destination = Files.writeString(temporary.resolve("Julia.mp4"), "original data");
+        Path hold = tools.resolve("hold-encoder");
+        Path library = tools.resolve("libstall-mp4-writer.dylib");
+        if (!Files.exists(library)) {
+            run("xcrun", "--sdk", "macosx", "clang", "-dynamiclib", "-mmacosx-version-min=11.0", "-fobjc-arc",
+                    "-DHOLD_FILE=\"" + hold + "\"", "-framework", "Foundation", "-framework", "AVFoundation",
+                    "src/test/macos/StallMp4Writer.m", "-o", library.toString());
+        }
+        System.load(library.toString());
+        Thread coordinator = Thread.currentThread();
+        var lastProgress = new AtomicInteger();
+        var checksAfterLastFrame = new AtomicInteger();
+        Files.createFile(hold);
+        try {
+            assertThrows(CancellationException.class, () -> JuliaVideoMp4Export.export(video, destination, BITRATE,
+                    // The second coordinator check after the last frame follows finishNative.
+                    () -> finalizing ? Thread.currentThread() == coordinator
+                            && lastProgress.get() == video.frameCount() && checksAfterLastFrame.incrementAndGet() >= 2
+                            : lastProgress.get() == 1,
+                    progress -> lastProgress.set(progress.completedFrames())));
+            assertTrue(EncoderRelease.anyStalled());
+            assertEquals("original data", Files.readString(destination));
+            try (var entries = Files.list(temporary)) {
+                assertEquals(2, entries.count(), "The staging folder must outlive the stalled encoder");
+            }
+            var refused = assertThrows(IOException.class, () -> JuliaVideoMp4Export.export(video, destination,
+                    BITRATE, () -> false, ignored -> {}));
+            assertTrue(refused.getMessage().contains("still stopping"), refused.getMessage());
+        } finally {
+            Files.delete(hold);
+        }
+        while (EncoderRelease.anyStalled() || temporary.toFile().list().length > 1) Thread.sleep(10);
+        assertEquals("original data", Files.readString(destination));
+        JuliaVideoMp4Export.export(video, destination, BITRATE, () -> false, ignored -> {});
+        assertOnlyDestination(destination);
     }
 
     @Test void aFastGpuDraftEmbedsItsGpuManifestAndALostGpuPreservesTheDestination() throws Exception {

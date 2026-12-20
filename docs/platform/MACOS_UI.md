@@ -1715,7 +1715,10 @@ default 20 Mbps). Select an `.mp4` file in the save dialog. Custom dimensions
 must be even, and AVFoundation checks the selected size, frame rate and bitrate
 before rendering. The size estimate uses the target bitrate and can differ
 from the final file. On cancellation or failure, an existing destination is
-preserved. Each MP4 export starts from the first frame. When the native encoder
+preserved. If the macOS encoder does not stop within 10 seconds, the dialog closes
+and new MP4 exports are refused until it does
+([details](../architecture/JULIA_VIDEO_JOB.md#macos-mp4-encoding)).
+Each MP4 export starts from the first frame. When the native encoder
 bridge is unavailable, the format menu explains why MP4 is disabled and GIF
 remains available.
 

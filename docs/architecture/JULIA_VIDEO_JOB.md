@@ -355,6 +355,18 @@ one atomic replacement. A unique staging directory sits beside the chosen
 destination; failures and cancellation drain the writer, discard staging and
 preserve any existing destination. The atomic move is the publication point.
 
+Closing the writer can block while the system encoder stalls, both in
+`cancelWriting` and while draining a started finalization. `EncoderRelease`
+therefore closes it on a daemon thread, and the export worker waits at most
+10 seconds. After that the export ends without publishing, so the dialog closes
+and the application can quit. The release continues in the background and owns
+the native session; `StagedFile` removes the staging folder only when the
+release returns. Until then further MP4 exports are refused, so stalled encoders
+cannot accumulate. If the application exits first, the hidden
+`.fractallens-mp4-*` folder stays beside the destination and can be deleted by
+hand. The wait in `appendPixelBuffer` is not bounded: a stall inside that call
+still blocks the worker.
+
 Run the opt-in codec test on macOS with the command-line developer tools and
 working H.264 and HEVC encoders:
 
@@ -364,4 +376,5 @@ caffeinate -di ./mvnw -Dfractal.mp4.tests=true -Dtest=JuliaVideoMp4ExportTest te
 
 The test decodes both formats with AVFoundation and checks codec, dimensions,
 frame order, timestamps, duration, manifest and decoded color error against
-the CPU frames. It also exercises cancellation and staging cleanup.
+the CPU frames. It also exercises cancellation, staging cleanup and an encoder
+whose cancellation or finalization does not complete.
