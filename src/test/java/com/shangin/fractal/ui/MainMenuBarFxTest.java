@@ -646,7 +646,8 @@ class MainMenuBarFxTest {
     void openJuliaAtSameZoomStaysOnTheJuliaConstantBelowItsPrecision() throws Exception {
         // At a scale far below ulp(c) the exact selection is thousands of screens away
         // from the rounded z = c; the view must still be centered on z = c.
-        Viewport deep = new Viewport("-0.743643887037158704752191506114774",
+        // Use an escaping point so the test measures centering independently of orbit cost.
+        Viewport deep = new Viewport("0.743643887037158704752191506114774",
                 "0.131825904205311970493132056385139", "1e-20");
         fx(() -> { view.goTo(deep); return null; });
         await(() -> view.isLatencyIdle() && !command("Color", "Edit Palette…").isDisable());

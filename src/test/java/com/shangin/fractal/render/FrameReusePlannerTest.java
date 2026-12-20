@@ -6,6 +6,8 @@ import com.shangin.fractal.math.Viewport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -133,32 +135,25 @@ class FrameReusePlannerTest {
         assertFalse(targetFrame.validity().isReady(10, 0));
     }
 
-    @Test
-    void shouldPreserveExactRenderGridForReusedPixels() throws InterruptedException {
-
+    @ParameterizedTest
+    @CsvSource({"10, 7", "-10, -7", "10, -7", "-10, 7"})
+    void shouldPreserveExactRenderGridForReusedPixels(int dx, int dy) throws InterruptedException {
         RenderFrame sourceFrame = RenderFrame.create(sourceRequest);
+        parallelCalculator.calculate(sourceFrame, () -> false, region -> {});
 
-        parallelCalculator.calculate(sourceFrame, () -> false, region -> {
-        });
-
-        PixelShift shift = new PixelShift(10, 7);
-
-        Viewport targetViewport = sourceViewport.shiftedByPixels(shift.dx(), shift.dy(), WIDTH, HEIGHT);
-
+        Viewport targetViewport = sourceViewport.shiftedByPixels(dx, dy, WIDTH, HEIGHT);
         RenderRequest targetRequest = new RenderRequest(calculator, targetViewport, WIDTH, HEIGHT, MAX_ITERATIONS);
-
         RenderFrame targetFrame = planner.createFrame(sourceFrame, targetRequest);
 
         int sourceX = 20;
         int sourceY = 15;
-
-        int targetX = sourceX + shift.dx();
-
-        int targetY = sourceY + shift.dy();
-
-        assertEquals(Double.doubleToLongBits(sourceFrame.renderGrid().realAt(sourceX)), Double.doubleToLongBits(targetFrame.renderGrid().realAt(targetX)));
-
-        assertEquals(Double.doubleToLongBits(sourceFrame.renderGrid().imaginaryAt(sourceY)), Double.doubleToLongBits(targetFrame.renderGrid().imaginaryAt(targetY)));
+        int targetX = sourceX + dx;
+        int targetY = sourceY + dy;
+        assertTrue(targetFrame.validity().isReady(targetX, targetY));
+        assertEquals(Double.doubleToLongBits(sourceFrame.renderGrid().realAt(sourceX)),
+                Double.doubleToLongBits(targetFrame.renderGrid().realAt(targetX)));
+        assertEquals(Double.doubleToLongBits(sourceFrame.renderGrid().imaginaryAt(sourceY)),
+                Double.doubleToLongBits(targetFrame.renderGrid().imaginaryAt(targetY)));
     }
 
     @Test
@@ -232,47 +227,17 @@ class FrameReusePlannerTest {
         assertEquals(0, targetFrame.validity().readyPixelCount());
     }
 
-    @Test
-    void shouldPreserveExactRenderGridForReusedPixelsWithNegativeShift() throws InterruptedException {
+    @ParameterizedTest
+    @CsvSource({"10, 7", "-10, -7", "10, -7", "-10, 7"})
+    void reusedFrameAfterCompletionShouldMatchFullRender(int dx, int dy) throws InterruptedException {
 
         RenderFrame sourceFrame = RenderFrame.create(sourceRequest);
 
-        parallelCalculator.calculate(sourceFrame, () -> false, region -> {
-        });
-
-        PixelShift shift = new PixelShift(-10, -7);
-
-        Viewport targetViewport = sourceViewport.shiftedByPixels(shift.dx(), shift.dy(), WIDTH, HEIGHT);
-
-        RenderRequest targetRequest = new RenderRequest(calculator, targetViewport, WIDTH, HEIGHT, MAX_ITERATIONS);
-
-        RenderFrame targetFrame = planner.createFrame(sourceFrame, targetRequest);
-
-        int sourceX = 20;
-        int sourceY = 15;
-
-        int targetX = sourceX + shift.dx();
-
-        int targetY = sourceY + shift.dy();
-
-        assertEquals(Double.doubleToLongBits(sourceFrame.renderGrid().realAt(sourceX)), Double.doubleToLongBits(targetFrame.renderGrid().realAt(targetX)));
-
-        assertEquals(Double.doubleToLongBits(sourceFrame.renderGrid().imaginaryAt(sourceY)), Double.doubleToLongBits(targetFrame.renderGrid().imaginaryAt(targetY)));
-    }
-
-    @Test
-    void reusedFrameAfterCompletionShouldMatchFullRender() throws InterruptedException {
-
-        RenderFrame sourceFrame = RenderFrame.create(sourceRequest);
-
-        parallelCalculator.calculate(sourceFrame, () -> false, region -> {
-        });
+        parallelCalculator.calculate(sourceFrame, () -> false, region -> {});
 
         assertTrue(sourceFrame.isComplete());
 
-        PixelShift shift = new PixelShift(10, 7);
-
-        Viewport targetViewport = sourceViewport.shiftedByPixels(shift.dx(), shift.dy(), WIDTH, HEIGHT);
+        Viewport targetViewport = sourceViewport.shiftedByPixels(dx, dy, WIDTH, HEIGHT);
 
         RenderRequest targetRequest = new RenderRequest(calculator, targetViewport, WIDTH, HEIGHT, MAX_ITERATIONS);
 
@@ -284,47 +249,15 @@ class FrameReusePlannerTest {
         assertTrue(reusedFrame.validity().readyPixelCount() > 0);
 
         // Calculate only the missing regions.
-        parallelCalculator.calculate(reusedFrame, () -> false, region -> {
-        });
+        parallelCalculator.calculate(reusedFrame, () -> false, region -> {});
 
         assertTrue(reusedFrame.isComplete());
 
         /* Calculate the reference from scratch on the same render grid. */
         RenderFrame referenceFrame = RenderFrame.create(targetRequest, reusedFrame.renderGrid());
 
-        parallelCalculator.calculate(referenceFrame, () -> false, region -> {
-        });
+        parallelCalculator.calculate(referenceFrame, () -> false, region -> {});
 
-        assertTrue(referenceFrame.isComplete());
-
-        assertFractalDataEquals(referenceFrame.fractalData(), reusedFrame.fractalData());
-    }
-
-    @Test
-    void reusedFrameWithNegativeShiftShouldMatchFullRender() throws InterruptedException {
-
-        RenderFrame sourceFrame = RenderFrame.create(sourceRequest);
-
-        parallelCalculator.calculate(sourceFrame, () -> false, region -> {
-        });
-
-        PixelShift shift = new PixelShift(-10, -7);
-
-        Viewport targetViewport = sourceViewport.shiftedByPixels(shift.dx(), shift.dy(), WIDTH, HEIGHT);
-
-        RenderRequest targetRequest = new RenderRequest(calculator, targetViewport, WIDTH, HEIGHT, MAX_ITERATIONS);
-
-        RenderFrame reusedFrame = planner.createFrame(sourceFrame, targetRequest);
-
-        parallelCalculator.calculate(reusedFrame, () -> false, region -> {
-        });
-
-        RenderFrame referenceFrame = RenderFrame.create(targetRequest, reusedFrame.renderGrid());
-
-        parallelCalculator.calculate(referenceFrame, () -> false, region -> {
-        });
-
-        assertTrue(reusedFrame.isComplete());
         assertTrue(referenceFrame.isComplete());
 
         assertFractalDataEquals(referenceFrame.fractalData(), reusedFrame.fractalData());

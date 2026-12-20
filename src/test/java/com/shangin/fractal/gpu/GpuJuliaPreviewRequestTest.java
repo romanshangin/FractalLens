@@ -7,6 +7,8 @@ import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.math.Viewport;
 import com.shangin.fractal.render.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.FloatBuffer;
 import java.util.Optional;
@@ -43,8 +45,28 @@ class GpuJuliaPreviewRequestTest {
         int width = 4096, height = 8000;
         assertTrue(GpuJuliaPreviewRequest.fitsMemoryBudget(width, height, false, unlimited));
         assertFalse(GpuJuliaPreviewRequest.fitsMemoryBudget(width, height, true, unlimited));
+        assertTrue(GpuJuliaPreviewRequest.fitsMemoryBudget(1920, 1080, false, 1920L * 1080 * 4));
+        assertFalse(GpuJuliaPreviewRequest.fitsMemoryBudget(32768, 16384, false, unlimited));
+        assertThrows(IllegalArgumentException.class, () -> GpuJuliaPreviewRequest.fitsMemoryBudget(1, 0, false, 1));
         assertFalse(GpuJuliaPreviewRequest.fitsMemoryBudget(1920, 1080, false, 1920L * 1080 * 4 - 1));
         assertThrows(IllegalArgumentException.class, () -> GpuJuliaPreviewRequest.fitsMemoryBudget(0, 1, false, 1));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0.01, 999999.5, true", "0.01, 1000000, false", "0.01, -1000000, false",
+            "0.01, NaN, false", "NaN, 0, false", "0, 0, false", "1, 0, false"})
+    void palettePreflightMatchesRequestConstruction(double scale, double offset, boolean supported) {
+        Viewport view = new Viewport(0, 0, 2.4);
+        RenderJob job = job(view, 8, 6, 300, -0.8, 0.156);
+        RenderGrid grid = RenderGrid.from(view, 8, 6);
+        var coloring = new SmoothPaletteColoring(PalettePreset.ICE.palette(), scale, offset);
+        assertEquals(supported, GpuJuliaPreviewRequest.supports(job, grid, coloring));
+        if (supported) {
+            assertDoesNotThrow(() -> new GpuJuliaPreviewRequest(job, grid, coloring, new int[48]));
+        } else {
+            assertThrows(IllegalArgumentException.class,
+                    () -> new GpuJuliaPreviewRequest(job, grid, coloring, new int[48]));
+        }
     }
 
     @Test
