@@ -140,6 +140,20 @@ class JuliaVideoMp4ExportTest {
         assertTrue(Files.size(staging) > 0);
     }
 
+    /**
+     * The encoder can replace and free the adaptor's pool on its own thread while a frame is allocated,
+     * which crashed the JVM. The library below removes that pool for the rest of this test process, so a
+     * frame can only come from a pool the writer owns.
+     */
+    @Test void framesNeverComeFromTheAdaptorPoolThatTheEncoderCanFree() throws Exception {
+        Path library = tools.resolve("libwithout-adaptor-pool.dylib");
+        run("xcrun", "--sdk", "macosx", "clang", "-dynamiclib", "-mmacosx-version-min=11.0", "-fobjc-arc",
+                "-framework", "Foundation", "-framework", "AVFoundation", "-framework", "CoreVideo",
+                "src/test/macos/WithoutAdaptorPool.m", "-o", library.toString());
+        System.load(library.toString());
+        verifyDecodedVideo(video(VideoFormat.MP4_H264, VideoRenderQuality.BASE), 0x61766331); // avc1
+    }
+
     @Test
     @Timeout(value = 45, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void repeatedCancellationDuringFinalizationDiscardsTheStagingFile() throws Exception {

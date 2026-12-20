@@ -17,6 +17,8 @@ static char inputReadinessContext;
 @property(nonatomic, strong) AVAssetWriterInput *input;
 @property(nonatomic, strong) AVAssetWriterInputPixelBufferAdaptor *adaptor;
 @property(nonatomic, strong) dispatch_group_t finishing;
+// Owned by the session and released with it.
+@property(nonatomic) CVPixelBufferPoolRef pixelBufferPool;
 @property(nonatomic) jint width;
 @property(nonatomic) jint height;
 @property(nonatomic) jint fps;
@@ -62,6 +64,10 @@ static char inputReadinessContext;
                 (double)cancellationInterval / NSEC_PER_SEC]];
     }
     [_readinessChanged unlock];
+}
+
+- (void)dealloc {
+    CVPixelBufferPoolRelease(_pixelBufferPool);
 }
 
 @end
@@ -160,12 +166,25 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_export_MacMp4Writer_openNative
         item.identifier = AVMetadataIdentifieriTunesMetadataUserComment;
         item.value = json;
         writer.metadata = @[item];
+        FractalMp4Session *session = [FractalMp4Session new];
+        // The adaptor's own pool belongs to the compression session, which can replace and free it on
+        // an encoder thread at any time, even before the caller could retain it. Never allocate from it.
+        CVPixelBufferPoolRef pool = NULL;
+        if (CVPixelBufferPoolCreate(kCFAllocatorDefault, NULL, (__bridge CFDictionaryRef)@{
+                    (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
+                    (id)kCVPixelBufferWidthKey: @(width),
+                    (id)kCVPixelBufferHeightKey: @(height),
+                    (id)kCVPixelBufferIOSurfacePropertiesKey: @{}
+                }, &pool) != kCVReturnSuccess) {
+            fail(env, @"Could not create the MP4 encoder pixel buffers", nil);
+            return 0;
+        }
+        session.pixelBufferPool = pool;
         if (![writer startWriting]) {
             fail(env, @"Could not start the selected MP4 encoder", writer.error);
             return 0;
         }
         [writer startSessionAtSourceTime:kCMTimeZero];
-        FractalMp4Session *session = [FractalMp4Session new];
         session.writer = writer;
         session.input = input;
         session.adaptor = adaptor;
@@ -194,9 +213,9 @@ JNIEXPORT jboolean JNICALL Java_com_shangin_fractal_export_MacMp4Writer_appendOr
             fail(env, @"The rendered frame does not match the MP4 dimensions", nil);
             return JNI_FALSE;
         }
-        CVPixelBufferPoolRef pool = session.adaptor.pixelBufferPool;
         CVPixelBufferRef pixel = NULL;
-        if (pool == NULL || CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pixel) != kCVReturnSuccess) {
+        if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, session.pixelBufferPool, &pixel)
+                != kCVReturnSuccess) {
             fail(env, @"Could not allocate an MP4 encoder pixel buffer", session.writer.error);
             return JNI_FALSE;
         }

@@ -347,7 +347,10 @@ admission check includes the estimated storage and the BGRA staging buffer.
 The writer appends frames in order at rational presentation times `i / fps`
 and ends the session at `frameCount / fps`. It waits for AVFoundation to
 signal input readiness and finalization. Bounded waits let the export worker
-check cancellation even if no signal arrives. Once finalization has started,
+check cancellation even if no signal arrives. Frames are allocated from a pixel
+buffer pool that the writer owns. The adaptor's `pixelBufferPool` is not used:
+it belongs to the compression session, which can replace and free it on an
+encoder thread while a frame is being allocated. Once finalization has started,
 cancellation waits for it to finish before discarding the staged file.
 The versioned JSON manifest is
 embedded as the MP4 user comment, so the job description and video publish in
