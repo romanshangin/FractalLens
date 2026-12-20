@@ -1284,3 +1284,40 @@ scripts/ci/run-fx-tests 'FractalResizeFxTest#*Newton*+newton*' -Dfractal.fx.newt
   kernel's allocation budget, synchronization and CPU fallback. Validate cleanup
   after partial allocation failures, GPU output against the CPU reference and
   affected frame latency on supported hardware.
+
+### Julia segment timing on macOS
+
+**UX-13.** Graphical checks on 2026-12-19 with application sources
+`8b23ddc` and the tests in this change, macOS 27.2.1 arm64, JDK 26.0.1,
+JavaFX 26.0.2. See the [remaining platforms](ACCEPTANCE.md#julia-segment-timing).
+
+- [x] AppKit build, GIF and native H.264 MP4 (22 FX cases).
+- [x] JavaFX fallback, GIF (16 FX cases). The format menu disabled MP4
+  and the dialog showed the encoder's explanation.
+
+Reproduce in an active desktop session.
+
+```sh
+scripts/ci/run-fx-tests 'JuliaGpuModeFxTest#mixedSegments*+segmentMenu*+scrubUses*+videoPathEditorDraws*,JuliaVideoExportFxTest#mixedSegment*+reordered*+fallbackKeeps*'
+scripts/ci/run-fx-tests --fallback 'JuliaGpuModeFxTest#mixedSegments*+segmentMenu*+scrubUses*+videoPathEditorDraws*,JuliaVideoExportFxTest#mixedSegmentGif*+reorderedGif*+fallbackKeeps*'
+caffeinate -di ./mvnw -Dtest=JuliaVideoTimelineTest,JuliaVideoProjectTest,JuliaVideoPathDraftTest,JuliaVideoPlaybackClockTest test
+```
+
+1. `JuliaSegmentFixture` reverses four points, including a coincident
+   pair. The effective path starts with a linear constant-speed segment
+   with a 50% hold, then an eased curve. Closed path adds an eased return
+   with a 25% hold. Slow near boundary is on. The menu test separately
+   checks editing and undo/redo. The portable tests cover outgoing motion,
+   boundary weighting, the clock and default motion in version-one projects.
+2. `mixedSegmentsMatchExportAfterRestart` saves and reads a project into
+   a fresh window in the same JVM. It checks the restored motion, samples
+   the canvas stroke and compares displayed parameters and time labels
+   with the [timeline](../architecture/JULIA_VIDEO_JOB.md#timeline) in
+   One way, Ping-pong and Closed path. Preview samples the outgoing frame
+   at each slider change, including reset. Playback may skip frames.
+   Scrubbing checks all 32 frames per mode in reverse order (2 s at 16 fps).
+3. `mixedSegmentGif` and `mixedSegmentMp4` check all 32 ordered render
+   requests per mode during export despite a subsequent path edit. Each
+   request matches the timeline at index / fps after FP32 conversion.
+   The draft GPU is a test double and the encoders are real. These checks
+   concern pre-encoding motion, not hardware accuracy or player timing.

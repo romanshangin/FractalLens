@@ -11,6 +11,7 @@ import com.shangin.fractal.gpu.GpuNumericCapability;
 import com.shangin.fractal.gpu.JuliaBrightPointFilter;
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.formula.FractalPreset;
+import com.shangin.fractal.render.JuliaVideoBoundaryField;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.JuliaParameters;
 import com.shangin.fractal.scene.JuliaVideoJobManifest;
@@ -328,38 +329,55 @@ class JuliaVideoExportFxTest {
     @ParameterizedTest
     @EnumSource(JuliaVideoPath.Playback.class)
     void reorderedGifKeepsItsFrameOrderDuringEdits(JuliaVideoPath.Playback mode) throws Exception {
-        assertExportOrder(mode, false);
+        assertExportOrder(mode, false, false);
     }
 
     @ParameterizedTest
     @EnumSource(JuliaVideoPath.Playback.class)
     void reorderedMp4KeepsItsFrameOrderDuringEdits(JuliaVideoPath.Playback mode) throws Exception {
         assumeTrue(JuliaVideoMp4Export.unavailableReason().isEmpty());
-        assertExportOrder(mode, true);
+        assertExportOrder(mode, true, false);
     }
 
-    private void assertExportOrder(JuliaVideoPath.Playback mode, boolean mp4) throws Exception {
+    @ParameterizedTest
+    @EnumSource(JuliaVideoPath.Playback.class)
+    void mixedSegmentGif(JuliaVideoPath.Playback mode) throws Exception {
+        assertExportOrder(mode, false, true);
+    }
+
+    @ParameterizedTest
+    @EnumSource(JuliaVideoPath.Playback.class)
+    void mixedSegmentMp4(JuliaVideoPath.Playback mode) throws Exception {
+        assumeTrue(JuliaVideoMp4Export.unavailableReason().isEmpty());
+        assertExportOrder(mode, true, true);
+    }
+
+    private void assertExportOrder(JuliaVideoPath.Playback mode, boolean mp4, boolean mixed) throws Exception {
         var runtime = new FakeJuliaPreviewRuntime();
         var rendered = new java.util.concurrent.CopyOnWriteArrayList<JuliaParameters>();
         runtime.setOnFrame(rendered::add);
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var gpu = blockingGpu(runtime, started, release, new AtomicInteger(), new AtomicInteger());
-        var path = new JuliaVideoPathDraft();
-        var first = JuliaExplorer.point(55, 50);
-        var middle = JuliaExplorer.point(120, 42);
-        var last = JuliaExplorer.point(224, 86);
-        path.add(last);
-        path.add(middle);
-        path.add(first);
-        path.reverse();
-        path.setPlayback(mode);
-        var timing = JuliaVideoTiming.uniform();
+        var path = mixed ? JuliaSegmentFixture.draft(mode) : new JuliaVideoPathDraft();
+        if (!mixed) {
+            var first = JuliaExplorer.point(55, 50);
+            var middle = JuliaExplorer.point(120, 42);
+            var last = JuliaExplorer.point(224, 86);
+            path.add(last);
+            path.add(middle);
+            path.add(first);
+            path.reverse();
+            path.setPlayback(mode);
+            path.setTiming("0.5", "24");
+            assertEquals(JuliaVideoPath.of(List.of(first, middle, last), mode), path.path());
+        }
+        var timing = mixed ? JuliaSegmentFixture.TIMING : JuliaVideoTiming.uniform();
         var snapshot = new JuliaVideoExportWindow.JobSnapshot(job(timing).scene(), path.path(), timing, gpu);
-        assertEquals(JuliaVideoPath.of(List.of(first, middle, last), mode), snapshot.path());
         var settings = new JuliaVideoExportSettings.Draft(mp4 ? 4 : 5, 2, mp4 ? 1 : 0, 0,
-                "160", "120", "0.5", "24", "8");
-        var timeline = JuliaVideoTimeline.of(snapshot.validate(settings));
+                "160", "120", path.duration(), path.frameRate(), "8");
+        var timeline = JuliaVideoTimeline.of(snapshot.validate(settings),
+                mixed ? JuliaVideoBoundaryField.compute(timing.boundaryField(), () -> false) : null);
         var file = destination.resolve(mp4 ? "Julia.mp4" : "Julia.gif");
         try {
             fx(() -> {
@@ -369,7 +387,7 @@ class JuliaVideoExportFxTest {
             assertTrue(started.await(10, TimeUnit.SECONDS));
             fx(() -> {
                 path.reverse();
-                assertEquals(last, path.path().first());
+                assertEquals(snapshot.path().last(), path.path().first());
                 return null;
             });
         } finally {

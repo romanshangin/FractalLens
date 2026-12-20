@@ -2287,6 +2287,88 @@ class JuliaGpuModeFxTest {
         return true;
     }
 
+    @ParameterizedTest
+    @EnumSource(JuliaVideoPath.Playback.class)
+    void mixedSegmentsMatchExportAfterRestart(JuliaVideoPath.Playback mode, @TempDir Path directory) throws Exception {
+        var source = JuliaSegmentFixture.draft(mode);
+        var file = directory.resolve("motion.fljp");
+        JuliaVideoProject.capture(JULIA, source, new JuliaVideoExportSettings.Form(
+                JuliaVideoExportSettings.Draft.DEFAULT)).save(file);
+        var project = JuliaVideoProject.read(file);
+        var path = source.path();
+        assertEquals(3, path.points().size());
+        assertEquals(new JuliaVideoPath.Segment(true, JuliaVideoPath.Pace.CONSTANT, 50), path.motion().getFirst());
+        assertEquals(JuliaVideoPath.Pace.EASE, path.motion().get(1).pace());
+        var video = new JuliaVideo(JULIA, path, JuliaSegmentFixture.TIMING, BigDecimal.valueOf(2), 16,
+                160, 120, VideoRenderQuality.BASE, VideoFormat.GIF);
+        var timeline = JuliaVideoTimeline.of(video,
+                JuliaVideoBoundaryField.compute(video.timing().boundaryField(), () -> false));
+        assertEquals(path.first(), timeline.parameterAt(1), "The first hold spans multiple frames");
+        try (var window = new MainWindow()) {
+            fx(() -> {
+                var draft = window.view.juliaVideoPathDraft();
+                draft.restore(project);
+                assertEquals(source.motion(), draft.motion());
+                assertEquals(path, draft.path());
+                return null;
+            });
+            var explorer = openExplorer(window);
+            var scene = fx(explorer::getScene);
+            var slider = fx(() -> {
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                var overlay = (Canvas) scene.lookup("#julia-video-path");
+                var snapshot = new SnapshotParameters();
+                snapshot.setFill(Color.TRANSPARENT);
+                var pixels = overlay.snapshot(snapshot, null).getPixelReader();
+                assertEquals(Color.WHITE, pixels.getColor(130, 60));
+                for (var point : path.outline()) {
+                    assertTrue(pixels.getColor((int) JuliaExplorer.mapX(point),
+                            (int) JuliaExplorer.mapY(point)).getOpacity() > 0, "Missing stroke at " + point);
+                }
+                return (Slider) scene.lookup("#julia-video-scrub");
+            });
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            record Sample(int frame, String time, JuliaParameters point) {}
+            var samples = new ArrayList<Sample>();
+            var time = fx(() -> (Label) scene.lookup("#julia-video-time"));
+            // The clock advances only after the previous frame is visible. Read it before
+            // the time label changes, including the final reset and holds with no new render.
+            javafx.beans.value.ChangeListener<Number> capture = (value, before, after) ->
+                    samples.add(new Sample(before.intValue(), time.getText(), window.view.displayedJuliaPoint()));
+            var play = fx(() -> {
+                var button = (Button) scene.lookup("#julia-video-preview");
+                slider.valueProperty().addListener(capture);
+                button.fire();
+                return button;
+            });
+            awaitCondition(() -> fx(() -> "Preview".equals(play.getText()) && window.view.isLatencyIdle()));
+            fx(() -> {
+                slider.valueProperty().removeListener(capture);
+                assertTrue(samples.size() > 3);
+                for (var sample : samples) {
+                    assertEquals(timeline.parameterAt(sample.frame()), sample.point(), sample.toString());
+                    assertEquals(frameTime(video, sample.frame()), sample.time());
+                }
+                assertEquals(video.frameCount() - 1, samples.getLast().frame());
+                return null;
+            });
+            // Start at the end so even frame zero triggers a value change.
+            for (int i = video.frameCount() - 1; i >= 0; i--) {
+                int frame = i;
+                fx(() -> {
+                    slider.setValue(frame);
+                    assertEquals(frameTime(video, frame), ((Label) scene.lookup("#julia-video-time")).getText());
+                    return null;
+                });
+                awaitShown(window, timeline.parameterAt(frame));
+            }
+        }
+    }
+
+    private static String frameTime(JuliaVideo video, int frame) {
+        return String.format(java.util.Locale.ROOT, "%.3f s", video.timestampSeconds(frame));
+    }
+
     @Test
     void segmentMenuUpdatesScrubAndUndo() throws Exception {
         try (var window = new MainWindow()) {
