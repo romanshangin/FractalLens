@@ -7,14 +7,21 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 
 import static com.shangin.fractal.export.JuliaVideoFramePipeline.checkCancelled;
 
 /** Owns a single AVAssetWriter on the export caller. */
 final class MacMp4Writer implements JuliaVideoFramePipeline.FrameWriter, AutoCloseable {
+    // Outlasting this wait is safe: the release then continues in the background.
+    private static final Duration CLOSE_GRACE = Duration.ofSeconds(10);
+
     private final BooleanSupplier cancelled;
-    private long handle;
+    private final EncoderRelease release;
+    private final long handle;
+    private boolean closed;
 
     private static final class Library {
         static final String UNAVAILABLE = load();
@@ -59,6 +66,7 @@ final class MacMp4Writer implements JuliaVideoFramePipeline.FrameWriter, AutoClo
     private MacMp4Writer(long handle, BooleanSupplier cancelled) {
         this.handle = handle;
         this.cancelled = cancelled;
+        release = new EncoderRelease(() -> closeNative(handle), CLOSE_GRACE);
     }
 
     @Override public void writeFrame(int frame, int[] pixels) throws IOException {
@@ -76,10 +84,21 @@ final class MacMp4Writer implements JuliaVideoFramePipeline.FrameWriter, AutoClo
         checkCancelled(cancelled);
     }
 
-    @Override public void close() {
-        if (handle != 0) {
-            closeNative(handle);
-            handle = 0;
+    /** Completes once AVFoundation has stopped writing the file. Until then the file must stay in place. */
+    CompletableFuture<Void> released() {
+        return release.completion();
+    }
+
+    /**
+     * Stops AVFoundation and frees the native session. Both cancelling and draining a started finalization
+     * block while the system encoder stalls, so they run on their own thread with a bounded wait.
+     *
+     * @throws IOException when the encoder is still running; {@link #released()} then completes later
+     */
+    @Override public void close() throws IOException {
+        if (!closed) {
+            closed = true;
+            release.run();
         }
     }
 
