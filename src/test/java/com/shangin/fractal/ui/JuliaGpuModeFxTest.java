@@ -1525,6 +1525,57 @@ class JuliaGpuModeFxTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"escape", "pause", "mode", "close"})
+    void recordedStrokeCancellationPreservesHistory(String action) throws Exception {
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                var map = explorer.map();
+                clickMap(map, 20, 20);
+                clickMap(map, 110, 130);
+                ((Button) scene.lookup("#julia-video-undo")).fire();
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 40, 60, true, false, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 170, 60, true));
+                switch (action) {
+                    case "escape" -> pressKey(map, KeyCode.ESCAPE);
+                    case "pause" -> {
+                        explorer.setPreviewSupported(false);
+                        explorer.setPreviewSupported(true);
+                    }
+                    case "mode" -> {
+                        ((ToggleButton) scene.lookup("#julia-mode-explore")).fire();
+                        ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                    }
+                    case "close" -> explorer.close();
+                    default -> throw new AssertionError(action);
+                }
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 170, 120, false));
+                return null;
+            });
+            var active = action.equals("close") ? openExplorer(window) : explorer;
+            fx(() -> {
+                var scene = active.getScene();
+                var path = (ToggleButton) scene.lookup("#julia-mode-path");
+                if (!path.isSelected()) path.fire();
+                var draft = window.view.juliaVideoPathDraft();
+                assertEquals(List.of(JuliaExplorer.point(20, 20)), draft.points());
+                ((Button) scene.lookup("#julia-video-redo")).fire();
+                assertEquals(List.of(JuliaExplorer.point(20, 20), JuliaExplorer.point(110, 130)), draft.points());
+                ((Button) scene.lookup("#julia-video-undo")).fire();
+                var map = active.map();
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, 20, 20, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, 70, 50, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 70, 50, false));
+                assertEquals(List.of(JuliaExplorer.point(70, 50)), draft.points());
+                return null;
+            });
+        }
+    }
+
     @Test
     void optionDragAppendsOneEditableStrokeOnlyOnRelease() throws Exception {
         try (var window = new MainWindow()) {
@@ -2291,10 +2342,6 @@ class JuliaGpuModeFxTest {
     @EnumSource(JuliaVideoPath.Playback.class)
     void mixedSegmentsMatchExportAfterRestart(JuliaVideoPath.Playback mode, @TempDir Path directory) throws Exception {
         var source = JuliaSegmentFixture.draft(mode);
-        var file = directory.resolve("motion.fljp");
-        JuliaVideoProject.capture(JULIA, source, new JuliaVideoExportSettings.Form(
-                JuliaVideoExportSettings.Draft.DEFAULT)).save(file);
-        var project = JuliaVideoProject.read(file);
         var path = source.path();
         assertEquals(3, path.points().size());
         assertEquals(new JuliaVideoPath.Segment(true, JuliaVideoPath.Pace.CONSTANT, 50), path.motion().getFirst());
@@ -2304,6 +2351,83 @@ class JuliaGpuModeFxTest {
         var timeline = JuliaVideoTimeline.of(video,
                 JuliaVideoBoundaryField.compute(video.timing().boundaryField(), () -> false));
         assertEquals(path.first(), timeline.parameterAt(1), "The first hold spans multiple frames");
+        assertPlaybackAfterRestart(source, video, timeline, directory);
+    }
+
+    @ParameterizedTest
+    @EnumSource(JuliaStrokeFixture.class)
+    void recordedStrokeMatchesExportAfterRestart(JuliaStrokeFixture stroke, @TempDir Path directory) throws Exception {
+        JuliaVideoPathDraft source;
+        try (var window = new MainWindow()) {
+            var explorer = openExplorer(window);
+            awaitCondition(() -> fx(window.view::isLatencyIdle));
+            var afterRedo = fx(() -> {
+                var scene = explorer.getScene();
+                ((ToggleButton) scene.lookup("#julia-mode-path")).fire();
+                var map = explorer.map();
+                var draft = window.view.juliaVideoPathDraft();
+                var expected = stroke.seed();
+                if (!expected.isEmpty()) clickMap(map, 20, 160);
+                draft.setTiming(expected.duration(), expected.frameRate());
+                var start = stroke.vertices.getFirst();
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, start.x(), start.y(), true, false, true));
+                for (int i = 1; i < stroke.vertices.size(); i++) {
+                    var from = stroke.vertices.get(i - 1);
+                    var to = stroke.vertices.get(i);
+                    for (int step = 1; step <= 300; step++) {
+                        boolean end = i == stroke.vertices.size() - 1 && step == 300;
+                        map.fireEvent(pointer(map, end ? MouseEvent.MOUSE_RELEASED : MouseEvent.MOUSE_DRAGGED,
+                                from.x() + (to.x() - from.x()) * step / 300.0,
+                                from.y() + (to.y() - from.y()) * step / 300.0, !end));
+                    }
+                }
+                var points = new ArrayList<>(expected.points());
+                for (var vertex : stroke.vertices) points.add(JuliaExplorer.point(vertex.x(), vertex.y()));
+                assertEquals(points, draft.points());
+                assertEquals(points.size() - 1, draft.selected());
+                for (int i = expected.size(); i < draft.size(); i++) {
+                    assertEquals(new JuliaVideoPath.Segment(true, JuliaVideoPath.Pace.AUTO, 0), draft.motion().get(i));
+                }
+                assertEquals(stroke.recorded().path(), draft.path());
+                var corner = stroke.vertices.get(1);
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_PRESSED, corner.x(), corner.y(), true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_DRAGGED, corner.x(), 100, true));
+                map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, corner.x(), 100, false));
+                var edited = draft.points();
+                assertEquals(100, JuliaExplorer.mapY(edited.get(expected.size() + 1)), 1e-8);
+                var undo = (Button) scene.lookup("#julia-video-undo");
+                undo.fire();
+                assertEquals(points, draft.points());
+                ((Button) scene.lookup("#julia-video-redo")).fire();
+                assertEquals(edited, draft.points());
+                return JuliaVideoProject.capture(JULIA, draft, new JuliaVideoExportSettings.Form(
+                        JuliaVideoExportSettings.Draft.DEFAULT));
+            });
+            var editedFile = directory.resolve("edited.fljp");
+            afterRedo.save(editedFile);
+            var reopened = new JuliaVideoPathDraft();
+            reopened.restore(JuliaVideoProject.read(editedFile));
+            assertEquals(afterRedo.points(), reopened.points());
+            assertEquals(afterRedo.selected(), reopened.selected());
+            source = fx(() -> {
+                ((Button) explorer.getScene().lookup("#julia-video-undo")).fire();
+                var draft = window.view.juliaVideoPathDraft();
+                assertEquals(stroke.recorded().path(), draft.path());
+                return draft;
+            });
+        }
+        var video = new JuliaVideo(JULIA, source.path(), JuliaVideoTiming.uniform(), BigDecimal.valueOf(2), 16,
+                160, 120, VideoRenderQuality.BASE, VideoFormat.GIF);
+        assertPlaybackAfterRestart(source, video, JuliaVideoTimeline.of(video), directory);
+    }
+
+    private void assertPlaybackAfterRestart(JuliaVideoPathDraft source, JuliaVideo video,
+                                            JuliaVideoTimeline timeline, Path directory) throws Exception {
+        var file = directory.resolve("motion.fljp");
+        JuliaVideoProject.capture(JULIA, source, new JuliaVideoExportSettings.Form(
+                JuliaVideoExportSettings.Draft.DEFAULT)).save(file);
+        var project = JuliaVideoProject.read(file);
+        var path = source.path();
         try (var window = new MainWindow()) {
             fx(() -> {
                 var draft = window.view.juliaVideoPathDraft();
@@ -2320,7 +2444,15 @@ class JuliaGpuModeFxTest {
                 var snapshot = new SnapshotParameters();
                 snapshot.setFill(Color.TRANSPARENT);
                 var pixels = overlay.snapshot(snapshot, null).getPixelReader();
-                assertEquals(Color.WHITE, pixels.getColor(130, 60));
+                if (source.boundarySlowdown()) {
+                    assertEquals(Color.WHITE, pixels.getColor(130, 60));
+                } else {
+                    for (int frame = 0; frame < timeline.frameCount(); frame++) {
+                        var point = timeline.parameterAt(frame);
+                        assertTrue(pixels.getColor((int) JuliaExplorer.mapX(point),
+                                (int) JuliaExplorer.mapY(point)).getOpacity() > 0, "Off stroke at frame " + frame);
+                    }
+                }
                 for (var point : path.outline()) {
                     assertTrue(pixels.getColor((int) JuliaExplorer.mapX(point),
                             (int) JuliaExplorer.mapY(point)).getOpacity() > 0, "Missing stroke at " + point);

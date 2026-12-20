@@ -1321,3 +1321,43 @@ caffeinate -di ./mvnw -Dtest=JuliaVideoTimelineTest,JuliaVideoProjectTest,JuliaV
    request matches the timeline at index / fps after FP32 conversion.
    The draft GPU is a test double and the encoders are real. These checks
    concern pre-encoding motion, not hardware accuracy or player timing.
+
+### Julia drag recording on macOS
+
+**UX-14.** Graphical tests on 2026-12-19 with application sources
+`9a4da0e` and the tests in this change, macOS 27.2.1 arm64, JDK 26.0.1,
+JavaFX 26.0.2. [Windows and Linux](ACCEPTANCE.md#julia-drag-recording)
+remain open.
+
+- [x] macOS with AppKit, GIF and native H.264 MP4 (29 FX cases).
+- [x] macOS with JavaFX fallback, GIF (21 FX cases). MP4 was disabled
+  with the encoder's explanation.
+
+Reproduce in an active desktop session. Counts include the shared playback
+and export regression cases for reordered paths and mixed segments.
+
+```sh
+scripts/ci/run-fx-tests 'JuliaGpuModeFxTest#recordedStroke*+optionDrag*+mixedSegments*,JuliaVideoExportFxTest#recordedStroke*+mixedSegment*+reordered*'
+scripts/ci/run-fx-tests --fallback 'JuliaGpuModeFxTest#recordedStroke*+optionDrag*+mixedSegments*,JuliaVideoExportFxTest#recordedStrokeGif*+mixedSegmentGif*+reorderedGif*+fallbackKeeps*'
+caffeinate -di ./mvnw -Dtest=JuliaDragRecordingTest,JuliaVideoPathDraftTest test
+```
+
+1. `recordedStrokeMatchesExportAfterRestart` fires JavaFX pointer events
+   with Option at press and 300 steps per leg. It checks exact vertices,
+   linear motion, endpoint selection, a corner edit, undo, redo and project
+   round trip. After undoing the edit it reopens the original route in a
+   fresh window in the same JVM. `JuliaStrokeFixture` covers two reversals
+   (10 → 210 → 30 → 310 at y = 80), a sharp turn and return to the start,
+   and a stroke appended to an existing point. Portable tests check the
+   64-point bound, two remaining slots and refusal with one slot left.
+2. `recordedStrokeCancellationPreservesHistory` interrupts a stroke with
+   Escape, pause, mode change or close. The late release leaves the draft,
+   redo, undo and subsequent ordinary drag working. The tests inject events
+   at the map and do not exercise physical keyboard or trackpad delivery.
+3. One way, 2 s at 16 fps. The canvas snapshot covers all 32 timeline
+   positions. Scrubbing checks every frame, Preview checks the displayed
+   parameter and time at slider transitions through reset (frames can
+   be skipped). `recordedStrokeGif` and `recordedStrokeMp4` use the same
+   simplified paths and compare all ordered FP32 requests with that
+   timeline before encoding. The draft GPU is a test double. The encoders
+   are real. Hardware accuracy and player timing are outside this check.
