@@ -53,11 +53,11 @@ export const ROLES = {
 
 // Claude Code roles keep the skill, status, sandbox and escalation policy of ROLES.
 export const CLAUDE_MODELS = {
-  IMPLEMENT: { model: 'claude-opus-5-5', effort: 'medium' },
-  IMPLEMENT_FIXES: { model: 'claude-opus-5-5', effort: 'medium' },
-  REVIEW: { model: 'claude-opus-5-5', effort: 'medium' },
-  VERIFY: { model: 'claude-sonnet-5-5', effort: 'medium' },
-  DELIVER: { model: 'claude-sonnet-5-5', effort: 'low' },
+  IMPLEMENT: { model: 'claude-opus-5-6', effort: 'medium' },
+  IMPLEMENT_FIXES: { model: 'claude-opus-5-6', effort: 'medium' },
+  REVIEW: { model: 'claude-opus-5-6', effort: 'medium' },
+  VERIFY: { model: 'claude-sonnet-5-6', effort: 'medium' },
+  DELIVER: { model: 'claude-sonnet-5-6', effort: 'low' },
 } as const satisfies Record<Stage, { model: string; effort: string }>;
 
 export type Role = Omit<(typeof ROLES)[Stage], 'model' | 'effort'> & { readonly model: string; readonly effort: string };

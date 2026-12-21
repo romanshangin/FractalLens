@@ -15,7 +15,9 @@ authenticated stage executor:
   `--output-format stream-json` with `--verbose`, `--effort`, `--permission-mode auto|dontAsk`,
   `--permission-prompts none`, `--no-session-persistence`, `--tools`,
   `--strict-mcp-config`, `--disable-slash-commands` and `--settings`. Auto mode
-  must be available to the configured account.
+  must be available to the configured account. The Claude models in
+  [Roles and transitions](#roles-and-transitions) need
+  [Claude Code 2.1.354 or later](https://code.claude.com/docs/en/model-config).
 
 GitHub access is needed by the delivery executor. The application build and
 Maven dependencies are unchanged.
@@ -82,10 +84,10 @@ which can advance afterward.
 
 | Stage | Skill | Codex model | Claude Code model | Reasoning effort | Sandbox | Escalation |
 | --- | --- | --- | --- | --- | --- | --- |
-| IMPLEMENT / IMPLEMENT_FIXES | `implement-task` | `gpt-6.2-sol` | `claude-opus-5-5` | medium | workspace-write | allowed |
-| REVIEW | `review-task` | `gpt-6.2-astra` | `claude-opus-5-5` | medium | read-only | never |
-| VERIFY | `verify-task` | `gpt-6-luna` | `claude-sonnet-5-5` | medium | workspace-write | never |
-| DELIVER | `deliver-task` | `gpt-6-luna` | `claude-sonnet-5-5` | low | workspace-write | allowed |
+| IMPLEMENT / IMPLEMENT_FIXES | `implement-task` | `gpt-6.2-sol` | `claude-opus-5-6` | medium | workspace-write | allowed |
+| REVIEW | `review-task` | `gpt-6.2-astra` | `claude-opus-5-6` | medium | read-only | never |
+| VERIFY | `verify-task` | `gpt-6-luna` | `claude-sonnet-5-6` | medium | workspace-write | never |
+| DELIVER | `deliver-task` | `gpt-6-luna` | `claude-sonnet-5-6` | low | workspace-write | allowed |
 
 Executors bind `.agents/skills/<skill>/SKILL.md`: Codex via `$skill`, Claude via
 explicit full-file reading. Claude disables skills/slash commands; `.claude/skills`
