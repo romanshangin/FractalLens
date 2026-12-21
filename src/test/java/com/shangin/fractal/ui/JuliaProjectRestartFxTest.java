@@ -14,11 +14,14 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -28,32 +31,54 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
 public class JuliaProjectRestartFxTest {
     @Test void closingTheLastWindowPublishesTheDraftBeforeRestart(@TempDir Path home) throws Exception {
-        launch(home, "write");
-        launch(home, "read");
+        launch(JuliaProjectRestartFxTest.class, home, 30, "write");
+        launch(JuliaProjectRestartFxTest.class, home, 30, "read");
     }
 
-    private static void launch(Path home, String mode) throws Exception {
+    /** Runs {@code main} in a new JVM whose session data lives in {@code home}. The first argument names the run. */
+    static void launch(Class<?> main, Path home, int seconds, String... arguments) throws Exception {
+        String mode = arguments[0];
         Path log = home.resolve(mode + ".log");
-        String module = JuliaProjectRestartFxTest.class.getModule().getName();
-        var command = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        String module = main.getModule().getName();
+        var line = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-Duser.home=" + home, "-Djavafx.cachedir=" + home.resolve(mode + "-cache"),
                 "-Dfractal.gpu.enabled=false", "--module-path", System.getProperty("jdk.module.path"),
                 "--patch-module", module + "=target/test-classes", "-cp", System.getProperty("java.class.path"),
-                "--add-reads", module + "=ALL-UNNAMED", "--enable-native-access=" + module + ",javafx.graphics",
-                "-m", module + "/" + JuliaProjectRestartFxTest.class.getName(), mode);
+                "--add-reads", module + "=ALL-UNNAMED", "--enable-native-access=" + module + ",javafx.graphics"));
+        // The native macOS integration needs the same JavaFX module exports as this process.
+        ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
+                .filter(argument -> argument.startsWith("--add-exports=")).forEach(line::add);
+        if (OS.MAC.isCurrentOs()) {
+            // The build passes these only with the native bridge, but the application menu needs them without it too.
+            line.addAll(List.of("--add-exports=javafx.graphics/com.sun.glass.ui=" + module,
+                    "--add-opens=javafx.graphics/com.sun.glass.ui.mac=" + module));
+        }
+        line.addAll(List.of("-m", module + "/" + main.getName()));
+        line.addAll(List.of(arguments));
+        var command = new ProcessBuilder(line);
         for (String variable : List.of("LOCALAPPDATA", "XDG_STATE_HOME", "XDG_CACHE_HOME")) {
             command.environment().put(variable, home.toString());
         }
         Process child = command.redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {
-            assertTrue(child.waitFor(30, TimeUnit.SECONDS), "Application did not exit after closing its last window");
+            assertTrue(child.waitFor(seconds, TimeUnit.SECONDS),
+                    () -> "Application did not exit after closing its last window\n" + read(log));
             assertEquals(0, child.exitValue(), Files.readString(log));
             assertTrue(Files.readString(log).contains("Exercise completed: " + mode), Files.readString(log));
+            assertFalse(Files.readString(log).contains("Exception in thread"), Files.readString(log));
         } finally {
             if (child.isAlive()) {
                 child.destroyForcibly();
                 child.waitFor(10, TimeUnit.SECONDS);
             }
+        }
+    }
+
+    private static String read(Path log) {
+        try {
+            return Files.readString(log);
+        } catch (IOException unreadable) {
+            return unreadable.toString();
         }
     }
 

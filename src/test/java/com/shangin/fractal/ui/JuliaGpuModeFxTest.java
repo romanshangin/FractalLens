@@ -1326,7 +1326,7 @@ class JuliaGpuModeFxTest {
         }
     }
 
-    private static DialogPane projectConfirmation(JuliaExplorer explorer) {
+    static DialogPane projectConfirmation(JuliaExplorer explorer) {
         return Window.getWindows().stream().filter(Window::isShowing)
                 .filter(shown -> shown instanceof Stage stage && stage.getOwner() == explorer)
                 .map(shown -> shown.getScene().getRoot())
@@ -1335,7 +1335,7 @@ class JuliaGpuModeFxTest {
                 .findFirst().orElse(null);
     }
 
-    private static void confirmProject(JuliaExplorer explorer) {
+    static void confirmProject(JuliaExplorer explorer) {
         var pane = projectConfirmation(explorer);
         pane.getButtonTypes().stream().filter(type -> type.getText().equals("Open"))
                 .map(type -> (Button) pane.lookupButton(type)).findFirst().orElseThrow().fire();
@@ -4137,8 +4137,8 @@ class JuliaGpuModeFxTest {
         return pointer(map, type, x, y, down, shift, false);
     }
 
-    private static MouseEvent pointer(Node map, javafx.event.EventType<MouseEvent> type,
-                                      double x, double y, boolean down, boolean shift, boolean alt) {
+    static MouseEvent pointer(Node map, javafx.event.EventType<MouseEvent> type,
+                              double x, double y, boolean down, boolean shift, boolean alt) {
         var scenePoint = map.localToScene(x, y);
         return new MouseEvent(type, scenePoint.getX(), scenePoint.getY(), x, y,
                 MouseButton.PRIMARY, 1, shift, false, alt, false,

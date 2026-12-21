@@ -17,8 +17,9 @@ Evidence selection and archive limits follow the
 - [Exploration](#4-exploration-and-comparison-workflows)
 - [Render persistence](#51-completed-render-retention-and-persistence-p27)
 - [Julia video](#animation-and-video-export), [Mac acceptance](#julia-video-acceptance),
-  [UX-1–9](#explore-julia-and-animation-export-ux), [UX-10](#julia-projects-on-macos)
-  and [UX-15](#julia-export-frame-preview-on-macos)
+  [UX-1–9](#explore-julia-and-animation-export-ux), [UX-10](#julia-projects-on-macos),
+  [UX-15](#julia-export-frame-preview-on-macos)
+  and [editor integration](#julia-editor-integration-on-macos)
 - [Newton](#newton)
 - [Maintenance](#codebase-maintenance)
 
@@ -1412,3 +1413,53 @@ Steps 3 and 4 and the preparation check use a test double for the draft GPU
 and real encoders. Steps 3 and 4 use real free space. The tests dismiss the
 reopened form and pass its settings to the export window directly, without
 **Continue…** and the system save panel.
+
+### Julia editor integration on macOS
+
+**JULIA-INTEGRATION.** Graphical tests on 2026-12-21 with application sources
+`f5db407` and the tests in this change, macOS 27.2.1 arm64, Apple M3 Pro,
+JDK 26.0.1, JavaFX 26.0.2. [Windows and Linux](ACCEPTANCE.md#julia-editor-integration)
+remain open.
+
+- [x] macOS with AppKit · GIF
+- [x] macOS with AppKit · MP4 (H.264)
+- [x] macOS with JavaFX fallback · GIF. The MP4 case is skipped there.
+
+Reproduce in an active desktop session.
+
+```sh
+scripts/ci/run-fx-tests JuliaEditorIntegrationFxTest,JuliaProjectRestartFxTest
+scripts/ci/run-fx-tests --fallback JuliaEditorIntegrationFxTest,JuliaProjectRestartFxTest
+```
+
+`JuliaEditorIntegrationFxTest` runs the application in two JVMs with an
+isolated profile. The first edits and saves the project. The second starts
+with a different scene, reopens the project and exports it at 480×270 and
+24 fps in Standard quality with boundary slowdown and Ping-pong.
+
+1. A recorded stroke reverses twice on a line and ends with a leg away from
+   it. Duplicate, Move Later, Hold at Start 25% and Curved each pass Undo and
+   Redo. Points, selection, motion, sampled timeline, overlay pixels and the
+   displayed main-view parameter match the states around each edit. Undoing
+   Curved leaves Linear with the 25% hold.
+2. After the restart the scene, draft, export settings and overlay pixels
+   equal the saved ones. Path Undo and Redo are disabled.
+3. Scrubbing shows the timeline parameter at the hold, around the reversal
+   and at both ends. **Frame…** at the hold and the reversal equals a direct
+   CPU render pixel for pixel. **Stop** restores the scene and its history.
+4. The form reopens with the saved settings and the estimate for 144 frames.
+   Moving a point and shortening the draft to 4 s during the export leaves
+   its progress at 144 frames. Cancelling a second job keeps the published
+   bytes, no staging file and an editable draft. The retry has 96 frames.
+
+The test process decodes every frame of both files. Each embedded job equals
+the one built from the saved project, and each frame is closer to its own CPU
+reference than to any differing frame of the job. The largest mean RGB error
+was 0.30 for GIF and 2.49 for MP4 (of 255).
+
+Pointer events and controls are driven programmatically. The system file
+panels are not opened. Saving writes the project directly, reopening uses
+**Recover Last Session** on a copy of that file, and the export starts with
+the settings read from the form instead of **Continue…**. The GPU runtime is
+disabled, so the main view uses the CPU preview. Its pixels are approximate
+and were not compared. Player timing is outside this check.
