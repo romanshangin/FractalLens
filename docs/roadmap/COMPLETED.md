@@ -1361,3 +1361,54 @@ caffeinate -di ./mvnw -Dtest=JuliaDragRecordingTest,JuliaVideoPathDraftTest test
    simplified paths and compare all ordered FP32 requests with that
    timeline before encoding. The draft GPU is a test double. The encoders
    are real. Hardware accuracy and player timing are outside this check.
+
+### Julia export estimates on macOS
+
+**UX-16.** Graphical tests on 2026-12-19 with application sources
+`dd9c22d` and the tests in this change, macOS 27.2.1 arm64, JDK 26.0.1,
+JavaFX 26.0.2. [Windows and Linux](ACCEPTANCE.md#julia-export-estimates)
+remain open.
+
+- [x] macOS with AppKit · GIF
+- [x] macOS with AppKit · MP4. Exports in step 2 use native H.264,
+  steps 3 and 4 use HEVC.
+- [x] macOS with JavaFX fallback · GIF. The six MP4 and native sheet
+  cases are skipped there.
+
+Reproduce in an active desktop session. The space checks mount a temporary
+32 MiB disk image with `hdiutil` and fill it with a ballast file.
+
+```sh
+scripts/ci/run-fx-tests JuliaExportEstimateFxTest
+scripts/ci/run-fx-tests --fallback JuliaExportEstimateFxTest
+caffeinate -di ./mvnw -Dfractal.mp4.tests=true -Dtest=JuliaVideoGifExportTest,JuliaVideoMp4ExportTest test
+```
+
+1. `javaFxEstimateFollowsEverySetting` and `nativeEstimateFollowsEverySetting`
+   change duration, frame rate, resolution and MP4 bitrate and compare the
+   displayed text with the documented bounds computed in the test.
+   Resolution leaves the MP4 estimate unchanged.
+2. `progressMatchesElapsedTimeThroughSuccess` exports 300 Standard CPU
+   frames, 640×360 for GIF and 1280×720 for MP4 at 8 Mbps. At every update
+   the elapsed time implied by frames and average speed follows the wall
+   clock, and the remaining time follows from the same speed. The window
+   showed 3 s with 3.78 s left at GIF frame 155 and 4 s with 3.16 s left
+   at MP4 frame 152. Files took 9,416,002 of 106,491,152 and 6,887,055 of 12,097,152
+   estimated bytes. The MP4 status passed through finalization, which can
+   be too short to see. `cancellingALongerExport*` clears the estimate and
+   keeps the existing file. These timings are one run, not a benchmark.
+   `speedExcludesPreparationAndFinalization` delays preparation by 2 s and
+   measures the shown speed from the first render request. The MP4 average
+   must not change between the finalization status and success.
+3. `aFullVolumeIsRefusedBeforeRendering` requests no frame.
+4. `spaceLostDuringExport*` fills the volume after 3 of 10 frames. The
+   settings reopen with the error and every submitted choice and value.
+   The existing file is intact, staging is removed and a retry with the
+   settings read from that form starts from frame zero.
+   `gifFinishesWithRoomOnlyForTheRemainingFrames` completes with less free
+   space than the initial estimate minus the bytes written.
+
+Steps 3 and 4 and the preparation check use a test double for the draft GPU
+and real encoders. Steps 3 and 4 use real free space. The tests dismiss the
+reopened form and pass its settings to the export window directly, without
+**Continue…** and the system save panel.
