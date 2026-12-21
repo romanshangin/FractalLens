@@ -49,7 +49,8 @@ For existing Mac results follow the linked history.
 
 ## Julia export estimates
 
-**UX-16. Estimate export time and storage.** Run all four steps per format.
+**UX-16. Estimate export time and storage.** See the [Mac results](COMPLETED.md#julia-export-estimates-on-macos).
+Run all four steps per format on Windows and Linux.
 Change bitrate only for MP4. Check the combined render and encode rate from
 frame acceptance, excluding preparation and finalization.
 
@@ -64,9 +65,6 @@ frame acceptance, excluding preparation and finalization.
    file allowance but less than the initial estimate minus bytes written.
    Expect completion.
 
-- [ ] macOS with AppKit · GIF
-- [ ] macOS with AppKit · MP4
-- [ ] macOS with JavaFX fallback · GIF
 - [ ] Windows · GIF
 - [ ] Linux · GIF
 
@@ -175,8 +173,7 @@ check recovery of unsaved work separately.
 
 **JULIA-INTEGRATION.** Run per platform and format after the applicable
 UX-10 through UX-16 checks pass there. On macOS use the recorded UX-10,
-UX-11, UX-12, UX-13, UX-14 and UX-15 scope and the corresponding UX-16
-box above. Use the [project and timeline contract](../architecture/JULIA_VIDEO_JOB.md)
+UX-11, UX-12, UX-13, UX-14, UX-15 and UX-16 scope. Use the [project and timeline contract](../architecture/JULIA_VIDEO_JOB.md)
 and the [shared requirements](#shared-julia-editor-requirements). A second
 display and additional GPU devices have separate checks.
 

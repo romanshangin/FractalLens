@@ -33,7 +33,8 @@ open. Release CI and packaging apply to the reviewed release candidate.
   [UX-12](docs/roadmap/COMPLETED.md#julia-keyframe-order-on-macos),
   [UX-13](docs/roadmap/COMPLETED.md#julia-segment-timing-on-macos),
   [UX-14](docs/roadmap/COMPLETED.md#julia-drag-recording-on-macos),
-  UX-16 and [editor integration](docs/roadmap/ACCEPTANCE.md#julia-editor-integration)
+  [UX-16](docs/roadmap/COMPLETED.md#julia-export-estimates-on-macos)
+  and [editor integration](docs/roadmap/ACCEPTANCE.md#julia-editor-integration)
   passed. No mismatched reference frames or overwritten files on cancellation.
 - [ ] **M3.** All [comparison stages](#comparison-mode) passed within the
   recorded resource and latency limits.
@@ -70,8 +71,7 @@ parallel when equipment becomes available.
 | --- | --- | --- | --- | --- | --- |
 | EXPLORE-OWNER | M1 | High | Blocked | - | [Owner decisions](docs/roadmap/ACCEPTANCE.md#owner-decisions) — decide timing limits, CPU fallback, GPU settling and gallery acceptance. |
 | P1.7 | M1 | High | Implemented | - | [Metal](docs/roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) — check Spaces return, Mission Control thumbnail and partial swipe. |
-| UX-16 | M2 | Normal | Implemented | - | [Estimates](docs/roadmap/ACCEPTANCE.md#julia-export-estimates) — check throughput, remaining time and low-space recovery. |
-| JULIA-INTEGRATION | M2 | Normal | Implemented | UX-16 | [Editor integration](docs/roadmap/ACCEPTANCE.md#julia-editor-integration) — follow one recorded path through restart, frame preview, export and retry. |
+| JULIA-INTEGRATION | M2 | Normal | Implemented | - | [Editor integration](docs/roadmap/ACCEPTANCE.md#julia-editor-integration) — follow one recorded path through restart, frame preview, export and retry. |
 | COMPARE | M3 | Normal | Planned | - | [Resource limits](#comparison-budget) — establish the two-view budget and single-view control. |
 | COMPARE-VIEWS | M3 | Normal | Planned | COMPARE | [Independent views](#independent-views) — isolate state, input and rendering. |
 | COMPARE-LINK | M3 | Normal | Planned | COMPARE-VIEWS | [Navigation](#linked-navigation) — define compatible cameras and test linking and unlinking. |
@@ -102,7 +102,8 @@ is available. Track P1.7 installation, minimum OS, displays and other hosts,
 and [GPU hardware checks (8.7–8.8)](docs/roadmap/PERFORMANCE.md#8-gpu-residency-and-platform-acceptance) independently. For
 [Julia video acceptance](docs/roadmap/ACCEPTANCE.md#julia-video-acceptance), verify GIF-only export on
 Windows and Linux and compare Fast GPU draft output on additional devices.
-Repeat [UX-14 recording checks](docs/roadmap/ACCEPTANCE.md#julia-drag-recording),
+Repeat [UX-16 estimate checks](docs/roadmap/ACCEPTANCE.md#julia-export-estimates),
+[UX-14 recording checks](docs/roadmap/ACCEPTANCE.md#julia-drag-recording),
 [UX-13 segment timing checks](docs/roadmap/ACCEPTANCE.md#julia-segment-timing),
 [UX-12 keyframe checks](docs/roadmap/ACCEPTANCE.md#julia-keyframe-order),
 [UX-11 history checks](docs/roadmap/ACCEPTANCE.md#julia-path-history),

@@ -242,26 +242,32 @@ final class AppKitParameterProbe {
      * label and Tab then stops on it. Editable fields are controls and are expected tab stops.
      */
     static java.util.List<String> selectableTexts(MacParameterSheet<?> sheet) throws Exception {
+        return labelTexts(sheet, true);
+    }
+
+    /** Returns every label of the sheet, or only those whose text can be selected. */
+    static java.util.List<String> labelTexts(MacParameterSheet<?> sheet, boolean selectableOnly) throws Exception {
         try (Arena arena = Arena.ofConfined()) {
             var found = new java.util.ArrayList<String>();
-            collectSelectableTexts((MemorySegment) AppKitMenuProbe.message(field(sheet, "panel"), "contentView", ADDRESS),
-                    objcClass("NSTextField", arena), found);
+            collectLabelTexts((MemorySegment) AppKitMenuProbe.message(field(sheet, "panel"), "contentView", ADDRESS),
+                    objcClass("NSTextField", arena), selectableOnly, found);
             return found;
         }
     }
 
-    private static void collectSelectableTexts(MemorySegment view, MemorySegment textField, java.util.List<String> found) {
+    private static void collectLabelTexts(MemorySegment view, MemorySegment textField, boolean selectableOnly,
+                                          java.util.List<String> found) {
         if ((byte) AppKitMenuProbe.message(view, "isKindOfClass:", JAVA_BYTE,
                 new java.lang.foreign.MemoryLayout[]{ADDRESS}, textField) != 0
-                && (byte) AppKitMenuProbe.message(view, "isSelectable", JAVA_BYTE) != 0
+                && (!selectableOnly || (byte) AppKitMenuProbe.message(view, "isSelectable", JAVA_BYTE) != 0)
                 && (byte) AppKitMenuProbe.message(view, "isEditable", JAVA_BYTE) == 0) {
             found.add(nativeString((MemorySegment) AppKitMenuProbe.message(view, "stringValue", ADDRESS)));
         }
         var subviews = (MemorySegment) AppKitMenuProbe.message(view, "subviews", ADDRESS);
         long count = (long) AppKitMenuProbe.message(subviews, "count", JAVA_LONG);
         for (long index = 0; index < count; index++) {
-            collectSelectableTexts((MemorySegment) AppKitMenuProbe.message(subviews, "objectAtIndex:", ADDRESS,
-                    new java.lang.foreign.MemoryLayout[]{JAVA_LONG}, index), textField, found);
+            collectLabelTexts((MemorySegment) AppKitMenuProbe.message(subviews, "objectAtIndex:", ADDRESS,
+                    new java.lang.foreign.MemoryLayout[]{JAVA_LONG}, index), textField, selectableOnly, found);
         }
     }
 
