@@ -376,7 +376,7 @@ public final class RenderBudget {
             share.running--;
             runners.remove(Thread.currentThread());
             // An interrupt aimed at this task must not reach the next one.
-            Thread.interrupted();
+            boolean _ = Thread.interrupted();
             terminateIfDrained();
         }
 
