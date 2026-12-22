@@ -13,6 +13,7 @@ observations/logs/exploration stay private; not every analysis replays publicly.
   [scheduling](BASELINE_SCHEDULING_BENCHMARK.md).
 - [Paired decision gates](BASELINE_PAIRS_BENCHMARK.md) and
   [allocation/sustained memory](BASELINE_MEMORY_BENCHMARK.md).
+- [Comparison mode workload, single-view control and limits](COMPARISON_BUDGET.md).
 - [Wide navigation preview policy](WIDE_PREVIEW_VALIDATION.md).
 - [AA retained-memory accounting and rejected sampling experiment](AA_MEMORY_VALIDATION.md).
 - [Calibrated process-memory gate v2](MEMORY_GATE_V2.md).
@@ -90,6 +91,7 @@ no measurements. [Policy](../docs/platform/MACOS_RUN.md#javafx-startup-and-prism
 | Live Julia on the development Mac, synthetic AppKit event to captured marker at both Retina sizes | [M1 capture results](JULIA_EXPLORER_LATENCY_RESULTS.md#m1-captured-response-on-the-development-mac) | Paired controls and selected distributions |
 | Explore Julia at 1000 iterations on the development Mac, CPU and GPU drag publication and continuity | [Local acceptance measurements](JULIA_EXPLORER_LATENCY_RESULTS.md#exploration-acceptance-at-1000-iterations) | Selected results in report |
 | Explore Julia Parameters latency on M3 Pro Retina: warm drag input → published frame 12–21 ms median (26–32 ms p95), frames every 10–17 ms; first frame after opening ~170 ms (kernel creation ~100 ms); click/drag arrival 7–10 s limited by pacing; per frame at 3360x2000 GPU dispatch 6.5 ms, CPU bright-point filter 3.6 ms, readback + copy + Prism paint ~4 ms; follow-up GPU bright-point pass retained (bit-exact; 3360x2000 frame 12.4 → 6.6 ms, one 120 Hz pulse; first frame after opening slower); direct GPU presentation inconclusive, not prototyped | [Results](JULIA_EXPLORER_LATENCY_RESULTS.md) | [Summary](JULIA_EXPLORER_LATENCY_SUMMARY.csv) |
+| Comparison mode budget on M3 Pro: two unmodified views run up to 24 calculation threads against 13 for one and complete 1.2–1.9x slower; limits set before implementation | [Results and limits](COMPARISON_BUDGET.md#results-on-the-development-mac) | Selected numerical tables in report |
 | Vulkan host-visible buffer consolidation (maintenance): GPU output unchanged against the CPU reference; three alternating A/B pairs on M3 Pro (battery power) show no detected steady-state or first-frame latency regression for the Mandelbrot, resident, Julia preview and palette kernels (deltas in both directions, within pair-to-pair spread); the first resident allocation in a JVM is about 1.6 ms slower (3.57 → 5.18 ms median, all three pairs); no speedup claimed | [Validation](VULKAN_HOST_BUFFER_VALIDATION.md) | Selected numerical table in report |
 
 Selected campaigns contain retained summaries/provenance only; omitted-input

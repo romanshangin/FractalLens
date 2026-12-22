@@ -13,6 +13,7 @@ class ApplicationModuleTest {
             "com.shangin.fractal.ui.PaletteRecolorBenchmark",
             "com.shangin.fractal.ui.InteractionLatencyBenchmark",
             "com.shangin.fractal.ui.JuliaExplorerLatencyBenchmark",
+            "com.shangin.fractal.ui.ComparisonBudgetBenchmark",
             "com.shangin.fractal.ui.GpuRenderBenchmark",
             "com.shangin.fractal.ui.GpuResidentRenderBenchmark",
             "com.shangin.fractal.ui.GpuJuliaBenchmark");

@@ -348,6 +348,14 @@
                 <fractal.graphicalBenchmarkDrivers.compiled>true</fractal.graphicalBenchmarkDrivers.compiled>
             </properties>
         </profile>
+        <profile>
+            <id>comparison-budget</id>
+            <properties>
+                <fractal.mainClass>com.shangin.fractal/com.shangin.fractal.ui.ComparisonBudgetBenchmark</fractal.mainClass>
+                <fractal.graphicalBenchmarkDrivers.exclude>graphical-benchmark-drivers-included</fractal.graphicalBenchmarkDrivers.exclude>
+                <fractal.graphicalBenchmarkDrivers.compiled>true</fractal.graphicalBenchmarkDrivers.compiled>
+            </properties>
+        </profile>
         <!-- MoltenVK is bundled in lwjgl-vulkan's macOS native artifact. -->
         <profile>
             <id>gpu-macos</id>
