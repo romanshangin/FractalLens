@@ -296,6 +296,21 @@ series. Completion took longer. No screen timing was repeated.
 preview and revisits. `PersistentAntialiasingFxTest` confirmed bit-exact
 histogram AA after a Base only restart.
 
+### Comparison budget on macOS
+
+**COMPARE.** Completed on the development Mac on 2026-12-21. Comparison mode itself
+is not implemented. The [protocol, results and limits](../../benchmarks/COMPARISON_BUDGET.md)
+apply to this Mac only.
+
+- [x] Fixed a reproducible workload with two canvas sizes at display scale 2, three
+  scenes, iteration limits, quality and a pan/zoom sequence. Measured each view alone
+  on CPU: p95 from gesture to first visible change, peak workers and peak memory.
+  Two unmodified views side by side were measured the same way for reference.
+- [x] Set numeric limits for combined workers, memory and latency per view before
+  implementation. The owner accepted them on 2026-12-21. The admission estimate accounts for both surfaces, preview and AA
+  buffers, draining work and resize peaks. Its per-pixel allowance is an assumption
+  that comparison acceptance must check. A refusal leaves the original view unchanged.
+
 ### Implemented exploration features and evidence
 
 - **Live Julia preview from a Mandelbrot point.** Click or drag on the map in

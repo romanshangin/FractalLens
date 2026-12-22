@@ -71,8 +71,7 @@ parallel when equipment becomes available.
 | --- | --- | --- | --- | --- | --- |
 | EXPLORE-OWNER | M1 | High | Blocked | - | [Owner decisions](docs/roadmap/ACCEPTANCE.md#owner-decisions) — decide timing limits, CPU fallback, GPU settling and gallery acceptance. |
 | P1.7 | M1 | High | Implemented | - | [Metal](docs/roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) — check Spaces return, Mission Control thumbnail and partial swipe. |
-| COMPARE | M3 | Normal | Planned | - | [Resource limits](#comparison-budget) — establish the two-view budget and single-view control. |
-| COMPARE-VIEWS | M3 | Normal | Planned | COMPARE | [Independent views](#independent-views) — isolate state, input and rendering. |
+| COMPARE-VIEWS | M3 | Normal | Planned | - | [Independent views](#independent-views) — isolate state, input and rendering. |
 | COMPARE-LINK | M3 | Normal | Planned | COMPARE-VIEWS | [Navigation](#linked-navigation) — define compatible cameras and test linking and unlinking. |
 | COMPARE-CHECK | M3 | Normal | Planned | COMPARE-LINK | [Comparison acceptance](#comparison-acceptance) — verify both canvases under concurrent load. |
 | FRACTALS-2D | M4 | Later | Planned | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — start with Burning Ship Julia, then Nova and Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
@@ -124,14 +123,10 @@ baseline for each experiment. P0.3 needs no repeat. Keep GPU research in order
 
 #### Comparison budget
 
-- [ ] Fix a reproducible workload with two realistic canvas sizes, display
-  scale, formulas, iteration limits, quality and a pan/zoom sequence.
-  Measure each view alone on CPU. Record gesture-to-first-visible-change
-  p95, peak workers and peak memory with the same measurement method.
-- [ ] Set numeric limits for combined workers, memory and per-view latency
-  before implementation. Account for both surfaces, preview and AA buffers,
-  cancelled work still draining and resize peaks. Define how to refuse a
-  second view safely when the budget cannot accommodate it.
+The [workload, control and limits](benchmarks/COMPARISON_BUDGET.md) are set for the
+development Mac. The stages below must meet its [limits](benchmarks/COMPARISON_BUDGET.md#limits)
+and [admission and refusal rules](benchmarks/COMPARISON_BUDGET.md#admission).
+See the [completed checks](docs/roadmap/COMPLETED.md#comparison-budget-on-macos).
 
 #### Independent views
 
@@ -160,3 +155,4 @@ baseline for each experiment. P0.3 needs no repeat. Keep GPU research in order
 - [ ] Repeat the control workload with both sides rendering. Report p95
   gesture-to-visible latency per view and combined peak workers and memory.
   Require all recorded limits to hold and workers to drain after close.
+  Resize while both render and check the memory allowance per pixel.
