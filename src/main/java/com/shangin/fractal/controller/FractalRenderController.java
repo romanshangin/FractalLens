@@ -37,7 +37,7 @@ import java.util.concurrent.Semaphore;
 public final class FractalRenderController implements AutoCloseable {
 
     private final FractalSurface surface;
-    private final WidePreviewService widePreview = new WidePreviewService(Platform::runLater);
+    private final WidePreviewService widePreview;
     private WidePreviewSettings widePreviewSettings = WidePreviewSettings.DEFAULT;
     private FractalScene previewScene;
     private RenderJob previewRequest;
@@ -194,40 +194,46 @@ public final class FractalRenderController implements AutoCloseable {
 
     public FractalRenderController(FractalSurface surface, FractalRenderService renderService,
                                    RecolorOperation recolorOperation) {
-        this(surface, renderService, recolorOperation, new RenderFrameCache(), new InteractiveAntialiasService());
+        this(surface, renderService, recolorOperation, new RenderFrameCache(),
+                InteractiveAntialiasService.on(renderService.share()));
+        // The frame cache is confined to the FX thread, but a view may finish closing on another one.
+        renderService.share().onViewsChanged(FractalRenderController::runOnFxThread,
+                views -> frameCache.limitBytes(RenderFrameCache.DEFAULT_MAX_BYTES / views));
     }
 
     /** Uses a caller-sized completed-frame cache, for example to exercise its budget. */
     public FractalRenderController(FractalSurface surface, FractalRenderService renderService,
                                    RenderFrameCache frameCache) {
         this(surface, renderService, InteractiveAntialiasService::recolorCachedInto, frameCache,
-                new InteractiveAntialiasService());
+                InteractiveAntialiasService.on(renderService.share()));
     }
 
     /** Uses a caller-supplied recolor operation and frame cache, for example to order a recolor against a render. */
     public FractalRenderController(FractalSurface surface, FractalRenderService renderService,
                                    RecolorOperation recolorOperation, RenderFrameCache frameCache) {
-        this(surface, renderService, recolorOperation, frameCache, new InteractiveAntialiasService());
+        this(surface, renderService, recolorOperation, frameCache,
+                InteractiveAntialiasService.on(renderService.share()));
     }
 
     /** Uses caller-sized completed-frame and AA sample caches, for example to exercise their budgets. */
     public FractalRenderController(FractalSurface surface, FractalRenderService renderService,
                                    RenderFrameCache frameCache, AntialiasSampleCache sampleCache) {
         this(surface, renderService, InteractiveAntialiasService::recolorCachedInto, frameCache,
-                InteractiveAntialiasService.withSampleCache(sampleCache));
+                InteractiveAntialiasService.on(renderService.share(), sampleCache));
     }
 
     private FractalRenderController(FractalSurface surface, FractalRenderService renderService,
                                     RecolorOperation recolorOperation, RenderFrameCache frameCache,
                                     InteractiveAntialiasService antialiasService) {
-        this(surface, renderService, recolorOperation, frameCache, antialiasService, new JuliaCpuPreview());
+        this(surface, renderService, recolorOperation, frameCache, antialiasService,
+                JuliaCpuPreview.on(renderService.share()));
     }
 
     /** The controller owns the supplied CPU preview, independently of the exact render service. */
     public FractalRenderController(FractalSurface surface, FractalRenderService renderService,
                                    JuliaCpuPreview cpuPreview) {
         this(surface, renderService, InteractiveAntialiasService::recolorCachedInto, new RenderFrameCache(),
-                new InteractiveAntialiasService(), cpuPreview);
+                InteractiveAntialiasService.on(renderService.share()), cpuPreview);
     }
 
     private FractalRenderController(FractalSurface surface, FractalRenderService renderService,
@@ -237,11 +243,17 @@ public final class FractalRenderController implements AutoCloseable {
         this.antialiasService = Objects.requireNonNull(antialiasService);
         this.surface = Objects.requireNonNull(surface);
         this.renderService = Objects.requireNonNull(renderService);
+        this.widePreview = new WidePreviewService(Platform::runLater, renderService.share());
         this.recolorOperation = Objects.requireNonNull(recolorOperation);
         renderService.setDiagnosticsListener(diagnostics -> surface.latency().attachDiagnostics(diagnostics.completion()));
         this.paletteRecolorBackend = renderService.paletteRecolorBackend();
         this.juliaGpu = new JuliaGpuRenderer(renderService, Platform::runLater, cpuPreview);
         this.videoDraft = new JuliaVideoDraftAccess(JuliaVideoGpuDraft.Gpu.of(renderService));
+    }
+
+    private static void runOnFxThread(Runnable task) {
+        if (Platform.isFxApplicationThread()) task.run();
+        else Platform.runLater(task);
     }
 
     /**

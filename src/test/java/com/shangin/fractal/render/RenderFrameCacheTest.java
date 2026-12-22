@@ -67,6 +67,34 @@ class RenderFrameCacheTest {
     }
 
     @Test
+    void aSmallerBudgetDropsSamplesBeforeTheOldestFrames() {
+        RenderFrame older = completedFrame(request(new Viewport(-1.0, 0.0, 2.0)));
+        RenderFrame newer = completedFrame(request(new Viewport(0.0, 0.0, 2.0)));
+        long oneFrame = RenderFrameCache.estimatedBytes(older);
+        RenderFrameCache cache = new RenderFrameCache(1 << 20);
+        cache.put(older);
+        cache.put(newer);
+        long frames = cache.cachedBytes();
+        RetainedRefinement colors = refinement(older);
+        cache.retainRefinement(older, withSamples(colors, 8));
+
+        cache.limitBytes(frames + colors.estimatedBytes());
+        assertEquals(2, cache.size(), "Dropping samples makes enough room");
+        assertNull(cache.refinementFor(older).orElseThrow().samples());
+
+        // Retaining the refinement made the older view the most recently used one.
+        cache.limitBytes(oneFrame + colors.estimatedBytes());
+        assertSame(older, cache.findExact(older.request()).orElseThrow());
+        assertTrue(cache.findExact(newer.request()).isEmpty());
+        cache.limitBytes(1);
+        assertEquals(0, cache.size());
+        assertEquals(0, cache.cachedBytes());
+        cache.limitBytes(oneFrame);
+        cache.put(newer);
+        assertEquals(1, cache.size(), "A larger budget is usable again");
+    }
+
+    @Test
     void iterationLimitAndCalculatorMustMatch() {
         RenderFrameCache cache = new RenderFrameCache(10_000);
         RenderFrame frame = completedFrame(request(new Viewport(0.0, 0.0, 2.0)));

@@ -24,6 +24,7 @@ public final class FractalRenderService implements AutoCloseable {
     private final ExecutorService coordinator;
     private final RenderBackend backend;
     private final GpuRuntime gpuRuntime;
+    private final RenderBudget.Share share;
     private final AtomicLong generation = new AtomicLong();
     private Future<?> currentRender;
     private RenderDiagnostics currentDiagnostics;
@@ -39,17 +40,26 @@ public final class FractalRenderService implements AutoCloseable {
     private final ScheduledExecutorService progressScheduler;
 
     public FractalRenderService() {
-        this(GpuRuntimeFactory.createDefault());
+        this(new RenderBudget().openShare());
     }
 
-    private FractalRenderService(GpuRuntime runtime) {
-        this(defaultBackend(runtime), runtime);
+    /** The default backends on the workers of {@code share}, which this service owns and closes. */
+    public FractalRenderService(RenderBudget.Share share) {
+        this(GpuRuntimeFactory.createDefault(), share);
     }
 
-    private static RenderBackend defaultBackend(GpuRuntime runtime) {
-        RenderBackend cpu = new PrecisionSelectingRenderBackend(new DirectDoubleRenderBackend(),
-                new PrecisionSelectingRenderBackend(new MandelbrotPerturbationRenderBackend(),
-                        new JuliaDeepZoomRenderBackend()));
+    private FractalRenderService(GpuRuntime runtime, RenderBudget.Share share) {
+        this(defaultBackend(runtime, share), runtime, progressScheduler(), share);
+    }
+
+    private static RenderBackend defaultBackend(GpuRuntime runtime, RenderBudget.Share share) {
+        var perturbation = new MandelbrotPerturbationRenderBackend(share.newExecutor(), share.workerCount());
+        share.onViewsChanged(views -> perturbation.limitReferenceCache(
+                MandelbrotPerturbationRenderBackend.DEFAULT_REFERENCE_CACHE_BYTES / views));
+        RenderBackend cpu = new PrecisionSelectingRenderBackend(
+                new DirectDoubleRenderBackend(new ParallelFractalCalculator(share.newExecutor())),
+                new PrecisionSelectingRenderBackend(perturbation,
+                        new JuliaDeepZoomRenderBackend(share.newExecutor())));
         return Boolean.getBoolean("fractal.gpu.mandelbrot.enabled")
                 ? new com.shangin.fractal.gpu.GpuMandelbrotRenderBackend(runtime, cpu) : cpu;
     }
@@ -65,7 +75,9 @@ public final class FractalRenderService implements AutoCloseable {
     public static FractalRenderService withPersistentFrames(PersistentFrameStore store) {
         Objects.requireNonNull(store);
         GpuRuntime runtime = GpuRuntimeFactory.createDefault();
-        return new FractalRenderService(new PersistentFrameRenderBackend(defaultBackend(runtime), store), runtime);
+        RenderBudget.Share share = new RenderBudget().openShare();
+        return new FractalRenderService(new PersistentFrameRenderBackend(defaultBackend(runtime, share), store),
+                runtime, progressScheduler(), share);
     }
 
     /**
@@ -73,23 +85,33 @@ public final class FractalRenderService implements AutoCloseable {
      * Explicitly injected backends retain their selection policy.
      */
     public FractalRenderService(RenderBackend backend, GpuRuntime gpuRuntime) {
-        this(backend, gpuRuntime,
-                Executors.newSingleThreadScheduledExecutor(daemonThreadFactory("fractal-progress")));
+        this(backend, gpuRuntime, progressScheduler(), new RenderBudget().openShare());
+    }
+
+    private static ScheduledExecutorService progressScheduler() {
+        return Executors.newSingleThreadScheduledExecutor(daemonThreadFactory("fractal-progress"));
     }
 
     FractalRenderService(RenderBackend backend, ScheduledExecutorService progressScheduler) {
-        this(backend, GpuRuntimeFactory.createDefault(), progressScheduler);
+        this(backend, GpuRuntimeFactory.createDefault(), progressScheduler, new RenderBudget().openShare());
     }
 
     private FractalRenderService(
             RenderBackend backend,
             GpuRuntime gpuRuntime,
-            ScheduledExecutorService progressScheduler
+            ScheduledExecutorService progressScheduler,
+            RenderBudget.Share share
     ) {
         coordinator = Executors.newSingleThreadExecutor(daemonThreadFactory("fractal-render"));
         this.progressScheduler = Objects.requireNonNull(progressScheduler);
         this.backend = Objects.requireNonNull(backend);
         this.gpuRuntime = Objects.requireNonNull(gpuRuntime);
+        this.share = Objects.requireNonNull(share);
+    }
+
+    /** The view's part of the render budget, for its other calculation work; closed with this service. */
+    public RenderBudget.Share share() {
+        return share;
     }
 
     /**
@@ -384,7 +406,11 @@ public final class FractalRenderService implements AutoCloseable {
         try {
             backend.close();
         } finally {
-            gpuRuntime.close();
+            try {
+                gpuRuntime.close();
+            } finally {
+                share.close();
+            }
         }
     }
 

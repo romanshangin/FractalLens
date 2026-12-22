@@ -76,6 +76,32 @@ class AntialiasSampleCacheTest {
         assertTrue(cache.contains(3));
     }
 
+    @Test
+    void aLimitBelowTheContentsDiscardsThemAsRejectedAndAcceptsNewSamples() {
+        var coloring = new SmoothPaletteColoring(PalettePreset.ICE.palette(), 0.02, 0.0);
+        AntialiasSampleCache cache = new AntialiasSampleCache();
+        for (int pixel = 1; pixel <= 40; pixel++) cache.put(pixel, samples(pixel, 4), coloring);
+        var before = cache.snapshotFor(coloring);
+        long rejections = cache.rejections();
+
+        cache.limitBytes(cache.usedBytes());
+        assertEquals(40, cache.size(), "Contents within the limit stay");
+        assertFalse(cache.dropped());
+        long limit = cache.usedBytes() - 1;
+        cache.limitBytes(limit);
+        assertEquals(limit, cache.maxBytes());
+        assertEquals(0, cache.usedBytes(), "Copying a part would block the FX thread");
+        assertTrue(cache.dropped(), "The samples must be reported as missing");
+        assertTrue(cache.rejections() > rejections, "A pass in progress must not vouch for the excess");
+        assertEquals(40, before.size(), "A snapshot in use keeps its samples");
+
+        cache.put(40, samples(40, 4), coloring);
+        assertTrue(cache.contains(40));
+        cache.limitBytes(0);
+        assertEquals(0, cache.size());
+        assertEquals(0, cache.usedBytes());
+    }
+
     /** The smallest budget that holds the first {@code kept} of {@code kept + 1} pixels. */
     private static long budgetHolding(int kept, int phases) {
         var coloring = new SmoothPaletteColoring(PalettePreset.ICE.palette(), 0.02, 0.0);

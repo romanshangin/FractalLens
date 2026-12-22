@@ -120,6 +120,18 @@ public final class MandelbrotPerturbationRenderBackend implements RenderBackend 
         });
     }
 
+    /** Calculates on {@code workers}, which run {@code workerCount} tasks at once, and shuts them down on close. */
+    MandelbrotPerturbationRenderBackend(ExecutorService workers, int workerCount) {
+        this.workers = Objects.requireNonNull(workers);
+        this.workerCount = workerCount;
+        diagnosticsCompleted = ignored -> {};
+        referenceCache = new ReferenceOrbitCache(DEFAULT_REFERENCE_CACHE_BYTES);
+        blaEnabled = true;
+    }
+
+    /** Changes the reference cache limit, evicting the least recently used orbits above it. */
+    void limitReferenceCache(long bytes) { referenceCache.limit(bytes); }
+
     @Override
     public boolean supports(RenderJob job) {
         Objects.requireNonNull(job);
@@ -193,12 +205,13 @@ public final class MandelbrotPerturbationRenderBackend implements RenderBackend 
         LongAdder highPrecisionFallbackPixels = new LongAdder();
         java.util.concurrent.ConcurrentLinkedQueue<Long> tileTimes =
                 new java.util.concurrent.ConcurrentLinkedQueue<>();
-        List<Callable<Void>> workerTasks = new ArrayList<>(workerTaskCount);
+        List<Callable<Void>> workerTasks = new ArrayList<>(queuedTiles.size());
 
-        for (int worker = 0; worker < workerTaskCount; worker++) {
+        // One task per tile, so workers shared with another view can alternate between both.
+        for (int task = 0; task < queuedTiles.size(); task++) {
             workerTasks.add(() -> {
                 RenderRegion tile;
-                while (!cancelled.getAsBoolean() && (tile = tileQueue.poll()) != null) {
+                if (!cancelled.getAsBoolean() && (tile = tileQueue.poll()) != null) {
                     long tileStarted = System.nanoTime();
                     boolean complete = calculateTile(
                             frame, deltas, referencePool, tile, cancelled,
@@ -1917,7 +1930,7 @@ public final class MandelbrotPerturbationRenderBackend implements RenderBackend 
      * precision, and iteration limit match exactly; cancelled work is never retained.
      */
     private static final class ReferenceOrbitCache {
-        private final long capacityBytes;
+        private long capacityBytes;
         private final LinkedHashMap<ReferenceOrbitKey, ReferenceOrbit> entries =
                 new LinkedHashMap<>(16, 0.75f, true);
         private long bytes;
@@ -1950,16 +1963,25 @@ public final class MandelbrotPerturbationRenderBackend implements RenderBackend 
                 if (entryBytes > capacityBytes) {
                     return created;
                 }
-                while (bytes + entryBytes > capacityBytes && !entries.isEmpty()) {
-                    Map.Entry<ReferenceOrbitKey, ReferenceOrbit> eldest =
-                            entries.entrySet().iterator().next();
-                    bytes -= eldest.getValue().retainedBytes();
-                    entries.remove(eldest.getKey());
-                }
+                evictTo(capacityBytes - entryBytes);
                 entries.put(key, created);
                 bytes += entryBytes;
             }
             return created;
+        }
+
+        synchronized void limit(long capacityBytes) {
+            this.capacityBytes = capacityBytes;
+            evictTo(capacityBytes);
+        }
+
+        private void evictTo(long limit) {
+            while (bytes > limit && !entries.isEmpty()) {
+                Map.Entry<ReferenceOrbitKey, ReferenceOrbit> eldest =
+                        entries.entrySet().iterator().next();
+                bytes -= eldest.getValue().retainedBytes();
+                entries.remove(eldest.getKey());
+            }
         }
 
         synchronized int size() { return entries.size(); }

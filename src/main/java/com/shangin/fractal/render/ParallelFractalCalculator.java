@@ -51,6 +51,12 @@ public final class ParallelFractalCalculator implements AutoCloseable {
                 daemonThreadFactory("fractal-worker"));
     }
 
+    /** Calculates on {@code workers}, one task per tile, and shuts them down on close. */
+    ParallelFractalCalculator(ExecutorService workers) {
+        this.workers = Objects.requireNonNull(workers);
+        tileSize = DEFAULT_TILE_SIZE;
+    }
+
     private static int defaultWorkerCount() {
         return Math.max(1, Runtime.getRuntime().availableProcessors() - 1);
     }

@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
@@ -20,7 +21,6 @@ import java.util.function.Consumer;
 public final class JuliaDeepZoomRenderBackend implements RenderBackend {
     private static final BigDecimal FOUR = BigDecimal.valueOf(4);
     private static final BigDecimal TWO = BigDecimal.valueOf(2);
-    private final int workerCount;
     private final ExecutorService workers;
 
     public JuliaDeepZoomRenderBackend() {
@@ -29,13 +29,17 @@ public final class JuliaDeepZoomRenderBackend implements RenderBackend {
 
     JuliaDeepZoomRenderBackend(int workerCount) {
         if (workerCount < 1) throw new IllegalArgumentException("Worker count must be positive");
-        this.workerCount = workerCount;
         AtomicInteger sequence = new AtomicInteger();
         workers = RenderDiagnostics.workerPool(workerCount, runnable -> {
             Thread thread = new Thread(runnable, "julia-deep-" + sequence.incrementAndGet());
             thread.setDaemon(true);
             return thread;
         });
+    }
+
+    /** Calculates on {@code workers} and shuts them down on close. */
+    JuliaDeepZoomRenderBackend(ExecutorService workers) {
+        this.workers = Objects.requireNonNull(workers);
     }
 
     @Override
@@ -99,10 +103,11 @@ public final class JuliaDeepZoomRenderBackend implements RenderBackend {
         }
         ConcurrentLinkedQueue<Long> times = new ConcurrentLinkedQueue<>();
         List<Callable<Void>> tasks = new ArrayList<>();
-        for (int worker = 0, count = Math.min(workerCount, queue.size()); worker < count; worker++) {
+        // One task per tile, so workers shared with another view can alternate between both.
+        for (int task = 0, count = queue.size(); task < count; task++) {
             tasks.add(() -> {
                 RenderRegion tile;
-                while (!cancelled.getAsBoolean() && !Thread.currentThread().isInterrupted()
+                if (!cancelled.getAsBoolean() && !Thread.currentThread().isInterrupted()
                         && (tile = queue.poll()) != null) {
                     long started = System.nanoTime();
                     for (RenderRegion span : frame.validity().missingRowSpans(tile, cancelled)) {

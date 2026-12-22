@@ -10,7 +10,6 @@ import com.shangin.fractal.formula.FractalSample;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Objects;
-import java.util.stream.IntStream;
 
 /**
  * Bounded, palette-independent storage for supersampled display pixels.
@@ -46,7 +45,7 @@ public final class AntialiasSampleCache {
     private static final int MIN_TABLE_CAPACITY = 32;
     private static final int[] LINEAR_TO_SRGB = createSrgbLookup();
 
-    private final long maxBytes;
+    private volatile long maxBytes;
     private Storage storage = Storage.EMPTY;
     /** Open addressing from pixel to entry index plus one; zero is empty. */
     private int[] table = new int[0];
@@ -66,6 +65,35 @@ public final class AntialiasSampleCache {
             throw new IllegalArgumentException("Cache limit cannot be negative");
         }
         this.maxBytes = maxBytes;
+    }
+
+    /**
+     * Changes the limit in constant time, so the FX thread may call it: contents above a
+     * smaller limit are {@linkplain #discard discarded} whole instead of being copied.
+     */
+    public synchronized void limitBytes(long maxBytes) {
+        if (maxBytes < 0) throw new IllegalArgumentException("Cache limit cannot be negative");
+        this.maxBytes = maxBytes;
+        if (usedBytes() <= maxBytes) return;
+        if (live == 0) {
+            storage = Storage.EMPTY;
+            table = new int[0];
+        } else {
+            discard(cachedColorScale);
+        }
+    }
+
+    /**
+     * Releases every sample of {@code colorScale} and reports them as {@link #dropped}, as
+     * if the budget had rejected them. The cache stays bound to that scale, so adding samples
+     * of it does not clear the report as a new scale would. Snapshots already taken keep
+     * their samples.
+     */
+    public synchronized void discard(double colorScale) {
+        clear();
+        cachedColorScale = colorScale;
+        dropped = true;
+        rejections++;
     }
 
     public synchronized void put(
@@ -763,9 +791,15 @@ public final class AntialiasSampleCache {
         }
 
         public void recolorInto(int[] colors, SmoothColorLookup lookup) {
-            IntStream.range(0, indices.length).parallel().forEach(i -> {
-                int index = indices[i];
-                colors[storage.pixels[index]] = storage.color(index, lookup);
+            recolorInto(colors, lookup, ParallelRanges.COMMON_POOL);
+        }
+
+        public void recolorInto(int[] colors, SmoothColorLookup lookup, ParallelRanges ranges) {
+            ranges.run(indices.length, (from, to) -> {
+                for (int i = from; i < to; i++) {
+                    int index = indices[i];
+                    colors[storage.pixels[index]] = storage.color(index, lookup);
+                }
             });
         }
 

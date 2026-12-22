@@ -36,6 +36,11 @@ public final class JuliaCpuPreview implements AutoCloseable {
         this(new DirectDoubleRenderBackend());
     }
 
+    /** Calculates on the workers of {@code share}. */
+    public static JuliaCpuPreview on(RenderBudget.Share share) {
+        return new JuliaCpuPreview(new DirectDoubleRenderBackend(new ParallelFractalCalculator(share.newExecutor())));
+    }
+
     /** Uses {@code backend} for the samples and closes it with this preview. */
     public JuliaCpuPreview(RenderBackend backend) {
         this.backend = Objects.requireNonNull(backend);

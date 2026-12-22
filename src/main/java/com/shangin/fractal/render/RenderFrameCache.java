@@ -23,7 +23,7 @@ public final class RenderFrameCache {
     private static final long APPROXIMATE_BYTES_PER_PIXEL =
             Integer.BYTES + 2L * Double.BYTES + 1L + 1L;
 
-    private final long maxBytes;
+    private long maxBytes;
     private final Deque<Entry> entries = new ArrayDeque<>();
     private long cachedBytes;
 
@@ -36,6 +36,14 @@ public final class RenderFrameCache {
             throw new IllegalArgumentException("Frame cache budget must be positive");
         }
         this.maxBytes = maxBytes;
+    }
+
+    /** Changes the budget; a smaller one drops AA samples first, then the oldest frames. */
+    public void limitBytes(long maxBytes) {
+        if (maxBytes < 1) throw new IllegalArgumentException("Frame cache budget must be positive");
+        this.maxBytes = maxBytes;
+        dropSamplesFor(0, null);
+        while (cachedBytes > maxBytes) cachedBytes -= entries.removeLast().bytes();
     }
 
     /** Adds a completed frame, replacing the older entry for the same request. */

@@ -2,15 +2,16 @@
 
 Protocol, single-view control and numeric limits for the
 [comparison mode](../ROADMAP.md#comparison-mode). The limits apply to the future
-two-view implementation. Comparison mode does not exist yet.
+two-view implementation. Comparison mode does not exist yet, but views can already
+share the [worker and cache budget](#shared-budget) it needs.
 
 ## Workload
 
 [`ComparisonBudgetBenchmark`](../src/main/java/com/shangin/fractal/ui/ComparisonBudgetBenchmark.java)
 opens production `FractalView` instances in one visible window and sends the same
 synthetic JavaFX gestures to every view in the same FX task. One view measures the
-control. Two unmodified views side by side measure what happens without a shared
-budget. Rendering uses the CPU with a 4 GiB maximum heap.
+control. Two views side by side share one budget. The [first results](#results-on-the-development-mac)
+measured two unmodified views without it, before the budget existed. Rendering uses the CPU with a 4 GiB maximum heap.
 
 | View | Scene | Iterations | Display quality |
 | --- | --- | --- | --- |
@@ -146,6 +147,60 @@ What this shows:
 - Unshared pools already keep most steps near 2×. The first target pixels of
   `mandelbrot` after an interrupted zoom are the exception.
 - All calculation threads exited within 18 ms of closing the views.
+
+## Shared budget
+
+[`RenderBudget`](../src/main/java/com/shangin/fractal/render/RenderBudget.java) holds the
+`P - 1` workers. Each view opens a share, which its `FractalRenderService` owns and closes.
+A view that is not given a share creates a budget of its own, so the application with its
+single view uses the same code.
+
+- Base, deep zoom, antialiasing, coloring and CPU Julia preview work runs on the shared
+  workers. A free worker takes the next task of the view with the fewest running tasks.
+  Tasks are single tiles and are not preempted.
+- Navigation previews of all views take turns on one thread outside the workers.
+- `n` open views each use `1/n` of the frame, antialiasing, histogram and reference orbit
+  cache limits. Opening a view evicts what no longer fits from the others, and closing one
+  raises their limits again. Antialiasing and histogram samples above the new limit are
+  discarded whole, because copying a part would block the FX thread. The antialiasing on
+  screen stays, and the next palette change samples it again.
+- The optional GPU Mandelbrot backend keeps its own host threads and is not covered.
+- Admission, refusal and pausing are not implemented yet.
+
+### Shared budget results
+
+Measured on 2026-12-21 (UTC-6) on the same Mac and power setup, nominal thermal state
+before and after each process, in one campaign with its own controls. The build is `c763a0e`
+with the shared budget added, before review changed how caches shrink and how finished
+coloring leaves the queue. This is a short check: only 860×960, one timing process of
+seven trials per configuration, so p95 is the slowest trial. It does not replace the
+[comparison acceptance](../ROADMAP.md#comparison-acceptance).
+
+| Pair | View | Step | Target alone | Target together | Complete alone | Complete together |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `mandelbrot` + `julia` | `mandelbrot` | `pinch-in` | 302 | 560 (1.85×) | 2334 | 4513 (1.93×) |
+| `mandelbrot` + `julia` | `mandelbrot` | `drag` | 188 | 276 (1.47×) | 289 | 490 (1.69×) |
+| `mandelbrot` + `julia` | `mandelbrot` | `zoom-then-drag` | 247 | 546 (2.21×) | 3169 | 5740 (1.81×) |
+| `mandelbrot` + `julia` | `julia` | `pinch-in` | 45 | 44 (0.99×) | 2529 | 4512 (1.78×) |
+| `mandelbrot` + `julia` | `julia` | `drag` | 121 | 188 (1.56×) | 1157 | 918 (0.79×) |
+| `mandelbrot` + `julia` | `julia` | `zoom-then-drag` | 80 | 77 (0.97×) | 3083 | 5597 (1.82×) |
+| `deep` + `julia` | `deep` | `pinch-in` | 50 | 58 (1.17×) | 3963 | 6173 (1.56×) |
+| `deep` + `julia` | `deep` | `drag` | 51 | 135 (2.62×) | 709 | 1245 (1.76×) |
+| `deep` + `julia` | `deep` | `zoom-then-drag` | 43 | 84 (1.96×) | 3758 | 6560 (1.75×) |
+| `deep` + `julia` | `julia` | `pinch-in` | 45 | 41 (0.93×) | 2529 | 4674 (1.85×) |
+| `deep` + `julia` | `julia` | `drag` | 121 | 135 (1.11×) | 1157 | 1262 (1.09×) |
+| `deep` + `julia` | `julia` | `zoom-then-drag` | 80 | 84 (1.05×) | 3083 | 5768 (1.87×) |
+
+Two views peaked at 13 runnable threads (limit 14), 690 MB of live heap (limit 1024 MiB)
+and 3876 MB of resident memory (limit 4608 MiB). First visible change stayed below 8.1 ms.
+
+One limit is missed: `deep` / `drag` next to `julia` reaches 2.62× its control for target
+pixels, above 2.5×. The recorded timeline attributes it to the JavaFX thread, not to the
+workers. Both releases arrive in one FX task. In a representative trial `deep` had
+its pixels ready after 50 ms, then `julia` moved its cached antialiasing samples on the FX
+thread for 70 ms, and both frames became visible in the pulse after that. `julia` alone
+spends about 85 ms there too. The sample move predates the shared budget. It has to
+leave the FX thread before the comparison can meet this limit.
 
 ## Limits
 

@@ -1282,6 +1282,89 @@ class InteractiveAntialiasServiceTest {
         }
     }
 
+    @Test
+    void openingAnotherViewKeepsTheSamplesThatFitAndClosingItRestoresTheLimit() throws Exception {
+        RenderFrame frame = mandelbrotFrame();
+        var ice = new SmoothPaletteColoring(PalettePreset.ICE.palette());
+        int[] direct;
+        try (var service = new InteractiveAntialiasService()) {
+            direct = refinePublished(service, frame, ice);
+        }
+        var budget = new com.shangin.fractal.render.RenderBudget(2);
+        try (var share = budget.openShare(); var service = InteractiveAntialiasService.on(share)) {
+            assertArrayEquals(direct, refinePublished(service, frame, ice), "Shared workers publish the same pixels");
+            try (var other = budget.openShare(); var second = InteractiveAntialiasService.on(other)) {
+                assertFalse(service.missesCandidates(frame, ice, false), "Samples within half the limit stay");
+                assertArrayEquals(direct, refinePublished(second, frame, ice));
+                assertArrayEquals(direct, service.recolorCached(frame, ice));
+            }
+            assertArrayEquals(direct, service.recolorCached(frame, ice));
+        }
+    }
+
+    @Test
+    void restoredSamplesAboveTheLimitAreDiscardedAndSampledAgain() throws Exception {
+        RenderFrame frame = mandelbrotFrame();
+        var ice = new SmoothPaletteColoring(PalettePreset.ICE.palette());
+        int[] direct;
+        AntialiasSampleCache.Retained retained;
+        try (var service = new InteractiveAntialiasService()) {
+            direct = refinePublished(service, frame, ice);
+            retained = service.retainSamples(frame);
+        }
+        var cache = new AntialiasSampleCache(retained.bytes() - 1);
+        try (var service = new InteractiveAntialiasService(cache, true)) {
+            service.restoreSamples(frame, retained);
+            assertEquals(0, cache.size());
+            assertTrue(service.missesCandidates(frame, ice, false), "Discarded samples must be reported as missing");
+            assertNull(service.retainSamples(frame), "An incomplete empty set must not be retained as complete");
+            assertArrayEquals(direct, refinePublished(service, frame, ice));
+            assertTrue(service.lastProfile().samples() > 0);
+        }
+    }
+
+    @Test
+    void discardedSamplesStayMissingThroughAPassThatReusesPixels() throws Exception {
+        RenderFrame frame = mandelbrotFrame();
+        var ice = new SmoothPaletteColoring(PalettePreset.ICE.palette());
+        var fire = new SmoothPaletteColoring(PalettePreset.FIRE.palette(),
+                SmoothPaletteColoring.DEFAULT_COLOR_SCALE, 0.7);
+        int width = frame.samplePlane().width(), height = frame.samplePlane().height();
+        int[] directIce;
+        int[] directFire;
+        AntialiasSampleCache.Retained retained;
+        try (var service = new InteractiveAntialiasService()) {
+            directFire = refinePublished(service, frame, fire);
+            directIce = refinePublished(service, frame, ice);
+            retained = service.retainSamples(frame);
+        }
+        for (boolean restored : new boolean[]{false, true}) {
+            var cache = new AntialiasSampleCache(restored ? 1 : AntialiasSampleCache.DEFAULT_MAX_BYTES);
+            try (var service = new InteractiveAntialiasService(cache, true)) {
+                if (restored) {
+                    service.restoreSamples(frame, retained);
+                } else {
+                    refineWholeFrame(service, frame, ice);
+                    cache.limitBytes(1);
+                }
+                cache.limitBytes(AntialiasSampleCache.DEFAULT_MAX_BYTES);
+                assertEquals(0, cache.size());
+
+                var upperHalf = new ValidityMask(width, height);
+                upperHalf.markReady(new RenderRegion(0, 0, width, height / 2));
+                refineWith(service, frame, ice, new RefinedPixelSnapshot(width, height, directIce, upperHalf));
+                assertTrue(cache.size() > 0 && cache.size() < retained.size(), "The pass must restore only a part");
+                assertTrue(service.missesCandidates(frame, fire, false),
+                        "The reused pixels still lack samples, restored=" + restored);
+                assertTrue(service.retainSamples(frame).dropped());
+
+                assertArrayEquals(directFire, refinePublished(service, frame, fire));
+                assertFalse(service.missesCandidates(frame, fire, false), "A pass skipping nothing completes them");
+                assertArrayEquals(directIce, service.recolorCached(frame, ice));
+            }
+        }
+    }
+
     /** Runs a whole-frame pass and assembles its published tiles. */
     private static int[] refinePublished(InteractiveAntialiasService service, RenderFrame frame,
                                          SmoothPaletteColoring coloring) throws Exception {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure the comparison-mode workload: each view alone, then unmodified views side by side."""
+"""Measure the comparison-mode workload: each view alone, then two views side by side on one shared budget."""
 import argparse
 import fcntl
 import json
