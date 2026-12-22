@@ -9,11 +9,13 @@ import com.shangin.fractal.gpu.PaletteRecolorTiming;
 import com.shangin.fractal.coloring.SmoothColorLookup;
 import com.shangin.fractal.render.FractalCalculator;
 import com.shangin.fractal.render.SamplePlane;
+import com.shangin.fractal.render.RenderBudget;
 import com.shangin.fractal.render.RenderFrame;
 import com.shangin.fractal.render.RenderGrid;
 import com.shangin.fractal.render.RenderRegion;
 import com.shangin.fractal.render.RefinedPixelSnapshot;
 import com.shangin.fractal.render.AntialiasSampleCache;
+import com.shangin.fractal.render.ParallelRanges;
 import com.shangin.fractal.render.PixelShift;
 import com.shangin.fractal.render.BaseColorPhaseCache;
 import com.shangin.fractal.render.PreciseFractalSampler;
@@ -32,7 +34,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import java.util.stream.IntStream;
 
 /**
  * Runs a cancellable, candidate-only antialiasing pass after the interactive
@@ -56,6 +57,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
     /** Samples and distance tests of histogram passes on {@link #cachedFrame}, which follow its pans. */
     private final HistogramSampleStore histogramSamples = new HistogramSampleStore(HistogramSampleStore.DEFAULT_MAX_BYTES);
     private final boolean profiling;
+    private final ParallelRanges ranges;
     private RenderFrame cachedFrame;
     /**
      * Samples of {@link #cachedFrame} restored from frame retention and not yet admitted
@@ -104,6 +106,19 @@ public final class InteractiveAntialiasService implements AutoCloseable {
         return new InteractiveAntialiasService(sampleCache, Boolean.getBoolean("fractal.aa.profile"));
     }
 
+    /** Runs on the workers of {@code share} and keeps each cache within the view's part of its limit. */
+    public static InteractiveAntialiasService on(RenderBudget.Share share) {
+        var service = on(share, new AntialiasSampleCache());
+        share.onViewsChanged(service::limitCaches);
+        return service;
+    }
+
+    /** Runs on the workers of {@code share} with a caller-sized sample cache, whose limit stays fixed. */
+    public static InteractiveAntialiasService on(RenderBudget.Share share, AntialiasSampleCache sampleCache) {
+        return new InteractiveAntialiasService(sampleCache, Boolean.getBoolean("fractal.aa.profile"),
+                share.newExecutor(), share.ranges());
+    }
+
     InteractiveAntialiasService(AntialiasSampleCache sampleCache) {
         this(sampleCache, false);
     }
@@ -113,10 +128,37 @@ public final class InteractiveAntialiasService implements AutoCloseable {
     }
 
     InteractiveAntialiasService(AntialiasSampleCache sampleCache, boolean profiling, int workerCount) {
-        if (workerCount < 1) throw new IllegalArgumentException("Positive worker count required");
+        this(sampleCache, profiling, newWorkers(workerCount), ParallelRanges.COMMON_POOL);
+    }
+
+    private InteractiveAntialiasService(AntialiasSampleCache sampleCache, boolean profiling,
+                                        ExecutorService workers, ParallelRanges ranges) {
         this.sampleCache = Objects.requireNonNull(sampleCache);
         this.profiling = profiling;
-        workers = Executors.newFixedThreadPool(workerCount, daemonThreadFactory("fractal-aa-worker"));
+        this.workers = workers;
+        this.ranges = ranges;
+    }
+
+    private static ExecutorService newWorkers(int workerCount) {
+        if (workerCount < 1) throw new IllegalArgumentException("Positive worker count required");
+        return Executors.newFixedThreadPool(workerCount, daemonThreadFactory("fractal-aa-worker"));
+    }
+
+    private synchronized void limitCaches(int views) {
+        sampleCache.limitBytes(AntialiasSampleCache.DEFAULT_MAX_BYTES / views);
+        histogramSamples.limitBytes(HistogramSampleStore.DEFAULT_MAX_BYTES / views);
+        boundPendingSamples();
+    }
+
+    /**
+     * Discards restored samples that alone exceed the cache limit; admitting a part of them
+     * would copy it on the FX thread. Caller owns this service's monitor.
+     */
+    private void boundPendingSamples() {
+        if (pendingSamples != null && pendingSamples.bytes() > sampleCache.maxBytes()) {
+            sampleCache.discard(pendingSamples.colorScale());
+            pendingSamples = null;
+        }
     }
 
     public Profile lastProfile() { return lastProfile; }
@@ -225,7 +267,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
                     : null;
             if (coloring instanceof SmoothPaletteColoring smooth) {
                 baseColors = new int[data.size()];
-                basePhases(frame, smooth).recolorInto(baseColors, lookup);
+                basePhases(frame, smooth).recolorInto(baseColors, lookup, ranges);
             } else {
                 baseColors = AdaptivePngExportService.colorBaseFrame(data, coloring);
             }
@@ -259,7 +301,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
             BitSet cachedPixels = retained.pixelMask();
             // Keep retained AA colors separate: candidate detection must still see base-only colors.
             int[] cachedColors = retained.size() == 0 ? null : new int[data.size()];
-            if (cachedColors != null) retained.recolorInto(cachedColors, lookup);
+            if (cachedColors != null) retained.recolorInto(cachedColors, lookup, ranges);
             if (profiling) profile.cachePreparationNanos = System.nanoTime() - cacheStarted;
             // Built on first use: a pass served entirely from cached samples needs no reference orbit.
             LazyPreciseSampler preciseSampler = deepZoom
@@ -529,16 +571,19 @@ public final class InteractiveAntialiasService implements AutoCloseable {
             BaseColorPhaseCache phases = basePhases(frame, smooth);
             SmoothColorLookup lookup = recolorLookup.get();
             lookup.update(smooth);
-            phases.recolorInto(colors, lookup);
-            aaSnapshot(frame, smooth).recolorInto(colors, lookup);
+            phases.recolorInto(colors, lookup, ranges);
+            aaSnapshot(frame, smooth).recolorInto(colors, lookup, ranges);
             return;
         }
 
-        IntStream.range(0, data.size()).parallel().forEach(index ->
+        ranges.run(data.size(), (from, to) -> {
+            for (int index = from; index < to; index++) {
                 colors[index] = coloring.color(
                         data.iterations(index), data.smoothIterations(index),
                         data.escaped(index), data.maxIterations(),
-                        data.orbitTrapDistance(index)));
+                        data.orbitTrapDistance(index));
+            }
+        });
     }
 
     /** Same base + AA operation through the optional GPU backend, with complete CPU timing. */
@@ -562,7 +607,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
         BaseColorPhaseCache phases = basePhases(frame, smooth);
         AntialiasSampleCache.Snapshot aa = aaSnapshot(frame, smooth);
         long prepared = System.nanoTime();
-        PaletteRecolorTiming timing = backend.recolor(phases, aa, smooth, colors);
+        PaletteRecolorTiming timing = backend.recolor(phases, aa, smooth, colors, ranges);
         return timing.withPreparation(prepared - started, System.nanoTime() - started);
     }
 
@@ -723,6 +768,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
         completeThreshold = retained.completeThreshold();
         completeColorScale = retained.colorScale();
         samplesCoverCompleteness = true;
+        boundPendingSamples();
     }
 
     /** Creates the deep reference orbit once, when the first candidate needs new samples. */
@@ -756,7 +802,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
                 return basePhaseCache;
             }
         }
-        BaseColorPhaseCache created = BaseColorPhaseCache.create(frame.samplePlane(), coloring);
+        BaseColorPhaseCache created = BaseColorPhaseCache.create(frame.samplePlane(), coloring, ranges);
         synchronized (this) {
             basePhaseFrame = frame;
             basePhaseCache = created;

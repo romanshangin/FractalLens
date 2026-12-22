@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -33,6 +34,8 @@ public final class WidePreviewService implements AutoCloseable {
     });
     private final Executor callbacks;
     private final Supplier<RenderBackend> backendFactory;
+    /** Shared with the previews of other views; held for one work slice at a time. */
+    private final Semaphore permit;
     private final AtomicLong generation = new AtomicLong();
     private final AtomicReference<Publication> publication = new AtomicReference<>();
     private final AtomicBoolean publicationQueued = new AtomicBoolean();
@@ -45,14 +48,28 @@ public final class WidePreviewService implements AutoCloseable {
     private int reserveIterations;
 
     public WidePreviewService(Executor callbacks) {
+        this(callbacks, new Semaphore(1));
+    }
+
+    /** Takes turns with the previews of the other views in the budget of {@code share}. */
+    public WidePreviewService(Executor callbacks, RenderBudget.Share share) {
+        this(callbacks, share.previewPermit());
+    }
+
+    private WidePreviewService(Executor callbacks, Semaphore permit) {
         this(callbacks, () -> new PrecisionSelectingRenderBackend(
                 new DirectDoubleRenderBackend(new ParallelFractalCalculator(WidePreviewSettings.WORKERS)),
                 new PrecisionSelectingRenderBackend(
                         new MandelbrotPerturbationRenderBackend(WidePreviewSettings.WORKERS, ignored -> {}, WidePreviewSettings.REFERENCE_CACHE_BYTES),
-                        new JuliaDeepZoomRenderBackend(WidePreviewSettings.WORKERS))));
+                        new JuliaDeepZoomRenderBackend(WidePreviewSettings.WORKERS))), permit);
     }
 
     WidePreviewService(Executor callbacks, Supplier<RenderBackend> backendFactory) {
+        this(callbacks, backendFactory, new Semaphore(1));
+    }
+
+    WidePreviewService(Executor callbacks, Supplier<RenderBackend> backendFactory, Semaphore permit) {
+        this.permit = Objects.requireNonNull(permit);
         this.callbacks = Objects.requireNonNull(callbacks);
         this.backendFactory = Objects.requireNonNull(backendFactory);
     }
@@ -110,7 +127,13 @@ public final class WidePreviewService implements AutoCloseable {
                     return;
                 }
             }
-            calculate(work);
+            // The coordinator is never interrupted, and other holders stop within one work slice.
+            permit.acquireUninterruptibly();
+            try {
+                calculate(work);
+            } finally {
+                permit.release();
+            }
         }
     }
 
@@ -162,7 +185,9 @@ public final class WidePreviewService implements AutoCloseable {
                         throw new IllegalStateException("Preview backend returned without progress");
                     // Visible work cancels this generation. Otherwise the application is still
                     // idle and this same backend can continue with its reference caches intact.
-                    Thread.yield();
+                    // A fair permit lets a waiting preview of another view run its slice first.
+                    permit.release();
+                    permit.acquireUninterruptibly();
                 }
             }
         } catch (InterruptedException interrupted) {

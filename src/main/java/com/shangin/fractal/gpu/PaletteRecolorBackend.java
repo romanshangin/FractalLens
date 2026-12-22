@@ -5,6 +5,7 @@ import com.shangin.fractal.coloring.SmoothColorLookup;
 import com.shangin.fractal.coloring.SmoothPaletteColoring;
 import com.shangin.fractal.render.AntialiasSampleCache;
 import com.shangin.fractal.render.BaseColorPhaseCache;
+import com.shangin.fractal.render.ParallelRanges;
 import java.util.Objects;
 
 /** Opt-in palette backend; the portable baseline retains its parallel loops and one lookup. */
@@ -25,6 +26,14 @@ public final class PaletteRecolorBackend {
     public PaletteRecolorTiming recolor(BaseColorPhaseCache base, AntialiasSampleCache.Snapshot aa,
                                         SmoothPaletteColoring coloring, int[] colors)
             throws InterruptedException {
+        return recolor(base, aa, coloring, colors, ParallelRanges.COMMON_POOL);
+    }
+
+    /** Runs the CPU path, also as the GPU fallback, on {@code ranges}. */
+    public PaletteRecolorTiming recolor(BaseColorPhaseCache base, AntialiasSampleCache.Snapshot aa,
+                                        SmoothPaletteColoring coloring, int[] colors, ParallelRanges ranges)
+            throws InterruptedException {
+        Objects.requireNonNull(ranges);
         Objects.requireNonNull(base);
         Objects.requireNonNull(aa);
         Objects.requireNonNull(coloring);
@@ -39,8 +48,8 @@ public final class PaletteRecolorBackend {
             SmoothColorLookup table = lookup.get();
             table.update(coloring);
             long ready = System.nanoTime();
-            base.recolorInto(colors, table);
-            aa.recolorInto(colors, table);
+            base.recolorInto(colors, table, ranges);
+            aa.recolorInto(colors, table, ranges);
             long done = System.nanoTime();
             return PaletteRecolorTiming.cpu(ready - prepare, done - ready, done - start);
         };

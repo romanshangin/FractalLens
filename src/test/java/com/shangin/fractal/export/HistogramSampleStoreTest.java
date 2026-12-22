@@ -47,6 +47,23 @@ class HistogramSampleStoreTest {
     }
 
     @Test
+    void aSmallerBudgetReleasesValuesWithoutDisturbingAPassInProgress() {
+        HistogramSampleStore store = new HistogramSampleStore(Long.MAX_VALUE);
+        store.bind(WIDTH, HEIGHT, 100);
+        HistogramSampleStore.View view = store.view();
+        store.commit(view, batch(0));
+        store.limitBytes(store.bytes());
+        assertTrue(store.view().hasSamples(0), "Values within the budget stay");
+
+        store.limitBytes(store.bytes() - 1);
+        assertNull(store.view());
+        assertEquals(0, store.bytes());
+        assertTrue(view.hasSamples(0), "The pass keeps reading the values it started with");
+        store.commit(view, batch(1));
+        assertEquals(0, store.bytes(), "Its later tiles are not charged to the released store");
+    }
+
+    @Test
     void aShiftReleasesTilesShiftedOutAndKeepsPartlyClippedTilesWhole() {
         HistogramSampleStore store = new HistogramSampleStore(Long.MAX_VALUE);
         store.bind(WIDTH, HEIGHT, 100);

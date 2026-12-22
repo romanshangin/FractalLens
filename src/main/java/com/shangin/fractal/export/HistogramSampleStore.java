@@ -60,7 +60,7 @@ final class HistogramSampleStore {
     /** Identifies moves, so a tile kept by several pixels is charged once per move. */
     private static final java.util.concurrent.atomic.AtomicLong MOVES = new java.util.concurrent.atomic.AtomicLong();
 
-    private final long maxBytes;
+    private long maxBytes;
     private int width;
     private int height;
     private int maxIterations;
@@ -80,6 +80,13 @@ final class HistogramSampleStore {
     HistogramSampleStore(long maxBytes) {
         if (maxBytes < 0) throw new IllegalArgumentException("Cache limit cannot be negative");
         this.maxBytes = maxBytes;
+    }
+
+    /** Changes the budget; values above a smaller one are dropped and sampled again when needed. */
+    void limitBytes(long maxBytes) {
+        if (maxBytes < 0) throw new IllegalArgumentException("Cache limit cannot be negative");
+        this.maxBytes = maxBytes;
+        if (bytes > maxBytes) clear();
     }
 
     /** Prepares storage for a frame of this size and iteration limit, clearing values of any other. */

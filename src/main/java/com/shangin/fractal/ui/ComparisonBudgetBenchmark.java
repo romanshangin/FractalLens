@@ -4,6 +4,8 @@ import com.shangin.fractal.app.FractalLauncher;
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.math.Viewport;
+import com.shangin.fractal.render.FractalRenderService;
+import com.shangin.fractal.render.RenderBudget;
 import com.shangin.fractal.scene.AntialiasSettings;
 import com.shangin.fractal.scene.ColoringSettings;
 import com.shangin.fractal.scene.FractalScene;
@@ -45,7 +47,8 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * Drives the comparison-mode workload: the production handlers of one {@link FractalView}
- * alone, or of several unmodified views side by side with the same gestures at the same time.
+ * alone, or of several views side by side with the same gestures at the same time. The views share one
+ * {@link RenderBudget}.
  * Input is synthetic JavaFX dispatch and times end at software publication and post-layout
  * boundaries, so hardware input delivery and panel scanout are excluded.
  */
@@ -104,8 +107,10 @@ public final class ComparisonBudgetBenchmark {
         this.stage = stage;
         String[] size = System.getProperty(PREFIX + "size", "600x760").split("x");
         HBox root = new HBox();
+        RenderBudget budget = new RenderBudget();
         for (String name : names) {
-            FractalView view = new FractalView(scene(name));
+            FractalView view = new FractalView(scene(name), true,
+                    new FractalRenderService(budget.openShare()));
             view.setMinSize(Integer.parseInt(size[0]), Integer.parseInt(size[1]));
             view.setPrefSize(Integer.parseInt(size[0]), Integer.parseInt(size[1]));
             view.setMaxSize(Integer.parseInt(size[0]), Integer.parseInt(size[1]));

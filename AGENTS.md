@@ -202,7 +202,7 @@ Preserve package boundaries; move responsibilities only for a clear reason.
 | `scene` | Immutable `FractalScene` and settings records, `FractalSceneJson`, `SceneHistory` (undo/redo) |
 | `formula` | `FractalFormula` implementations, presets, destinations, samples |
 | `math` | Coordinates/numeric types: `PreciseComplex`, `BigDecimal`-based `Viewport` |
-| `render` | CPU/deep-zoom rendering, reuse, progress publication: `FractalRenderService` (lifecycle, generations), `RenderBackend` implementations, `FrameReusePlanner`, `FrameReprojection`, `RenderGrid`/`RenderTarget` |
+| `render` | CPU/deep-zoom rendering, reuse, progress publication: `FractalRenderService` (lifecycle, generations), `RenderBackend` implementations, `RenderBudget` (workers and caches shared by views), `FrameReusePlanner`, `FrameReprojection`, `RenderGrid`/`RenderTarget` |
 | `config` | Iteration-limit policies (adaptive limit) |
 | `controller` | `FractalRenderController`: camera bridge, iteration policy, reuse, recoloring, `RenderStatus` |
 | `ui` | JavaFX presentation, input, menus, dialogs: `MainView`, `FractalView`, `FractalSurface`, AppKit wrappers (`Mac*`), FX-launched benchmark mains |

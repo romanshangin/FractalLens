@@ -91,16 +91,26 @@ public final class RenderDiagnostics {
         }, null), true);
     }
 
+    /** A task tracked by the calling request, or null when it collects no diagnostics. */
+    static <T> RunnableFuture<T> trackedTask(Callable<T> callable) {
+        var diagnostics = CURRENT.get();
+        return diagnostics == null ? null : diagnostics.new TrackedTask<>(callable, false);
+    }
+
+    static void submitted(Runnable command) {
+        if (command instanceof RenderDiagnostics.TrackedTask<?> task) task.submitted();
+    }
+
     /** Same fixed-pool policy; normal runs use the original JDK executor directly. */
     static ExecutorService workerPool(int workers, ThreadFactory factory) {
         if (!enabled()) return Executors.newFixedThreadPool(workers, factory);
         return new ThreadPoolExecutor(workers, workers, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(), factory) {
             @Override protected <T> RunnableFuture<T> newTaskFor(Callable<T> callable) {
-                var diagnostics = CURRENT.get();
-                return diagnostics == null ? super.newTaskFor(callable) : diagnostics.new TrackedTask<>(callable, false);
+                RunnableFuture<T> tracked = trackedTask(callable);
+                return tracked == null ? super.newTaskFor(callable) : tracked;
             }
             @Override public void execute(Runnable command) {
-                if (command instanceof RenderDiagnostics.TrackedTask<?> task) task.submitted();
+                submitted(command);
                 super.execute(command);
             }
         };

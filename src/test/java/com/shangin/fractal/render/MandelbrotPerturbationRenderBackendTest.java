@@ -225,6 +225,22 @@ class MandelbrotPerturbationRenderBackendTest {
     }
 
     @Test
+    void aSmallerReferenceLimitEvictsTheOldestOrbits() throws Exception {
+        FormulaDefinition formula = FormulaDefinition.forPreset(FractalPreset.MANDELBROT, OrbitTrap.NONE);
+        long orbitBytes = 5L * 501 * Double.BYTES;
+        try (var backend = new MandelbrotPerturbationRenderBackend(1, ignored -> {}, 2 * orbitBytes)) {
+            for (String real : new String[]{"0.5", "0.6"}) {
+                backend.render(RenderFrame.create(new RenderJob(formula, new Viewport(real, "0", "1e-80"),
+                        33, 25, 500)), () -> false, ignored -> {}, null);
+            }
+            assertEquals(2, backend.cachedReferenceCount());
+            backend.limitReferenceCache(2 * orbitBytes - 1);
+            assertEquals(1, backend.cachedReferenceCount());
+            assertEquals(orbitBytes, backend.cachedReferenceBytes());
+        }
+    }
+
+    @Test
     void zoomOutSchedulesExposedTilesBeforeTheReprojectedCenter() {
         RenderRegion previewCenter = new RenderRegion(32, 32, 64, 64);
         RenderJob job = new RenderJob(

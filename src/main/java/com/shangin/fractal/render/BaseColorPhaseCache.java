@@ -3,7 +3,7 @@ package com.shangin.fractal.render;
 import com.shangin.fractal.coloring.SmoothColorLookup;
 import com.shangin.fractal.coloring.SmoothPaletteColoring;
 
-import java.util.stream.IntStream;
+import java.util.function.IntConsumer;
 
 /** Compact palette-independent smooth phases for every base-frame pixel. */
 public final class BaseColorPhaseCache {
@@ -22,9 +22,17 @@ public final class BaseColorPhaseCache {
             SamplePlane data,
             SmoothPaletteColoring coloring
     ) {
+        return create(data, coloring, ParallelRanges.COMMON_POOL);
+    }
+
+    public static BaseColorPhaseCache create(
+            SamplePlane data,
+            SmoothPaletteColoring coloring,
+            ParallelRanges ranges
+    ) {
         short[] phases = new short[data.size()];
         long[] escaped = new long[(data.size() + Long.SIZE - 1) / Long.SIZE];
-        IntStream.range(0, escaped.length).parallel().forEach(wordIndex -> {
+        forEachWord(escaped.length, ranges, wordIndex -> {
             int from = wordIndex * Long.SIZE;
             int to = Math.min(data.size(), from + Long.SIZE);
             long ready = 0L;
@@ -38,6 +46,12 @@ public final class BaseColorPhaseCache {
             escaped[wordIndex] = ready;
         });
         return new BaseColorPhaseCache(phases, escaped, coloring.colorScale());
+    }
+
+    private static void forEachWord(int words, ParallelRanges ranges, IntConsumer body) {
+        ranges.run(words, (from, to) -> {
+            for (int word = from; word < to; word++) body.accept(word);
+        });
     }
 
     public boolean matches(SmoothPaletteColoring coloring) {
@@ -60,8 +74,12 @@ public final class BaseColorPhaseCache {
     }
 
     public void recolorInto(int[] colors, SmoothColorLookup lookup) {
+        recolorInto(colors, lookup, ParallelRanges.COMMON_POOL);
+    }
+
+    public void recolorInto(int[] colors, SmoothColorLookup lookup, ParallelRanges ranges) {
         int interior = lookup.interiorColor();
-        IntStream.range(0, escaped.length).parallel().forEach(wordIndex -> {
+        forEachWord(escaped.length, ranges, wordIndex -> {
             int from = wordIndex * Long.SIZE;
             int to = Math.min(phases.length, from + Long.SIZE);
             long ready = escaped[wordIndex];
