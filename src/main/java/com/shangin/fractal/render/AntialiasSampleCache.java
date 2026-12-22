@@ -10,6 +10,7 @@ import com.shangin.fractal.formula.FractalSample;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 /**
  * Bounded, palette-independent storage for supersampled display pixels.
@@ -18,6 +19,10 @@ import java.util.Objects;
  * per-entry arrays and the encoded phases back to back. An immutable
  * {@link Snapshot} shares these arrays and reads only entries appended before it,
  * so later appends never change it; growth, shifts and compaction write new arrays.
+ *
+ * <p>{@link #shift} only records where the entries go, in constant time, so the FX thread
+ * may call it. The arrays move in a {@link Move} calculated without the cache lock, or
+ * under it as soon as anything reads or adds entries before such a move is installed.
  *
  * <p>The cache never evicts. A pixel that no longer fits the configured budget is
  * rejected and the cache reports {@link #dropped()} until it is cleared, so callers
@@ -54,6 +59,11 @@ public final class AntialiasSampleCache {
     /** Rejected appends since construction; clearing does not reset it. */
     private long rejections;
     private Snapshot recolorSnapshot;
+    /**
+     * A shift not yet applied, or null. Until then the entries still hold source pixels and
+     * the arrays are frozen; {@link #table} is unset if the entries came from retained samples.
+     */
+    private volatile PendingShift pendingShift;
     private double cachedColorScale = Double.NaN;
 
     public AntialiasSampleCache() {
@@ -120,9 +130,10 @@ public final class AntialiasSampleCache {
      */
     private boolean append(int pixel, short[] phases, int from, int length, int escapedMask,
                            float edgeStrength, boolean deepZoom) {
+        settle();
         boolean replaces = table.length > 0 && table[slotOf(pixel)] != 0;
         if (replaces && storage.count - live >= Math.max(live, MIN_ENTRY_CAPACITY)) {
-            rebuild(null, 0, 0, 0);
+            compact();
         }
         int liveAfter = replaces ? live : live + 1;
         if (!reserve(storage.count + 1, storage.phaseCount + length, liveAfter)) {
@@ -154,7 +165,7 @@ public final class AntialiasSampleCache {
     }
 
     private boolean compactThenReserve(int liveEntries, int length) {
-        rebuild(null, 0, 0, 0);
+        compact();
         return reserve(storage.count + 1, storage.phaseCount + length, liveEntries);
     }
 
@@ -231,6 +242,10 @@ public final class AntialiasSampleCache {
     }
 
     private int slotOf(int pixel) {
+        return slotOf(pixel, storage, table);
+    }
+
+    private static int slotOf(int pixel, Storage storage, int[] table) {
         if (table.length == 0) return 0;
         int mask = table.length - 1;
         int slot = mix(pixel) & mask;
@@ -257,51 +272,154 @@ public final class AntialiasSampleCache {
         table = next;
     }
 
-    private boolean isLive(int index) {
-        // Without replaced entries every stored entry is live, which skips the probe.
-        return storage.count == live
-                || table.length > 0 && table[slotOf(storage.pixels[index])] == index + 1;
+    /** Entries of {@code storage} that {@code table} still refers to. */
+    private static int[] liveIndices(Storage storage, int[] table, int live) {
+        int[] indices = new int[live];
+        int next = 0;
+        for (int index = 0; index < storage.count; index++) {
+            // Without replaced entries every stored entry is live, which skips the probe.
+            if (storage.count == live || table[slotOf(storage.pixels[index], storage, table)] == index + 1) {
+                indices[next++] = index;
+            }
+        }
+        return indices;
+    }
+
+    /** Rewrites the live entries into new exact-size arrays; snapshots keep the old ones. */
+    private void compact() {
+        Move move = new Move(null);
+        move.compute(() -> false);
+        adopt(move);
+    }
+
+    /** Caller owns this cache's monitor. Applies a pending shift nobody moved ahead of time. */
+    private void settle() {
+        if (pendingShift == null) return;
+        Move move = new Move(pendingShift);
+        move.compute(() -> false);
+        adopt(move);
+    }
+
+    private void adopt(Move move) {
+        storage = move.target;
+        live = move.target.count;
+        table = move.targetTable;
+        recolorSnapshot = move.targetSnapshot;
+        pendingShift = null;
     }
 
     /**
-     * Rewrites the live entries into new exact-size arrays, mapping their pixels
-     * through {@code shift} when one is given; snapshots keep the old arrays.
+     * Captures the pending shift for {@link Move#compute} without a lock, or returns
+     * {@code null} when none is pending.
      */
-    private void rebuild(PixelShift shift, int sourceWidth, int width, int height) {
-        Storage source = storage;
-        int kept = 0;
-        int keptPhases = 0;
-        int[] targets = new int[source.count];
-        for (int index = 0; index < source.count; index++) {
-            targets[index] = -1;
-            if (!isLive(index)) continue;
-            int pixel = source.pixels[index];
-            if (shift != null) {
-                int x = pixel % sourceWidth + shift.dx();
-                int y = pixel / sourceWidth + shift.dy();
-                if (x < 0 || x >= width || y < 0 || y >= height) continue;
-                pixel = y * width + x;
+    public synchronized Move prepareMove() {
+        return pendingShift == null ? null : new Move(pendingShift);
+    }
+
+    /** Applies a computed move unless it was abandoned or the entries changed since it was prepared. */
+    public synchronized void install(Move move) {
+        if (move.owner() != this) throw new IllegalArgumentException("Move belongs to another cache");
+        if (move.target != null && move.shift == pendingShift) adopt(move);
+    }
+
+    /**
+     * Where entries of a frame {@code sourceWidth} pixels wide go in a target of the given
+     * width. Successive shifts add up; only source pixels in {@code [minX, maxX) x [minY, maxY)}
+     * stayed inside every target on the way. Instances are compared by identity.
+     */
+    private static final class PendingShift {
+        final int sourceWidth;
+        final int width;
+        final long dx, dy;
+        final long minX, minY, maxX, maxY;
+
+        PendingShift(PendingShift previous, int sourceWidth, int width, int height, PixelShift shift) {
+            this.sourceWidth = previous == null ? sourceWidth : previous.sourceWidth;
+            this.width = width;
+            dx = (previous == null ? 0 : previous.dx) + shift.dx();
+            dy = (previous == null ? 0 : previous.dy) + shift.dy();
+            minX = Math.max(previous == null ? 0 : previous.minX, -dx);
+            minY = Math.max(previous == null ? 0 : previous.minY, -dy);
+            maxX = Math.min(previous == null ? Long.MAX_VALUE : previous.maxX, width - dx);
+            maxY = Math.min(previous == null ? Long.MAX_VALUE : previous.maxY, height - dy);
+        }
+
+        /** The target pixel, or -1 for a source pixel that left the frame. */
+        int target(int pixel) {
+            int x = pixel % sourceWidth;
+            int y = pixel / sourceWidth;
+            return x < minX || x >= maxX || y < minY || y >= maxY ? -1
+                    : (int) ((y + dy) * width + x + dx);
+        }
+    }
+
+    /** The live entries copied into new exact-size arrays, along a shift when one is given. */
+    public final class Move {
+        private static final int CANCELLATION_INTERVAL = 4096;
+        private final PendingShift shift;
+        private final Storage source;
+        private final int[] sourceTable;
+        private final int sourceLive;
+        /** The live entries when already known; {@code null} leaves finding them to {@link #compute}. */
+        private final Snapshot sourceSnapshot;
+        private Storage target;
+        private int[] targetTable;
+        private Snapshot targetSnapshot;
+
+        /** Caller owns the cache's monitor. */
+        private Move(PendingShift shift) {
+            this.shift = shift;
+            // After restore() the snapshot still indexes the arrays it was retained with.
+            source = recolorSnapshot != null ? recolorSnapshot.storage : storage;
+            sourceTable = table;
+            sourceLive = live;
+            sourceSnapshot = recolorSnapshot;
+        }
+
+        private AntialiasSampleCache owner() { return AntialiasSampleCache.this; }
+
+        /**
+         * Copies the entries, without a lock while the shift is pending. Stops early, leaving
+         * nothing to install, once {@code cancelled} or superseded by another change.
+         */
+        public void compute(BooleanSupplier cancelled) {
+            int[] sourceIndices = sourceSnapshot != null ? sourceSnapshot.indices
+                    : liveIndices(source, sourceTable, sourceLive);
+            int[] targets = new int[sourceIndices.length];
+            int kept = 0;
+            int keptPhases = 0;
+            for (int entry = 0; entry < sourceIndices.length; entry++) {
+                if (abandoned(entry, cancelled)) return;
+                int index = sourceIndices[entry];
+                targets[entry] = shift == null ? source.pixels[index] : shift.target(source.pixels[index]);
+                if (targets[entry] < 0) continue;
+                kept++;
+                keptPhases += source.length(index);
             }
-            targets[index] = pixel;
-            kept++;
-            keptPhases += source.offsets[index + 1] - source.offsets[index];
+            Storage rebuilt = kept == 0 ? Storage.EMPTY : new Storage(kept, keptPhases);
+            // No larger than the old table, which held at least these entries within the budget.
+            int[] rebuiltTable = kept == 0 ? new int[0] : new int[tableCapacityFor(kept, 1)];
+            int[] indices = new int[kept];
+            int mask = rebuiltTable.length - 1;
+            for (int entry = 0; entry < sourceIndices.length; entry++) {
+                if (abandoned(entry, cancelled)) return;
+                if (targets[entry] < 0) continue;
+                int index = rebuilt.count;
+                rebuilt.copyFrom(source, sourceIndices[entry], targets[entry]);
+                indices[index] = index;
+                int slot = mix(targets[entry]) & mask;
+                while (rebuiltTable[slot] != 0) slot = (slot + 1) & mask;
+                rebuiltTable[slot] = index + 1;
+            }
+            targetTable = rebuiltTable;
+            targetSnapshot = kept == 0 ? Snapshot.EMPTY : new Snapshot(rebuilt, indices);
+            target = rebuilt;
         }
-        Storage rebuilt = kept == 0 ? Storage.EMPTY : new Storage(kept, keptPhases);
-        for (int index = 0; index < source.count; index++) {
-            if (targets[index] < 0) continue;
-            rebuilt.copyFrom(source, index, targets[index]);
+
+        private boolean abandoned(int entry, BooleanSupplier cancelled) {
+            return entry % CANCELLATION_INTERVAL == 0
+                    && (shift != null && shift != pendingShift || cancelled.getAsBoolean());
         }
-        storage = rebuilt;
-        live = kept;
-        // No larger than the old table, which held at least these entries within the budget.
-        table = kept == 0 ? new int[0] : new int[tableCapacityFor(kept, 1)];
-        int mask = table.length - 1;
-        for (int index = 0; index < kept; index++) {
-            int slot = mix(rebuilt.pixels[index]) & mask;
-            while (table[slot] != 0) slot = (slot + 1) & mask;
-            table[slot] = index + 1;
-        }
-        recolorSnapshot = null;
     }
 
     /** Worker-owned staging, bounded to one 32x32 tile; no cache lock is acquired. */
@@ -414,6 +532,7 @@ public final class AntialiasSampleCache {
     }
 
     private int indexOf(int pixel) {
+        settle();
         if (table.length == 0) return -1;
         return table[slotOf(pixel)] - 1;
     }
@@ -437,6 +556,7 @@ public final class AntialiasSampleCache {
     }
 
     public synchronized int size() {
+        settle();
         return live;
     }
 
@@ -463,7 +583,8 @@ public final class AntialiasSampleCache {
 
     /** Conservative retained storage, including growth slack and the current snapshot's indices. */
     public synchronized long usedBytes() {
-        return bytesFor(storage.capacity(), storage.phases.length, table.length);
+        int tableCapacity = table.length == 0 && live > 0 ? tableCapacityFor(live, 1) : table.length;
+        return bytesFor(storage.capacity(), storage.phases.length, tableCapacity);
     }
 
     public long maxBytes() {
@@ -476,6 +597,7 @@ public final class AntialiasSampleCache {
         live = 0;
         dropped = false;
         recolorSnapshot = null;
+        pendingShift = null;
         cachedColorScale = Double.NaN;
     }
 
@@ -484,6 +606,7 @@ public final class AntialiasSampleCache {
      * or {@code null} when nothing is cached. The view shares the append-only arrays.
      */
     public synchronized Retained retain() {
+        settle();
         return live == 0 ? null
                 : new Retained(snapshot(), cachedColorScale, usedBytes(), Double.POSITIVE_INFINITY, dropped);
     }
@@ -503,26 +626,44 @@ public final class AntialiasSampleCache {
         dropped |= retained.dropped;
     }
 
-    /** Retains samples whose pixels remain visible after an integer pan. */
+    /**
+     * Replaces the contents with retained samples of a frame {@code sourceWidth} pixels wide,
+     * shifted. Constant-time like {@link #shift} unless they may exceed this cache's budget.
+     */
+    public synchronized void restoreShifted(Retained retained, int sourceWidth, int width, int height,
+                                            PixelShift shift) {
+        if (retained.size() == 0 || retained.bytes > maxBytes) {
+            restore(retained);
+        } else {
+            clear();
+            cachedColorScale = retained.colorScale;
+            dropped = retained.dropped;
+            // Shared until the pending shift moves the entries to arrays of this cache.
+            storage = retained.snapshot.storage;
+            live = retained.size();
+            recolorSnapshot = retained.snapshot;
+        }
+        shift(sourceWidth, width, height, shift);
+    }
+
+    /** Retains samples whose pixels remain visible after an integer pan, see {@link PendingShift}. */
     public synchronized void shift(int width, int height, PixelShift shift) {
         shift(width, width, height, shift);
     }
 
     public synchronized void shift(int sourceWidth, int width, int height, PixelShift shift) {
-        if (storage.count == 0) return;
-        rebuild(Objects.requireNonNull(shift), sourceWidth, width, height);
+        Objects.requireNonNull(shift);
+        if (pendingShift != null && pendingShift.width != sourceWidth) settle();
+        if (live == 0) return;
+        pendingShift = new PendingShift(pendingShift, sourceWidth, width, height, shift);
     }
 
     private synchronized Snapshot snapshot() {
+        settle();
         if (recolorSnapshot != null) {
             return recolorSnapshot;
         }
-        int[] indices = new int[live];
-        int next = 0;
-        for (int index = 0; index < storage.count; index++) {
-            if (isLive(index)) indices[next++] = index;
-        }
-        recolorSnapshot = live == 0 ? Snapshot.EMPTY : new Snapshot(storage, indices);
+        recolorSnapshot = live == 0 ? Snapshot.EMPTY : new Snapshot(storage, liveIndices(storage, table, live));
         return recolorSnapshot;
     }
 
