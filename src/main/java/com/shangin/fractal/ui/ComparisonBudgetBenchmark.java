@@ -10,6 +10,7 @@ import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.InteractiveRenderMode;
 import com.shangin.fractal.scene.IterationSettings;
 import com.shangin.fractal.scene.JuliaParameters;
+import javafx.animation.AnimationTimer;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.event.Event;
@@ -27,6 +28,7 @@ import java.lang.management.ManagementFactory;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -35,7 +37,11 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Drives the comparison-mode workload: the production handlers of one {@link FractalView}
@@ -168,16 +174,11 @@ public final class ComparisonBudgetBenchmark {
             error.printStackTrace();
             rows.add("# FAILED: " + error);
         } finally {
-            sampler.stopped = true;
+            sampler.executor.shutdownNow();
             try {
                 long closing = System.nanoTime();
                 fx(() -> { views.forEach(FractalView::close); return null; });
-                while (failure == null && poolThreads().values().stream().anyMatch(count -> count > 0)) {
-                    if (System.nanoTime() - closing > TimeUnit.SECONDS.toNanos(30)) {
-                        throw new IllegalStateException("Workers survived close: " + poolThreads());
-                    }
-                    Thread.sleep(2);
-                }
+                if (failure == null) awaitWorkerExit(closing + TimeUnit.SECONDS.toNanos(30));
                 rows.add("# workers_exited_after_close_nanos=" + (System.nanoTime() - closing));
                 if (output.toAbsolutePath().getParent() != null) Files.createDirectories(output.toAbsolutePath().getParent());
             } catch (Exception error) {
@@ -293,13 +294,42 @@ public final class ComparisonBudgetBenchmark {
     }
 
     private void awaitIdle() throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120);
         // Includes debounce even when a render has not started yet.
         Thread.sleep(160);
-        while (!fx(() -> views.stream().allMatch(view -> view.hasCompletedFrame() && view.isLatencyIdle()))) {
-            if (System.nanoTime() > deadline) throw new IllegalStateException("Renderer did not settle");
-            Thread.sleep(10);
+        CompletableFuture<Void> idle = new CompletableFuture<>();
+        Platform.runLater(() -> new AnimationTimer() {
+            @Override public void handle(long now) {
+                try {
+                    if (views.stream().allMatch(view -> view.hasCompletedFrame() && view.isLatencyIdle())) {
+                        idle.complete(null);
+                    }
+                } catch (Throwable error) {
+                    idle.completeExceptionally(error);
+                }
+                if (idle.isDone()) stop();
+            }
+        }.start());
+        try {
+            idle.get(120, TimeUnit.SECONDS);
+        } catch (TimeoutException expired) {
+            idle.cancel(false);
+            throw new IllegalStateException("Renderer did not settle", expired);
         }
+    }
+
+    /** Joins every thread the closed views own; the common pool belongs to the JVM. */
+    private static void awaitWorkerExit(long deadline) throws InterruptedException {
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            String pool = pool(thread.getName());
+            if (pool == null || pool.equals(COMMON_POOL)) continue;
+            if (!thread.join(Duration.ofNanos(Math.max(1, deadline - System.nanoTime())))) {
+                throw new IllegalStateException("Worker survived close: " + thread.getName());
+            }
+        }
+    }
+
+    private static String pool(String threadName) {
+        return POOLS.stream().filter(threadName::startsWith).findFirst().orElse(null);
     }
 
     private static long liveHeap() throws InterruptedException {
@@ -310,31 +340,26 @@ public final class ComparisonBudgetBenchmark {
         return ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
     }
 
-    /** Live threads per pool the views own, whether they are calculating or parked. */
-    private static Map<String, Integer> poolThreads() {
-        Map<String, Integer> counts = count(false);
-        counts.remove(COMMON_POOL);
-        return counts;
-    }
-
     private static Map<String, Integer> count(boolean runnableOnly) {
         var threads = ManagementFactory.getThreadMXBean();
         Map<String, Integer> counts = new TreeMap<>();
         for (String pool : POOLS) counts.put(pool, 0);
         for (var info : threads.getThreadInfo(threads.getAllThreadIds())) {
             if (info == null || runnableOnly && info.getThreadState() != Thread.State.RUNNABLE) continue;
-            for (String pool : POOLS) {
-                if (!info.getThreadName().startsWith(pool)) continue;
-                counts.merge(pool, 1, Integer::sum);
-                break;
-            }
+            String pool = pool(info.getThreadName());
+            if (pool != null) counts.merge(pool, 1, Integer::sum);
         }
         return counts;
     }
 
     /** Samples runnable calculation threads and used heap; enabled only in resource runs. */
-    private static final class ResourceSampler extends Thread {
-        private volatile boolean stopped;
+    private static final class ResourceSampler {
+        private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, "comparison-resource-sampler");
+            thread.setDaemon(true);
+            return thread;
+        });
+        private ScheduledFuture<?> sampling;
         private final Map<String, Integer> peakRunnable = new TreeMap<>();
         private final Map<String, Integer> peakLive = new TreeMap<>();
         private int peakTotalRunnable;
@@ -342,20 +367,15 @@ public final class ComparisonBudgetBenchmark {
         private long peakHeap;
         private long count;
 
-        private ResourceSampler() {
-            super("comparison-resource-sampler");
-            setDaemon(true);
+        private void start() {
+            sampling = executor.scheduleWithFixedDelay(this::sample, 0, 2, TimeUnit.MILLISECONDS);
         }
 
-        @Override public void run() {
-            while (!stopped) {
-                peakTotalRunnable = Math.max(peakTotalRunnable, peak(count(true), peakRunnable));
-                peakTotalLive = Math.max(peakTotalLive, peak(count(false), peakLive));
-                peakHeap = Math.max(peakHeap, ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed());
-                count++;
-                try { Thread.sleep(2); }
-                catch (InterruptedException stop) { return; }
-            }
+        private void sample() {
+            peakTotalRunnable = Math.max(peakTotalRunnable, peak(count(true), peakRunnable));
+            peakTotalLive = Math.max(peakTotalLive, peak(count(false), peakLive));
+            peakHeap = Math.max(peakHeap, ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed());
+            count++;
         }
 
         private static int peak(Map<String, Integer> sample, Map<String, Integer> peaks) {
@@ -364,8 +384,10 @@ public final class ComparisonBudgetBenchmark {
         }
 
         private void finish(List<String> rows) throws InterruptedException {
-            stopped = true;
-            join();
+            // A sampler that failed is done before it is stopped; its peaks would be incomplete.
+            if (sampling.isDone()) throw new IllegalStateException("Resource sampling stopped early");
+            executor.shutdown();
+            if (!executor.awaitTermination(10, TimeUnit.SECONDS)) throw new IllegalStateException("Resource sampler did not stop");
             rows.add(String.format(Locale.ROOT, "# resource_samples=%d; peak_runnable_workers=%d; peak_live_workers=%d; peak_heap_bytes=%d",
                     count, peakTotalRunnable, peakTotalLive, peakHeap));
             rows.add("# peak_runnable_by_pool=" + peakRunnable + "; peak_live_by_pool=" + peakLive);

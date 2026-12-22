@@ -89,6 +89,11 @@ Both builds are `67edcb9` with this benchmark added. It changes no
 rendering code. Raw
 recordings are private.
 
+After both campaigns the driver replaced its polling loops with JavaFX pulse, thread join
+and scheduled waits. The gestures and recorded times are unchanged. A short check of
+`mandelbrot` alone and with `julia` at 600×760 gave the same 13 and 23 threads and
+latencies in the same range. The tables were not measured again.
+
 Step p95 in milliseconds. "Together" is the slowest pairing measured for that view,
 with its ratio to the control. First visible change stayed between 7.0 and 8.8 ms in
 every configuration, alone and together.
