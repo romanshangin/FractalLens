@@ -739,7 +739,7 @@ class JuliaVideoExportFxTest {
     }
 
     /** The job manifest stored in a GIF's first comment extension. */
-    private static JuliaVideoJobManifest gifManifest(Path file) throws IOException {
+    static JuliaVideoJobManifest gifManifest(Path file) throws IOException {
         try (var input = ImageIO.createImageInputStream(file.toFile())) {
             var reader = ImageIO.getImageReadersByFormatName("gif").next();
             try {

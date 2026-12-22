@@ -29,12 +29,12 @@ open. Release CI and packaging apply to the reviewed release candidate.
   required corrections accepted and both local P1.7 checks passed. Report
   Live Julia publication latency and interval p95 against approved limits.
   Report input-to-captured-frame latency separately for each engine and size.
-- [ ] **M2 on the development Mac.** All Mac checks for
+- [x] **M2 on the development Mac.** All Mac checks for
   [UX-12](docs/roadmap/COMPLETED.md#julia-keyframe-order-on-macos),
   [UX-13](docs/roadmap/COMPLETED.md#julia-segment-timing-on-macos),
   [UX-14](docs/roadmap/COMPLETED.md#julia-drag-recording-on-macos),
   [UX-16](docs/roadmap/COMPLETED.md#julia-export-estimates-on-macos)
-  and [editor integration](docs/roadmap/ACCEPTANCE.md#julia-editor-integration)
+  and [editor integration](docs/roadmap/COMPLETED.md#julia-editor-integration-on-macos)
   passed. No mismatched reference frames or overwritten files on cancellation.
 - [ ] **M3.** All [comparison stages](#comparison-mode) passed within the
   recorded resource and latency limits.
@@ -71,7 +71,6 @@ parallel when equipment becomes available.
 | --- | --- | --- | --- | --- | --- |
 | EXPLORE-OWNER | M1 | High | Blocked | - | [Owner decisions](docs/roadmap/ACCEPTANCE.md#owner-decisions) — decide timing limits, CPU fallback, GPU settling and gallery acceptance. |
 | P1.7 | M1 | High | Implemented | - | [Metal](docs/roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) — check Spaces return, Mission Control thumbnail and partial swipe. |
-| JULIA-INTEGRATION | M2 | Normal | Implemented | - | [Editor integration](docs/roadmap/ACCEPTANCE.md#julia-editor-integration) — follow one recorded path through restart, frame preview, export and retry. |
 | COMPARE | M3 | Normal | Planned | - | [Resource limits](#comparison-budget) — establish the two-view budget and single-view control. |
 | COMPARE-VIEWS | M3 | Normal | Planned | COMPARE | [Independent views](#independent-views) — isolate state, input and rendering. |
 | COMPARE-LINK | M3 | Normal | Planned | COMPARE-VIEWS | [Navigation](#linked-navigation) — define compatible cameras and test linking and unlinking. |
@@ -87,9 +86,9 @@ clears. Deferred proposals belong in the backlog and Completed work in the
 history. A dash means no outstanding queue dependency. Follow the linked
 criteria for technical gates and platform exceptions.
 
-**Selecting acceptance work.** M1 and M2 rows schedule development Mac
-checks. Skip individual checks that need unavailable equipment or owner
-input. Continue with the next runnable check, even within the same row.
+**Selecting acceptance work.** M1 rows schedule development Mac checks.
+Skip individual checks that need unavailable equipment or owner input.
+Continue with the next runnable check, even within the same row.
 Only the owner can resolve EXPLORE-OWNER. Record decisions separately from
 measurements. When a Mac row passes, retire it and remove its queue dependency
 in the same change. Keep the [platform checks](docs/roadmap/ACCEPTANCE.md)
@@ -102,7 +101,8 @@ is available. Track P1.7 installation, minimum OS, displays and other hosts,
 and [GPU hardware checks (8.7–8.8)](docs/roadmap/PERFORMANCE.md#8-gpu-residency-and-platform-acceptance) independently. For
 [Julia video acceptance](docs/roadmap/ACCEPTANCE.md#julia-video-acceptance), verify GIF-only export on
 Windows and Linux and compare Fast GPU draft output on additional devices.
-Repeat [UX-16 estimate checks](docs/roadmap/ACCEPTANCE.md#julia-export-estimates),
+Repeat [editor integration](docs/roadmap/ACCEPTANCE.md#julia-editor-integration) last, after
+[UX-16 estimate checks](docs/roadmap/ACCEPTANCE.md#julia-export-estimates),
 [UX-14 recording checks](docs/roadmap/ACCEPTANCE.md#julia-drag-recording),
 [UX-13 segment timing checks](docs/roadmap/ACCEPTANCE.md#julia-segment-timing),
 [UX-12 keyframe checks](docs/roadmap/ACCEPTANCE.md#julia-keyframe-order),

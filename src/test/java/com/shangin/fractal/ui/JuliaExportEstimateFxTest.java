@@ -63,9 +63,9 @@ class JuliaExportEstimateFxTest {
             "Average: ([0-9.]+) frames/s(?: · About (?:(\\d+) m (\\d+) s|(<1 s)) remaining)?");
 
     /** Control IDs without their prefix, in form order. */
-    private static final List<String> CHOICES = List.of("format", "size", "rate", "quality", "bright-points",
+    static final List<String> CHOICES = List.of("format", "size", "rate", "quality", "bright-points",
             "mp4-size", "mp4-rate", "mp4-quality", "mp4-bright-points", "codec");
-    private static final List<String> TEXTS = List.of("duration", "width", "height", "fps",
+    static final List<String> TEXTS = List.of("duration", "width", "height", "fps",
             "mp4-width", "mp4-height", "mp4-fps", "bitrate");
 
     @TempDir Path temporary;

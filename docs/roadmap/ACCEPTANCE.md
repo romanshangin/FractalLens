@@ -171,9 +171,9 @@ check recovery of unsaved work separately.
 
 ## Julia editor integration
 
-**JULIA-INTEGRATION.** Run per platform and format after the applicable
-UX-10 through UX-16 checks pass there. On macOS use the recorded UX-10,
-UX-11, UX-12, UX-13, UX-14, UX-15 and UX-16 scope. Use the [project and timeline contract](../architecture/JULIA_VIDEO_JOB.md)
+**JULIA-INTEGRATION.** See the [Mac results](COMPLETED.md#julia-editor-integration-on-macos).
+Run on Windows and Linux after UX-10 through UX-16 pass there. Use the
+[project and timeline contract](../architecture/JULIA_VIDEO_JOB.md)
 and the [shared requirements](#shared-julia-editor-requirements). A second
 display and additional GPU devices have separate checks.
 
@@ -196,9 +196,6 @@ display and additional GPU devices have separate checks.
    no staging file and an editable draft. Retry from frame zero and check
    the new path and final frame count.
 
-- [ ] macOS with AppKit · GIF
-- [ ] macOS with AppKit · MP4
-- [ ] macOS with JavaFX fallback · GIF
 - [ ] Windows · GIF
 - [ ] Linux · GIF
 
