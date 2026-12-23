@@ -169,13 +169,20 @@ final class JuliaProjectFiles {
         remember(incoming.scene());
     }
 
-    void close(JuliaVideoExportWindow export) {
-        if (closed) return;
+    /** Stops transfers; returns the project to recover later, or {@code null} for a blank draft. */
+    JuliaVideoProject close(JuliaVideoExportWindow export) {
+        if (closed) return null;
         closed = true;
-        if (recovery == null || lastScene == null || export == null) return;
+        if (lastScene == null || export == null) return null;
         var project = export.project(lastScene);
         if (project.points().isEmpty() && project.form().equals(new Form(Draft.DEFAULT))
-                && !project.slowdown() && project.playback() == JuliaVideoPath.Playback.ONE_WAY) return;
+                && !project.slowdown() && project.playback() == JuliaVideoPath.Playback.ONE_WAY) return null;
+        return project;
+    }
+
+    /** Replaces the recovery file in the background. Two calls could finish in either order. */
+    void saveRecovery(JuliaVideoProject project) {
+        if (recovery == null || project == null) return;
         Path target = recovery;
         WRITERS.newThread(() -> {
             try {

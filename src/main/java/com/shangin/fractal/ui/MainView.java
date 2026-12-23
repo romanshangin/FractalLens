@@ -10,7 +10,9 @@ import com.shangin.fractal.export.AdaptivePngExportService;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.render.FractalRenderService;
 import com.shangin.fractal.render.PersistentFrameStore;
+import com.shangin.fractal.render.RenderBudget;
 import com.shangin.fractal.render.RenderTarget;
+import com.shangin.fractal.render.ViewAdmission;
 import javafx.event.EventHandler;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.WidePreviewSettings;
@@ -21,7 +23,9 @@ import javafx.util.Duration;
 import javafx.stage.WindowEvent;
 import javafx.scene.control.skin.MenuBarSkin;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.StackPane;
+import javafx.scene.input.GestureEvent;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
@@ -33,6 +37,7 @@ import java.nio.file.FileSystemException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.function.Supplier;
 
 public class MainView extends BorderPane {
 
@@ -41,7 +46,16 @@ public class MainView extends BorderPane {
         if (!confirmClose()) event.consume();
     };
     private final EventHandler<WindowEvent> shownHandler;
-    private final FractalView fractalView;
+    private final ComparisonPane comparison;
+    private final RenderBudget budget;
+    private ViewAdmission admission;
+    private Supplier<FractalView> secondViewFactory = this::createSecondView;
+    /** The view that shows the status of the PNG export it started. */
+    private FractalView exportView;
+    private String exportStatus = "";
+    private final JuliaVideoJobs juliaVideoJobs = new JuliaVideoJobs();
+    /** The Julia project of the last view closed with one, kept until this window closes. */
+    private JuliaVideoProject closedViewProject;
     private final MainMenuBar menuBar;
     private final LastSessionStore sessionStore;
     private final PreferencesStore preferences;
@@ -51,6 +65,7 @@ public class MainView extends BorderPane {
     private long exportRequest;
     private final PauseTransition exportStatusTimeout = new PauseTransition(Duration.seconds(4));
     private boolean confirmingClose;
+    private static final String SECOND_VIEW_UNAVAILABLE = "Second view unavailable";
     private static final String FRAME_STORE_DIRECTORY = "frame-cache";
     private final AdaptivePngExportService exportService =
             new AdaptivePngExportService();
@@ -90,17 +105,25 @@ public class MainView extends BorderPane {
         this.sessionStore = java.util.Objects.requireNonNull(sessionStore);
         InitialScene initial = loadInitialScene(sessionStore);
         FractalScene initialScene = initial.scene();
-        fractalView = recolorOperation == null
+        budget = renderService.share().budget();
+        admission = ViewAdmission.of(budget, FractalRenderController.cacheLimitBytes());
+        FractalView fractalView = recolorOperation == null
                 ? new FractalView(initialScene, initial.restored(), renderService)
                 : new FractalView(initialScene, initial.restored(), renderService, recolorOperation);
-        fractalView.setOnRenderError(this::renderFailed);
-        fractalView.juliaProjects.setRecoveryFile(sessionStore.path().resolveSibling("last-julia.fljp"));
+        comparison = new ComparisonPane(fractalView);
+        exportView = fractalView;
+        configureView(fractalView);
         preferences = PreferencesStore.besides(sessionStore);
         restoreWidePreview();
         fractalViews = FractalViewStore.besides(sessionStore);
         restoreFractalViews();
         menuBar = new MainMenuBar(stage, fractalView, initialScene, this::exportPng);
-        menuBar.setOnWidePreviewChanged(this::saveWidePreview);
+        menuBar.configureViews(this::openSecondView, this::closeActiveView, this::activate);
+        menuBar.setOnWidePreviewChanged(settings -> {
+            // An application preference, unlike the settings of a scene.
+            comparison.views().forEach(view -> view.setWidePreviewSettings(settings));
+            saveWidePreview(settings);
+        });
         menuBar.configureJuliaClickSpeed(restoreJuliaClickSpeed(), this::saveJuliaClickSpeed);
         if (System.getProperty("os.name", "").startsWith("Mac")) {
             // Glass falls back to this menu while no stage is focused, including
@@ -109,8 +132,8 @@ public class MainView extends BorderPane {
         }
         // JavaFX gives this bar zero height when macOS installs it in the system menu bar.
         setTop(menuBar);
-        setCenter(new StackPane(fractalView));
-        exportStatusTimeout.setOnFinished(event -> fractalView.setExportStatus(""));
+        setCenter(comparison);
+        exportStatusTimeout.setOnFinished(event -> showExportStatus(""));
         stage.addEventHandler(WindowEvent.WINDOW_CLOSE_REQUEST, closeRequestHandler);
         shownHandler = event -> MacContextMenu.darkenContentBackground(stage);
         stage.addEventHandler(WindowEvent.WINDOW_SHOWN, shownHandler);
@@ -120,7 +143,125 @@ public class MainView extends BorderPane {
     /** Directs application focus to the canvas that owns keyboard navigation. */
     @Override
     public void requestFocus() {
-        fractalView.requestFocus();
+        activeView().requestFocus();
+    }
+
+    private FractalView activeView() {
+        return comparison.active();
+    }
+
+    private void configureView(FractalView view) {
+        view.setOnRenderError(this::renderFailed);
+        view.juliaProjects.setRecoveryFile(sessionStore.path().resolveSibling("last-julia.fljp"));
+        view.setJuliaVideoJobs(juliaVideoJobs);
+        view.focusedProperty().addListener((observable, before, focused) -> {
+            if (focused) activate(view);
+        });
+        // The view that a gesture navigates owns the next keyboard action and undo.
+        view.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> activate(view));
+        view.addEventFilter(GestureEvent.ANY, event -> {
+            // Momentum can outlast the gesture, after another view was chosen.
+            if (!(event instanceof ScrollEvent scroll && scroll.isInertia())) activate(view);
+        });
+    }
+
+    /** Directs menus, keyboard and history to {@code view}. Rendering of either view continues. */
+    private void activate(FractalView view) {
+        if (closed || view == activeView() || !comparison.views().contains(view)) return;
+        comparison.setActive(view);
+        menuBar.setActiveView(view);
+        view.requestFocus();
+    }
+
+    /** Shows the active scene a second time beside it, or explains why there is no room for it. */
+    private void openSecondView() {
+        if (closed || comparison.views().size() > 1 || menuBar.parameterSheetOpen()) return;
+        FractalView source = activeView();
+        double height = comparison.getHeight();
+        long pixels = source.renderPixels(ComparisonPane.halfWidth(comparison.getWidth(), true), height)
+                + source.renderPixels(ComparisonPane.halfWidth(comparison.getWidth(), false), height);
+        switch (admission.decide(pixels)) {
+            case NOT_ENOUGH_MEMORY -> {
+                showError(SECOND_VIEW_UNAVAILABLE, "There is not enough memory for a second view at this "
+                        + "window size. A smaller window may help.");
+                return;
+            }
+            case NOT_ENOUGH_PROCESSORS -> {
+                showError(SECOND_VIEW_UNAVAILABLE,
+                        "This computer does not have enough processor capacity for a second view.");
+                return;
+            }
+            case ADMITTED -> { }
+        }
+        FractalView second = null;
+        try {
+            second = secondViewFactory.get();
+            configureView(second);
+            second.setWidePreviewSettings(source.widePreviewSettings());
+            second.restoreFractalViews(source.fractalViews());
+            menuBar.addView(second);
+            comparison.addRight(second);
+            activate(second);
+        } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
+            System.getLogger(MainView.class.getName()).log(System.Logger.Level.ERROR,
+                    "Could not open a second view", error);
+            if (second != null) discard(second, source);
+            showError(SECOND_VIEW_UNAVAILABLE, "The second view could not be opened.");
+        }
+    }
+
+    private FractalView createSecondView() {
+        FractalView source = activeView();
+        RenderBudget.Share share = budget.openShare();
+        FractalRenderService service = null;
+        try {
+            // The frame store belongs to the first view's service; this view keeps frames in memory only.
+            service = new FractalRenderService(share);
+            // A home view refits to the narrower canvas; any other view keeps its exact scale.
+            FractalView second = new FractalView(source.sceneSnapshot(), !source.showsDefaultView(), service);
+            second.inheritIterationLimit(source);
+            return second;
+        } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
+            if (service != null) service.close();
+            share.close();
+            throw error;
+        }
+    }
+
+    private void closeActiveView() {
+        if (closed || comparison.views().size() < 2 || menuBar.parameterSheetOpen()) return;
+        FractalView closing = activeView();
+        if (closing.isExportingVideo()) {
+            showError("View cannot be closed", "A Julia video export of this view is still running. "
+                    + "Wait for it to finish or cancel it first.");
+            return;
+        }
+        FractalView remaining = comparison.views().stream().filter(view -> view != closing).findFirst().orElseThrow();
+        discard(closing, remaining);
+    }
+
+    /** Closes one view, if it is shown, and leaves {@code remaining} active. */
+    private void discard(FractalView closing, FractalView remaining) {
+        activate(remaining);
+        menuBar.removeView(closing);
+        if (comparison.views().contains(closing)) comparison.remove(closing);
+        if (exportView == closing) {
+            exportView = remaining;
+            remaining.setExportStatus(exportStatus);
+        }
+        JuliaVideoProject project = closing.closeKeepingJuliaProject();
+        if (project != null) closedViewProject = project;
+        remaining.requestFocus();
+    }
+
+    /** Replaces the limits of this process, for tests. */
+    void setAdmission(ViewAdmission limits) {
+        admission = java.util.Objects.requireNonNull(limits);
+    }
+
+    /** Replaces the creation of the second view, for tests. */
+    void setSecondViewFactory(Supplier<FractalView> factory) {
+        secondViewFactory = java.util.Objects.requireNonNull(factory);
     }
 
     private static InitialScene loadInitialScene(LastSessionStore sessionStore) {
@@ -138,7 +279,7 @@ public class MainView extends BorderPane {
     /** An explicit saved choice wins; without one the application default applies. */
     private void restoreWidePreview() {
         try {
-            fractalView.setWidePreviewSettings(preferences.widePreviewSettings());
+            activeView().setWidePreviewSettings(preferences.widePreviewSettings());
         } catch (IOException exception) {
             System.err.println("Could not read FractalLens preferences: " + exception.getMessage());
         }
@@ -171,7 +312,7 @@ public class MainView extends BorderPane {
 
     private void restoreFractalViews() {
         try {
-            fractalView.restoreFractalViews(fractalViews.load());
+            activeView().restoreFractalViews(fractalViews.load());
         } catch (IOException exception) {
             System.err.println("Could not restore FractalLens fractal views: " + exception.getMessage());
         }
@@ -192,18 +333,18 @@ public class MainView extends BorderPane {
             setExportStatus("PNG export cancelled.");
             return;
         }
-        if (!fractalView.canExportPng()) {
+        if (!activeView().canExportPng()) {
             showError(
                     "Export unavailable",
-                    fractalView.showsJuliaGpuFrame()
+                    activeView().showsJuliaGpuFrame()
                             ? "Julia GPU images are approximate. Turn off Render > Julia GPU to export."
                             : "Wait for the first image to finish rendering before exporting."
             );
             return;
         }
 
-        FractalScene snapshot = fractalView.sceneSnapshot();
-        FractalDialogs.exportSize(getScene().getWindow(), fractalView.exportTarget(),
+        FractalScene snapshot = activeView().sceneSnapshot();
+        FractalDialogs.exportSize(getScene().getWindow(), activeView().exportTarget(),
                 dimensions -> chooseExportFile(snapshot, dimensions));
     }
 
@@ -211,7 +352,7 @@ public class MainView extends BorderPane {
         if (closed || !stage.isShowing() || exporting) return;
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Export PNG");
-        chooser.setInitialFileName(fractalView.suggestedExportFileName());
+        chooser.setInitialFileName(activeView().suggestedExportFileName());
         chooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("PNG image", "*.png")
         );
@@ -229,6 +370,8 @@ public class MainView extends BorderPane {
 
     void startExport(FractalScene snapshot, RenderTarget dimensions, Path target) {
         long request = ++exportRequest;
+        if (exportView != activeView()) showExportStatus("");
+        exportView = activeView();
         setExporting(true);
         setExportStatus("Export PNG 0%");
         try {
@@ -256,8 +399,13 @@ public class MainView extends BorderPane {
 
     private void setExportStatus(String message) {
         exportStatusTimeout.stop();
-        fractalView.setExportStatus(message);
+        showExportStatus(message);
         if (!exporting) exportStatusTimeout.playFromStart();
+    }
+
+    private void showExportStatus(String message) {
+        exportStatus = message;
+        exportView.setExportStatus(message);
     }
 
     private boolean confirmClose() {
@@ -355,18 +503,27 @@ public class MainView extends BorderPane {
             MenuBarSkin.setDefaultSystemMenuBar(new MenuBar());
         }
         try {
-            sessionStore.save(fractalView.sceneSnapshot());
+            sessionStore.save(activeView().sceneSnapshot());
         } catch (IOException exception) {
             System.err.println("Could not save the last FractalLens session: "
                     + exception.getMessage());
         }
         try {
-            fractalViews.save(fractalView.fractalViews());
+            fractalViews.save(activeView().fractalViews());
         } catch (IOException exception) {
             System.err.println("Could not save FractalLens fractal views: " + exception.getMessage());
         }
         exportService.close();
         menuBar.close();
-        fractalView.close();
+        // One recovery file and one write: the active view's Julia project, then the other
+        // view's, then that of a view closed earlier.
+        FractalView active = activeView();
+        JuliaVideoProject project = active.closeKeepingJuliaProject();
+        for (FractalView view : comparison.views()) {
+            if (view == active) continue;
+            JuliaVideoProject other = view.closeKeepingJuliaProject();
+            if (project == null) project = other;
+        }
+        active.juliaProjects.saveRecovery(project == null ? closedViewProject : project);
     }
 }

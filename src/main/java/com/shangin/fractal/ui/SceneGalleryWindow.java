@@ -38,7 +38,8 @@ final class SceneGalleryWindow implements AutoCloseable {
     private static final System.Logger LOG = System.getLogger(SceneGalleryWindow.class.getName());
 
     private final Stage owner;
-    private final FractalView view;
+    /** The active view when a command runs. */
+    private final Supplier<FractalView> view;
     private final BooleanSupplier blocked;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("scene-gallery").daemon().factory());
@@ -115,13 +116,13 @@ final class SceneGalleryWindow implements AutoCloseable {
 
     private record Preview(int[] pixels, int width, int height) {}
 
-    SceneGalleryWindow(Stage owner, FractalView view, BooleanSupplier blocked) {
+    SceneGalleryWindow(Stage owner, Supplier<FractalView> view, BooleanSupplier blocked) {
         this(owner, view, blocked, SceneGallery::loadBundled, SceneGalleryWindow::cpuPreviewRenderer,
                 SceneGalleryWindow::platformPresentation);
     }
 
     /** Tests substitute the catalog, preview renderer and presentation; production uses the defaults. */
-    SceneGalleryWindow(Stage owner, FractalView view, BooleanSupplier blocked, CatalogSource catalogSource,
+    SceneGalleryWindow(Stage owner, Supplier<FractalView> view, BooleanSupplier blocked, CatalogSource catalogSource,
                        Supplier<PreviewRenderer> rendererFactory, PresentationFactory presentationFactory) {
         this.owner = owner;
         this.view = view;
@@ -292,7 +293,7 @@ final class SceneGalleryWindow implements AutoCloseable {
                 .filter(candidate -> candidate.id().equals(id)).findFirst().orElse(null);
         if (entry == null) return;
         try {
-            view.applyScene(entry.sceneWith(view.sceneSnapshot().antialiasing()));
+            view.get().applyScene(entry.sceneWith(view.get().sceneSnapshot().antialiasing()));
         } catch (IllegalArgumentException unavailable) {
             FractalDialogs.message(owner, "Place unavailable", unavailable.getMessage());
             return;

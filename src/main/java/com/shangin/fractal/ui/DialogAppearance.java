@@ -107,7 +107,9 @@ final class DialogAppearance {
 
         private void open() {
             scene = dialog.getDialogPane().getScene();
-            previousFocus = owner == null || owner.getScene() == null ? null : owner.getScene().getFocusOwner();
+            // The owner of a non-modal dialog stays usable: its focus at closing is the user's choice.
+            previousFocus = dialog.getModality() == Modality.NONE || owner == null || owner.getScene() == null
+                    ? null : owner.getScene().getFocusOwner();
             scene.getPreferences().colorSchemeProperty().addListener(changed);
             Platform.getPreferences().accentColorProperty().addListener(changed);
             update();

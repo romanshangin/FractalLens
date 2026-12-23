@@ -136,6 +136,9 @@ public final class FractalRenderController implements AutoCloseable {
      * resize, pan or mode switch keeps it, as it keeps a CPU frame's; cleared by the CPU path.
      */
     private RenderJob gpuLimitJob;
+    /** Limit of the view this one was opened from, for the first render of {@link #inheritedScene} only. */
+    private RetainedLimit inheritedLimit;
+    private FractalScene inheritedScene;
     /** Increments for every GPU submission and invalidation. */
     private long gpuSequence;
     /** Whether the submission of {@link #gpuSequence} has not returned yet. */
@@ -249,6 +252,12 @@ public final class FractalRenderController implements AutoCloseable {
         this.paletteRecolorBackend = renderService.paletteRecolorBackend();
         this.juliaGpu = new JuliaGpuRenderer(renderService, Platform::runLater, cpuPreview);
         this.videoDraft = new JuliaVideoDraftAccess(JuliaVideoGpuDraft.Gpu.of(renderService));
+    }
+
+    /** Every cache limit of all views of a budget together; each open view gets an equal part. */
+    public static long cacheLimitBytes() {
+        return RenderFrameCache.DEFAULT_MAX_BYTES + InteractiveAntialiasService.cacheLimitBytes()
+                + FractalRenderService.cacheLimitBytes();
     }
 
     private static void runOnFxThread(Runnable task) {
@@ -516,18 +525,38 @@ public final class FractalRenderController implements AutoCloseable {
 
     private int iterationLimit(FractalScene scene, Viewport defaultViewport, FormulaDefinition formula,
                                boolean preserveIterationLimit) {
+        // A new view's first render is not a resize yet, but must match the view it was opened from.
+        if (inheritedLimit != null && formula.equals(inheritedLimit.formula())
+                && scene.viewport().equals(inheritedScene.viewport())
+                && scene.iterations().equals(inheritedScene.iterations())) {
+            return inheritedLimit.maxIterations();
+        }
         // Resizing and panning retain the pixel scale, even if the resized default viewport
         // changes the zoom policy. Reuse the limit only for the same formula.
         if (preserveIterationLimit) {
-            if (activeFrame != null && formula.equals(formulaDefinition)) {
-                return activeFrame.request().maxIterations();
-            }
-            if (gpuLimitJob != null && formula.equals(gpuLimitJob.formula())) {
-                return gpuLimitJob.maxIterations();
-            }
+            RetainedLimit retained = retainedLimit();
+            if (retained != null && formula.equals(retained.formula())) return retained.maxIterations();
         }
         return scene.iterations().maxIterations(defaultViewport.scaleExact(), scene.viewport().scaleExact());
     }
+
+    /** The limit that a resize or pan of the current frame keeps, or {@code null} before the first frame. */
+    private RetainedLimit retainedLimit() {
+        if (activeFrame != null) return new RetainedLimit(formulaDefinition, activeFrame.request().maxIterations());
+        if (gpuLimitJob != null) return new RetainedLimit(gpuLimitJob.formula(), gpuLimitJob.maxIterations());
+        return inheritedLimit;
+    }
+
+    /**
+     * Lets the first render of {@code scene} keep the iteration limit of {@code source}, as resizing
+     * {@code source} does. Without it, another canvas size could give the same scene another limit.
+     */
+    public void inheritIterationLimit(FractalRenderController source, FractalScene scene) {
+        inheritedScene = Objects.requireNonNull(scene);
+        inheritedLimit = source.retainedLimit();
+    }
+
+    private record RetainedLimit(FormulaDefinition formula, int maxIterations) {}
 
     /**
      * Whether the visible frame shows this map scene: its approximate frame or, after the
@@ -601,6 +630,8 @@ public final class FractalRenderController implements AutoCloseable {
                 .divide(viewport.scaleExact(), viewport.mathContext());
 
         int maxIterations = iterationLimit(scene, defaultViewport, requestedFormula, preserveIterationLimit);
+        inheritedLimit = null;
+        inheritedScene = null;
         zoomChangedHandler.accept(zoomFactor);
         iterationsChangedHandler.accept(maxIterations);
 

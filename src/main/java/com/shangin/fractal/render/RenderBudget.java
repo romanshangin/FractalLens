@@ -157,6 +157,11 @@ public final class RenderBudget {
 
         private Share() {}
 
+        /** The budget this share belongs to, for opening another view on it. */
+        public RenderBudget budget() {
+            return RenderBudget.this;
+        }
+
         public int workerCount() {
             return workerCount;
         }

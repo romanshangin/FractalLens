@@ -475,6 +475,8 @@ final class FractalDialogs {
                 + "Scroll with a mouse to zoom toward the pointer.\n"
                 + "On a trackpad, pinch to zoom and scroll with two fingers to pan.\n\n"
                 + "Use View to zoom, reset the view, enter coordinates and zoom, or go full screen.\n"
+                + "View → Open Second View shows a second, independent view beside the first. "
+                + "The outlined view is active: menus, keyboard and Undo act on it.\n"
                 + "Choose a formula in Fractal, then use Go to for interesting places in that fractal.\n"
                 + "Go to → Interesting Places… shows curated places in every fractal with previews; "
                 + "open one to switch to it, and Undo to return.\n"

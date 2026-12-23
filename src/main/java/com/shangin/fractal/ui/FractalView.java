@@ -57,6 +57,7 @@ public class FractalView extends StackPane {
     private boolean navigationKeepsExplorerFrame;
     private JuliaExplorer juliaExplorer;
     private JuliaVideoExportWindow juliaVideoExport;
+    private JuliaVideoJobs juliaVideoJobs = new JuliaVideoJobs();
     final JuliaProjectFiles juliaProjects = new JuliaProjectFiles();
     private JuliaVideoFraming framing;
     private final JuliaVideoPathDraft juliaVideoPathDraft = new JuliaVideoPathDraft();
@@ -1506,9 +1507,40 @@ public class FractalView extends StackPane {
         }
     }
 
+    /** Lets the first frame of this new view use the iteration limit that {@code source} keeps when resized. */
+    void inheritIterationLimit(FractalView source) {
+        renderController.inheritIterationLimit(source.renderController, scene);
+    }
+
+    /** Whether the frame shows the fractal's home view, which refits on resize. */
+    boolean showsDefaultView() {
+        return camera.isDefaultView();
+    }
+
+    boolean isColorCycling() {
+        return colorCycling;
+    }
+
+    /** Whether a Julia video export started from this view is still running. */
+    boolean isExportingVideo() {
+        return juliaVideoExport != null && juliaVideoExport.isExporting();
+    }
+
+    /** Physical pixels a canvas of this logical size renders on the current display. */
+    long renderPixels(double width, double height) {
+        return (long) fractalSurface.renderWidthFor((int) width) * fractalSurface.renderHeightFor((int) height);
+    }
+
+    /** Closes the view and saves its Julia project for recovery. */
     public void close() {
+        juliaProjects.saveRecovery(closeKeepingJuliaProject());
+    }
+
+    /** Closes the view; returns its unsaved Julia project, or {@code null} without one. */
+    JuliaVideoProject closeKeepingJuliaProject() {
         rememberProjectScene();
-        juliaProjects.close(juliaVideoExport);
+        JuliaVideoProject project = juliaProjects.close(juliaVideoExport);
+        if (juliaVideoExport != null) juliaVideoExport.close();
         if (loadingScreen != null) loadingScreen.close();
         modeIndicator.close();
         contextMenu.close();
@@ -1516,6 +1548,12 @@ public class FractalView extends StackPane {
         resizeRender.stop();
         colorCycleTimer.stop();
         renderController.close();
+        return project;
+    }
+
+    /** Shares the export and frame preview of the main window. Call before the first use of either. */
+    void setJuliaVideoJobs(JuliaVideoJobs jobs) {
+        juliaVideoJobs = java.util.Objects.requireNonNull(jobs);
     }
 
     JuliaVideoExportWindow juliaVideoExport(Window mainWindow) {
@@ -1525,7 +1563,7 @@ public class FractalView extends StackPane {
                 if (visible) getChildren().add(framing);
                 else getChildren().remove(framing);
             });
-            juliaVideoExport = new JuliaVideoExportWindow(mainWindow, juliaVideoPathDraft, framing);
+            juliaVideoExport = new JuliaVideoExportWindow(mainWindow, juliaVideoPathDraft, framing, juliaVideoJobs);
         }
         return juliaVideoExport;
     }

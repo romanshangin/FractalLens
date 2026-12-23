@@ -17,6 +17,7 @@ import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.ReadOnlyIntegerWrapper;
+import javafx.beans.value.ChangeListener;
 import javafx.event.ActionEvent;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -81,24 +82,44 @@ final class JuliaVideoExportWindow {
     private final JuliaVideoPathDraft timing;
     private Form form = new Form(Draft.DEFAULT);
     private File folder;
-    private ExportRun active;
-    private JuliaVideoFrameWindow frameWindow;
+    private final JuliaVideoJobs jobs;
+    private final ChangeListener<Boolean> ownerShowing;
+    /** This window's last export, which may have finished; its progress window can still be open. */
+    private ExportRun run;
+    private boolean closed;
 
     /**
      * @param timing the main window's path draft, which holds the duration and frame rate shared
      *               with Path: the settings open with them and write accepted values back
      */
     JuliaVideoExportWindow(Window owner, JuliaVideoPathDraft timing) {
-        this(owner, timing, null);
+        this(owner, timing, null, new JuliaVideoJobs());
     }
 
-    JuliaVideoExportWindow(Window owner, JuliaVideoPathDraft timing, JuliaVideoFraming framing) {
+    /** @param jobs the export and frame preview shared by every view of the main window */
+    JuliaVideoExportWindow(Window owner, JuliaVideoPathDraft timing, JuliaVideoFraming framing, JuliaVideoJobs jobs) {
         this.framing = framing;
+        this.jobs = jobs;
         this.owner = owner;
         this.timing = timing;
-        owner.showingProperty().addListener((observable, wasShowing, showing) -> {
-            if (!showing && active != null) active.cancel();
-        });
+        ownerShowing = (observable, wasShowing, showing) -> {
+            if (!showing && isExporting()) run.cancel();
+        };
+        owner.showingProperty().addListener(ownerShowing);
+    }
+
+    boolean isExporting() {
+        return run != null && !run.finished;
+    }
+
+    /** Cancels an export and frame preview started here and releases the main window. */
+    void close() {
+        if (closed) return;
+        closed = true;
+        owner.showingProperty().removeListener(ownerShowing);
+        if (isExporting()) run.cancel();
+        else if (run != null) run.dialog.close();
+        jobs.closeFrame(this);
     }
 
     JuliaVideoProject project(FractalScene scene) {
@@ -111,11 +132,8 @@ final class JuliaVideoExportWindow {
     }
 
     void show(JobSnapshot job) {
-        if (!owner.isShowing() || MacParameterSheet.hasOpenSheet(owner)) return;
-        if (active != null) {
-            active.focus();
-            return;
-        }
+        if (closed || !owner.isShowing() || MacParameterSheet.hasOpenSheet(owner)) return;
+        if (jobs.focusExport()) return;
         if (job.scene().coloring().dependsOnCompletedFrame()) {
             FractalDialogs.message(owner, TITLE, JuliaVideoExportSettings.HISTOGRAM_ERROR);
             return;
@@ -130,13 +148,10 @@ final class JuliaVideoExportWindow {
      * exceed the memory budget checked for each.
      */
     void previewFrame(JobSnapshot job, int frame) {
-        if (!owner.isShowing() || MacParameterSheet.hasOpenSheet(owner)) return;
-        if (active != null) {
-            active.focus();
-            return;
-        }
+        if (closed || !owner.isShowing() || MacParameterSheet.hasOpenSheet(owner)) return;
+        if (jobs.focusExport()) return;
         // A refused request supersedes the frame still rendering as well.
-        if (frameWindow != null) frameWindow.cancelRendering();
+        jobs.cancelFrame();
         Draft draft = form.withTiming(timing.duration(), timing.frameRate()).selected();
         JuliaVideo video;
         try {
@@ -145,8 +160,7 @@ final class JuliaVideoExportWindow {
             FractalDialogs.message(owner, JuliaVideoFrameWindow.TITLE, refused.getMessage());
             return;
         }
-        if (frameWindow == null) frameWindow = new JuliaVideoFrameWindow(owner);
-        frameWindow.show(video, draft.gpuDraft(job.gpu()), frame);
+        jobs.frameWindow(owner, this).show(video, draft.gpuDraft(job.gpu()), frame);
     }
 
     @SuppressWarnings("resource") // The active native sheet owns its session.
@@ -165,7 +179,7 @@ final class JuliaVideoExportWindow {
     }
 
     private void chooseDestination(JobSnapshot job, Draft accepted) {
-        if (!owner.isShowing() || active != null) return;
+        if (closed || !owner.isShowing() || jobs.focusExport()) return;
         accept(accepted);
         File selected;
         try {
@@ -175,7 +189,7 @@ final class JuliaVideoExportWindow {
             if (owner.isShowing()) showSettings(job, "The previously selected folder could not be opened.");
             return;
         }
-        if (!owner.isShowing()) return;
+        if (closed || !owner.isShowing()) return;
         if (selected == null) {
             showSettings(job, "");
             return;
@@ -200,12 +214,15 @@ final class JuliaVideoExportWindow {
     }
 
     void start(JobSnapshot job, Draft accepted, Path destination) {
-        if (active != null || !owner.isShowing()) return;
+        if (closed || !owner.isShowing() || jobs.focusExport()) return;
         accept(accepted);
         folder = destination.toAbsolutePath().getParent().toFile();
         JuliaVideo video = job.validate(accepted);
-        active = new ExportRun(job, video, destination, accepted);
-        active.start();
+        // Only the last result stays open, so closing this view can close it.
+        if (run != null) run.dialog.close();
+        run = new ExportRun(job, video, destination, accepted);
+        jobs.begin(run);
+        run.start();
     }
 
     // Accepted settings become the window's draft and Path's shared timing.
@@ -368,7 +385,7 @@ final class JuliaVideoExportWindow {
 
     private record Sample(VideoExportProgress progress, long elapsedNanos) {}
 
-    private final class ExportRun {
+    private final class ExportRun implements JuliaVideoJobs.Export {
         private final JobSnapshot job;
         private final JuliaVideo video;
         private final Path destination;
@@ -422,7 +439,7 @@ final class JuliaVideoExportWindow {
         void start() {
             dialog.show();
             refresh.play();
-            Thread frameRender = frameWindow == null ? null : frameWindow.cancelRendering();
+            Thread frameRender = jobs.cancelFrame();
             // Keep destination cleanup alive if the last application window closes during cancellation.
             Thread.ofPlatform().daemon(false).name("Julia video export").start(() -> {
                 String message = null;
@@ -455,7 +472,7 @@ final class JuliaVideoExportWindow {
             });
         }
 
-        void focus() {
+        @Override public void focus() {
             if (dialog.isShowing()) dialog.getDialogPane().getScene().getWindow().requestFocus();
         }
 
@@ -497,8 +514,8 @@ final class JuliaVideoExportWindow {
         private void finish(String error, boolean stopped) {
             finished = true;
             refresh.stop();
-            active = null;
-            if (owner.isShowing() && error == null && !stopped) {
+            jobs.end(this);
+            if (!closed && owner.isShowing() && error == null && !stopped) {
                 updateProgress();
                 progress.setProgress(1);
                 status.setText((accepted.mp4() ? "MP4 video" : "GIF animation") + " saved as "
@@ -510,9 +527,9 @@ final class JuliaVideoExportWindow {
                 return;
             }
             dialog.close();
-            if (error != null) {
+            if (error != null && !closed) {
                 MacParameterSheet.whenAvailable(owner, () -> {
-                    if (active == null) showSettings(job, "Could not export to " + destination + ".\n" + error);
+                    if (!closed && !jobs.isExporting()) showSettings(job, "Could not export to " + destination + ".\n" + error);
                 });
             }
         }

@@ -18,11 +18,13 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /** Scene sharing and durable bookmarks; all storage work stays off the FX thread. */
 final class SceneActions implements AutoCloseable {
     private final Stage owner;
-    private final FractalView view;
+    /** The active view when a command runs. */
+    private final Supplier<FractalView> view;
     private final BookmarkStore store;
     private final BooleanSupplier sheetOpen;
     private MacBookmarkSheet bookmarkSheet;
@@ -32,7 +34,7 @@ final class SceneActions implements AutoCloseable {
     private boolean closed;
     private final BooleanProperty busy = new SimpleBooleanProperty();
 
-    SceneActions(Stage owner, FractalView view, BookmarkStore store, BooleanSupplier sheetOpen) {
+    SceneActions(Stage owner, Supplier<FractalView> view, BookmarkStore store, BooleanSupplier sheetOpen) {
         this.owner = owner;
         this.view = view;
         this.store = store;
@@ -46,7 +48,7 @@ final class SceneActions implements AutoCloseable {
 
     private void addBookmark() {
         if (closed || busy.get() || sheetOpen.getAsBoolean() || MacParameterSheet.hasOpenSheet(owner)) return;
-        FractalScene snapshot = view.sceneSnapshot();
+        FractalScene snapshot = view.get().sceneSnapshot();
         java.util.function.Consumer<String> save = name ->
                 runStorage(() -> { store.save(name, snapshot); return store.load(); });
         if (MacBookmarkSheet.isAvailable()) {
@@ -63,7 +65,7 @@ final class SceneActions implements AutoCloseable {
 
     void copyPreset() {
         ClipboardContent content = new ClipboardContent();
-        content.putString(FractalSceneJson.write(view.sceneSnapshot()));
+        content.putString(FractalSceneJson.write(view.get().sceneSnapshot()));
         Clipboard.getSystemClipboard().setContent(content);
     }
 
@@ -72,7 +74,7 @@ final class SceneActions implements AutoCloseable {
             String json = Clipboard.getSystemClipboard().getString();
             if (json == null) throw new IllegalArgumentException("Copy a FractalLens scene JSON preset first.");
             FractalScene scene = FractalSceneJson.read(json);
-            view.applyScene(scene);
+            view.get().applyScene(scene);
         } catch (IllegalArgumentException exception) {
             error("Invalid scene preset", exception.getMessage());
         }
@@ -86,7 +88,7 @@ final class SceneActions implements AutoCloseable {
             Menu bookmark = new Menu(entry.name());
             bookmark.getItems().setAll(command("Restore", () -> {
                 try {
-                    view.applyScene(entry.scene());
+                    view.get().applyScene(entry.scene());
                 } catch (IllegalArgumentException exception) {
                     error("Bookmark unavailable", exception.getMessage());
                 }
