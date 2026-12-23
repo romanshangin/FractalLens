@@ -17,6 +17,8 @@ import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.scene.Scene;
 import javafx.scene.control.MenuItem;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
@@ -40,6 +42,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -140,6 +143,118 @@ class ComparisonViewsFxTest {
         awaitIdle(right);
         assertNotEquals(rightScene, fx(right::sceneSnapshot));
         assertEquals(leftScene, fx(left::sceneSnapshot));
+    }
+
+    @Test
+    void settingsOfEitherViewDoNotReachTheOther() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        for (FractalView changed : List.of(left, right)) {
+            FractalView other = changed == left ? right : left;
+            FractalScene kept = fx(other::sceneSnapshot);
+            boolean undo = fx(other::canUndo);
+            int[] pixels = shownPixels(other);
+            press(changed);
+            fx(() -> { item("Fractal", "Julia").fire(); return null; });
+            awaitIdle(changed);
+            fx(() -> {
+                changed.setJuliaParameters(new JuliaParameters(0.285, 0.01));
+                item("Color", "Palette", PalettePreset.FIRE.toString()).fire();
+                changed.setAntialiasSettings(new AntialiasSettings(InteractiveRenderMode.REFINED));
+                return null;
+            });
+            awaitIdle(changed);
+            FractalScene scene = fx(changed::sceneSnapshot);
+            assertEquals(FractalPreset.JULIA, scene.fractal());
+            assertEquals(new JuliaParameters(0.285, 0.01), scene.juliaParameters());
+            assertEquals(kept, fx(other::sceneSnapshot));
+            assertEquals(undo, fx(other::canUndo));
+            assertArrayEquals(pixels, shownPixels(other));
+        }
+    }
+
+    @Test
+    void aFractalChosenWhileTheNewViewIsStillResizingCanBeUndone() throws Exception {
+        fx(() -> {
+            item("View", "Open Second View").fire();
+            // Lay the view out, but change it before its first size settles.
+            main.applyCss();
+            main.layout();
+            item("Fractal", "Julia").fire();
+            return null;
+        });
+        FractalView right = active();
+        awaitIdle(right);
+        assertEquals(FractalPreset.JULIA, fx(right::sceneSnapshot).fractal());
+        assertFalse(fx(() -> item("Edit", "Undo").isDisable()));
+        fx(() -> { item("Edit", "Undo").fire(); return null; });
+        awaitIdle(right);
+        assertEquals(FractalPreset.MANDELBROT, fx(right::sceneSnapshot).fractal());
+        assertFalse(fx(() -> item("Edit", "Redo").isDisable()));
+    }
+
+    @Test
+    void navigationKeysReachOnlyTheActiveView() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        for (FractalView target : List.of(left, right)) {
+            FractalView other = target == left ? right : left;
+            press(target);
+            for (KeyCode key : List.of(KeyCode.PAGE_UP, KeyCode.LEFT, KeyCode.HOME)) {
+                FractalScene before = fx(target::sceneSnapshot);
+                FractalScene kept = fx(other::sceneSnapshot);
+                fx(() -> {
+                    Event.fireEvent(stage.getScene().getFocusOwner(), new KeyEvent(KeyEvent.KEY_PRESSED,
+                            KeyEvent.CHAR_UNDEFINED, key.getName(), key, false, false, false, false));
+                    return null;
+                });
+                awaitIdle(target);
+                assertNotEquals(before.viewport(), fx(target::sceneSnapshot).viewport(), key.toString());
+                assertEquals(kept, fx(other::sceneSnapshot), key.toString());
+            }
+        }
+    }
+
+    @Test
+    void eachCanvasShowsOnlyItsOwnLatestSceneWhileBothRender() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        FractalScene leftScene = FractalScene.create(FractalPreset.TRICORN, PalettePreset.FIRE);
+        FractalScene rightScene = FractalScene.create(FractalPreset.JULIA, PalettePreset.ICE);
+        fx(() -> { left.applyScene(ENDLESS); right.applyScene(ENDLESS); return null; });
+        await("Both views must render", () -> !left.isLatencyIdle() && !right.isLatencyIdle());
+        assertTrue(liveWorkers() <= budget.workerCount(), "Both views share one set of workers");
+        fx(() -> { left.applyScene(leftScene); right.applyScene(rightScene); return null; });
+        awaitIdle(left);
+        awaitIdle(right);
+        assertEquals(leftScene.fractal(), fx(left::sceneSnapshot).fractal());
+        assertEquals(rightScene.fractal(), fx(right::sceneSnapshot).fractal());
+        int[] leftShown = shownPixels(left);
+        int[] rightShown = shownPixels(right);
+
+        // Calculate each frame again while the other view is paused.
+        press(right);
+        setOnlyOneFits(true);
+        press(left);
+        awaitIdle(left);
+        assertArrayEquals(leftShown, shownPixels(left));
+        press(right);
+        awaitIdle(right);
+        assertArrayEquals(rightShown, shownPixels(right));
+    }
+
+    /** The pixels on the canvas itself, without the status badge. */
+    private static int[] shownPixels(FractalView view) throws Exception {
+        awaitPulse();
+        return fx(() -> {
+            var image = surface(view).snapshot(null, null);
+            int width = (int) image.getWidth();
+            int height = (int) image.getHeight();
+            int[] pixels = new int[width * height];
+            image.getPixelReader().getPixels(0, 0, width, height,
+                    javafx.scene.image.PixelFormat.getIntArgbInstance(), pixels, 0, width);
+            return pixels;
+        });
     }
 
     @Test
@@ -381,7 +496,7 @@ class ComparisonViewsFxTest {
         setOnlyOneFits(false);
         awaitIdle(left);
         assertEquals(fixture, fx(left::latencyFixture), "The iteration limit that resizing kept is kept again");
-        org.junit.jupiter.api.Assertions.assertArrayEquals(before, colors(left));
+        assertArrayEquals(before, colors(left));
     }
 
     @Test

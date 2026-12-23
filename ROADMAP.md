@@ -71,8 +71,7 @@ parallel when equipment becomes available.
 | --- | --- | --- | --- | --- | --- |
 | EXPLORE-OWNER | M1 | High | Blocked | - | [Owner decisions](docs/roadmap/ACCEPTANCE.md#owner-decisions) — decide timing limits, CPU fallback, GPU settling and gallery acceptance. |
 | P1.7 | M1 | High | Implemented | - | [Metal](docs/roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) — check Spaces return, Mission Control thumbnail and partial swipe. |
-| COMPARE-VIEWS | M3 | Normal | In progress | - | [Independent views](#independent-views) — accept the second view on the development Mac. |
-| COMPARE-LINK | M3 | Normal | Planned | COMPARE-VIEWS | [Navigation](#linked-navigation) — define compatible cameras and test linking and unlinking. |
+| COMPARE-LINK | M3 | Normal | Planned | - | [Navigation](#linked-navigation) — define compatible cameras and test linking and unlinking. |
 | COMPARE-CHECK | M3 | Normal | Planned | COMPARE-LINK | [Comparison acceptance](#comparison-acceptance) — verify both canvases under concurrent load. |
 | FRACTALS-2D | M4 | Later | Planned | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — start with Burning Ship Julia, then Nova and Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
 | PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
@@ -132,16 +131,10 @@ See the [completed checks](docs/roadmap/COMPLETED.md#comparison-budget-on-macos)
 
 #### Independent views
 
-- [ ] Show two side-by-side views. Change formula, Julia parameter, palette
-  and display quality in either view without changing the other.
-- [ ] Route focus, keyboard actions and undo/redo to the active view.
-  Switching focus must preserve both histories and unfinished renders.
-- [ ] Bound shared workers and memory. Cancel or close either view during
-  rendering. Only its own current generation may publish to each canvas.
-  Check that refusal leaves the original view usable and unchanged.
-  [Opening, refusal, pausing and closing](docs/platform/MACOS_UI.md#second-view) are
-  implemented. Verify pause, switching and resume on resize on the development Mac.
-  See [pause results and pending hardware checks](docs/roadmap/ACCEPTANCE.md#comparison-view-pausing).
+Accepted on the development Mac with one display. See the
+[completed checks](docs/roadmap/COMPLETED.md#independent-views-on-macos),
+the [UI contract](docs/platform/MACOS_UI.md#second-view) and the
+[pending hardware checks](docs/roadmap/ACCEPTANCE.md#comparison-view-pausing).
 
 #### Linked navigation
 
