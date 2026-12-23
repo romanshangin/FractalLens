@@ -44,6 +44,8 @@ public final class FractalRenderController implements AutoCloseable {
     private boolean visibleBusy;
     private boolean widePreviewColorCycling;
     private boolean closed;
+    /** Whether {@link #suspend} released the frames and nothing was rendered since. */
+    private volatile boolean suspended;
     private final FractalRenderService renderService;
     private final InteractiveAntialiasService antialiasService;
     private final PaletteRecolorBackend paletteRecolorBackend;
@@ -371,6 +373,7 @@ public final class FractalRenderController implements AutoCloseable {
         }
         long epoch = recolorEpoch.get();
         long request = recolorSequence.incrementAndGet();
+        long releases = antialiasService.releases();
         ColoringStrategy coloring = settings.createStrategy(frame.samplePlane());
         rememberCompletedHistogram(coloring);
         recolorExecutor.execute(() -> {
@@ -387,11 +390,11 @@ public final class FractalRenderController implements AutoCloseable {
                         antialiasService, frame, coloring, ready, paletteRecolorBackend);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                recolorBuffers.offerFirst(ready);
+                returnRecolorBuffer(ready);
                 recolorBufferSlots.release();
                 return;
             } catch (RuntimeException error) {
-                recolorBuffers.offerFirst(ready);
+                returnRecolorBuffer(ready);
                 recolorBufferSlots.release();
                 Platform.runLater(() -> {
                     if (recolorFailureGate.shouldReport(epoch, recolorEpoch.get(), request,
@@ -401,6 +404,9 @@ public final class FractalRenderController implements AutoCloseable {
                     }
                 });
                 return;
+            } finally {
+                // The view may have released its frames before or while this ran.
+                antialiasService.discardReleasedPhases(frame, releases);
             }
             long queued = System.nanoTime();
             Platform.runLater(() -> {
@@ -435,7 +441,7 @@ public final class FractalRenderController implements AutoCloseable {
                         if (request == recolorSequence.get()) replenishWidePreview();
                     }
                 } finally {
-                    recolorBuffers.offerFirst(ready);
+                    returnRecolorBuffer(ready);
                     recolorBufferSlots.release();
                 }
             });
@@ -445,6 +451,13 @@ public final class FractalRenderController implements AutoCloseable {
     /** Most recent palette operation, split for GPU/CPU and JavaFX presentation benchmarking. */
     public PaletteRecolorTiming lastPaletteRecolorTiming() {
         return lastPaletteRecolorTiming.get();
+    }
+
+    private void returnRecolorBuffer(int[] buffer) {
+        if (suspended) return;
+        recolorBuffers.offerFirst(buffer);
+        // Suspend may have cleared the queue between the check above and the offer.
+        if (suspended) recolorBuffers.clear();
     }
 
     private int[] acquireRecolorBuffer(int size) {
@@ -556,6 +569,52 @@ public final class FractalRenderController implements AutoCloseable {
         inheritedLimit = source.retainedLimit();
     }
 
+    /**
+     * Records the iteration limit that rendering {@code scene} now would use, for its first render
+     * after {@link #suspend}.
+     */
+    public void keepIterationLimit(FractalScene scene, Viewport defaultViewport, boolean preserveIterationLimit) {
+        FormulaDefinition formula = FormulaDefinition.forScene(scene);
+        inheritedLimit = new RetainedLimit(formula,
+                iterationLimit(scene, defaultViewport, formula, preserveIterationLimit));
+        inheritedScene = scene;
+    }
+
+    /**
+     * Cancels all work and drops every frame, display buffer and cached sample of this view. Work
+     * that still drains keeps its own frame until its workers stop. The next render starts afresh.
+     * Reference orbits stay, within the view's cache limit. FX thread only.
+     */
+    public void suspend() {
+        if (closed) return;
+        suspended = true;
+        cancelCurrent();
+        // A cancelled render may have left antialiasing read from disk for this frame.
+        if (activeFrame != null) renderService.takeRestoredRefinement(activeFrame);
+        activeFrame = null;
+        retainedFrame = null;
+        hiddenRefinement = null;
+        unsampledAntialias = null;
+        deferredRecoloring = null;
+        completedHistogram = null;
+        previewScene = null;
+        previewRequest = null;
+        pendingJuliaWarmUp = null;
+        gpuRender = null;
+        gpuShownScene = null;
+        gpuLimitJob = null;
+        fallbackAppliedRequest = null;
+        fallbackApplied = null;
+        initialFramePending = true;
+        frameCache.clear();
+        spareFrameStorage.release();
+        recolorBuffers.clear();
+        juliaGpu.releaseBuffers();
+        antialiasService.releaseSamples();
+        widePreview.release();
+        surface.releaseFrames();
+    }
+
     private record RetainedLimit(FormulaDefinition formula, int maxIterations) {}
 
     /**
@@ -589,6 +648,7 @@ public final class FractalRenderController implements AutoCloseable {
         Objects.requireNonNull(scene);
         Objects.requireNonNull(target);
         Objects.requireNonNull(defaultViewport);
+        suspended = false;
         widePreview.cancel();
         visibleBusy = true;
         previewScene = scene;

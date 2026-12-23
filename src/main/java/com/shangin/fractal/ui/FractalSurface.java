@@ -462,6 +462,29 @@ public final class FractalSurface extends Region {
         return displayedFrame != null;
     }
 
+    /** Drops every image and display buffer; only the background stays until the next render. */
+    public void releaseFrames() {
+        resetPreview();
+        baseImageView.setImage(null);
+        retainedImageView.setImage(null);
+        progressiveImageView.setImage(null);
+        clearWidePreview();
+        widePreviewImage = null;
+        widePreviewUpload = null;
+        widePreviewTarget = null;
+        stagingFrame = null;
+        displayedFrame = null;
+        retainedProgressFrame = null;
+        stagingRefinementValidity = null;
+        displayedRefinementValidity = null;
+        retainedProgressRefinementValidity = null;
+        stagingRenderFrame = null;
+        displayedRenderFrame = null;
+        retainedProgressRenderFrame = null;
+        displayedScene = null;
+        displayedViewport = null;
+    }
+
     public CompletedRender completedRender() {
         if (displayedRenderFrame == null || displayedScene == null) {
             return null;

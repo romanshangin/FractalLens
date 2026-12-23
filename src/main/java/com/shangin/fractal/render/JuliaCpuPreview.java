@@ -162,6 +162,12 @@ public final class JuliaCpuPreview implements AutoCloseable {
         return current;
     }
 
+    /** Drops the working buffers; the next frame allocates them again. Same caller as {@link #render}. */
+    public void releaseBuffers() {
+        coarse = new int[0];
+        filtered = new int[0];
+    }
+
     @Override
     public void close() {
         backend.close();

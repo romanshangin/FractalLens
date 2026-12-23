@@ -72,6 +72,10 @@ public final class InteractiveAntialiasService implements AutoCloseable {
     private volatile boolean cachedSamplesShown = true;
     private RenderFrame basePhaseFrame;
     private BaseColorPhaseCache basePhaseCache;
+    /** Counts {@link #releaseSamples} calls, so work started before one leaves nothing cached after it. */
+    private long releases;
+    /** Test hook: runs before the phases of a frame are looked up. */
+    volatile Runnable phaseCheckpoint = () -> {};
     private final ThreadLocal<SmoothColorLookup> recolorLookup =
             ThreadLocal.withInitial(SmoothColorLookup::new);
     private Future<?> currentRefinement;
@@ -242,8 +246,10 @@ public final class InteractiveAntialiasService implements AutoCloseable {
                 forgetCompleteness();
             }
         }
+        long releasesAtStart = releases;
         currentRefinement = coordinator.submit(() -> runRefinement(
                 refinementId,
+                releasesAtStart,
                 frame,
                 coloring,
                 reusedPixels,
@@ -257,6 +263,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
 
     private void runRefinement(
             long refinementId,
+            long releasesAtStart,
             RenderFrame frame,
             ColoringStrategy coloring,
             RefinedPixelSnapshot reusedPixels,
@@ -277,7 +284,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
                     : null;
             if (coloring instanceof SmoothPaletteColoring smooth) {
                 baseColors = new int[data.size()];
-                basePhases(frame, smooth).recolorInto(baseColors, lookup, ranges);
+                basePhases(frame, smooth, releasesAtStart).recolorInto(baseColors, lookup, ranges);
             } else {
                 baseColors = AdaptivePngExportService.colorBaseFrame(data, coloring);
             }
@@ -579,7 +586,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
 
         if (coloring instanceof SmoothPaletteColoring smooth) {
             prepareThresholds(smooth);
-            BaseColorPhaseCache phases = basePhases(frame, smooth);
+            BaseColorPhaseCache phases = basePhases(frame, smooth, releases());
             SmoothColorLookup lookup = recolorLookup.get();
             lookup.update(smooth);
             phases.recolorInto(colors, lookup, ranges);
@@ -616,7 +623,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
             return PaletteRecolorTiming.cpu(0, elapsed, elapsed);
         }
         prepareThresholds(smooth);
-        BaseColorPhaseCache phases = basePhases(frame, smooth);
+        BaseColorPhaseCache phases = basePhases(frame, smooth, releases());
         settleShownSamples(frame);
         AntialiasSampleCache.Snapshot aa = aaSnapshot(frame, smooth);
         long prepared = System.nanoTime();
@@ -830,10 +837,13 @@ public final class InteractiveAntialiasService implements AutoCloseable {
         }
     }
 
+    /** @param releasesAtStart {@link #releases} when the caller's work started */
     private BaseColorPhaseCache basePhases(
             RenderFrame frame,
-            SmoothPaletteColoring coloring
+            SmoothPaletteColoring coloring,
+            long releasesAtStart
     ) {
+        phaseCheckpoint.run();
         synchronized (this) {
             if (basePhaseFrame == frame
                     && basePhaseCache != null
@@ -843,8 +853,10 @@ public final class InteractiveAntialiasService implements AutoCloseable {
         }
         BaseColorPhaseCache created = BaseColorPhaseCache.create(frame.samplePlane(), coloring, ranges);
         synchronized (this) {
-            basePhaseFrame = frame;
-            basePhaseCache = created;
+            if (releases == releasesAtStart) {
+                basePhaseFrame = frame;
+                basePhaseCache = created;
+            }
         }
         return created;
     }
@@ -1203,6 +1215,36 @@ public final class InteractiveAntialiasService implements AutoCloseable {
     public synchronized void cancelCurrent() {
         generation.incrementAndGet();
         cancelCurrentFuture();
+    }
+
+    /** Cancels the running pass and drops the bound frame with every cached sample. */
+    public synchronized void releaseSamples() {
+        cancelCurrent();
+        releases++;
+        sampleCache.clear();
+        histogramSamples.clear();
+        pendingSamples = null;
+        sampleBinding++;
+        cachedFrame = null;
+        basePhaseFrame = null;
+        basePhaseCache = null;
+        forgetCompleteness();
+    }
+
+    /** Number of {@link #releaseSamples} calls so far, for {@link #discardReleasedPhases}. */
+    public synchronized long releases() {
+        return releases;
+    }
+
+    /**
+     * Ends a recolor of {@code frame} requested when {@link #releases} was {@code releasesAtRequest}:
+     * drops the frame again if the recolor cached its phases after a later {@link #releaseSamples}.
+     */
+    public synchronized void discardReleasedPhases(RenderFrame frame, long releasesAtRequest) {
+        if (releases != releasesAtRequest && basePhaseFrame == frame) {
+            basePhaseFrame = null;
+            basePhaseCache = null;
+        }
     }
 
     private synchronized void cancelCurrentFuture() {

@@ -128,6 +128,27 @@ class SpareFrameStorageTest {
     }
 
     @Test
+    void releaseDropsTheSpareAndWaitingPreparationUntilTheNextRequest() {
+        try (var storage = new SpareFrameStorage(tasks::add)) {
+            RenderJob job = job(40, 30, OrbitTrap.NONE, 100);
+            storage.prepareFor(job);
+            runTasks();
+            assertTrue(storage.hasSpareFor(job));
+            storage.release();
+            assertFalse(storage.hasSpareFor(job));
+
+            storage.prepareFor(job);
+            storage.release();
+            runTasks();
+            assertFalse(storage.hasSpareFor(job), "A waiting preparation must not allocate after release");
+
+            storage.prepareFor(job);
+            runTasks();
+            assertTrue(storage.hasSpareFor(job));
+        }
+    }
+
+    @Test
     void closeDropsTheSpareAndDiscardsPreparationInFlight() {
         var storage = new SpareFrameStorage(tasks::add);
         RenderJob job = job(40, 30, OrbitTrap.NONE, 100);

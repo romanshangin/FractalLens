@@ -40,6 +40,7 @@ final class RenderModeIndicator extends Label implements AutoCloseable {
     private String exportStatus = "";
     private boolean deepZoom;
     private boolean juliaExplorerOpen;
+    private boolean paused;
     private RenderStatus status = new RenderStatus(RenderStatus.State.IDLE, 0);
     private double progress;
     private BigDecimal zoom = BigDecimal.ONE;
@@ -185,10 +186,16 @@ final class RenderModeIndicator extends Label implements AutoCloseable {
         update();
     }
 
+    /** Shows that the view does not render until it is resumed. */
+    void setPaused(boolean paused) {
+        this.paused = paused;
+        update();
+    }
+
     private void update() {
         boolean showsDeepZoom = deepZoom && !juliaExplorerOpen;
         String mode = showsDeepZoom ? "Deep Zoom" : "Standard";
-        String state = switch (status.state()) {
+        String state = paused ? "Paused" : switch (status.state()) {
             case IDLE -> "Waiting";
             // Progress covers the whole frame, including any antialiasing pass.
             case RENDERING -> "Rendering " + (int) (progress * 100) + "%";

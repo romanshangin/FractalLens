@@ -163,6 +163,78 @@ class JuliaGpuRendererCpuTest {
         }
     }
 
+    @Test
+    void releasingBuffersAlsoDropsThoseOfTheCpuPreview() throws Exception {
+        var runtime = new FakeJuliaPreviewRuntime();
+        var preview = new JuliaCpuPreview();
+        try (var service = new FractalRenderService(new DirectDoubleRenderBackend(), runtime);
+             var renderer = new JuliaGpuRenderer(service, Runnable::run, preview)) {
+            RenderJob job = job(64, 48);
+            int[] expected = render(renderer, job, 1).colors();
+            assertEquals(64 * 48, workingPixels(renderer, preview), "The filter keeps its buffer between frames");
+            renderer.releaseBuffers();
+            assertEquals(0, workingPixels(renderer, preview));
+            assertArrayEquals(expected, render(renderer, job, 2).colors(), "The next frame allocates them again");
+        }
+        // After close there is no worker left to run on.
+        var closed = new JuliaGpuRenderer(new FractalRenderService(new DirectDoubleRenderBackend(), runtime), Runnable::run);
+        closed.close();
+        closed.releaseBuffers();
+    }
+
+    @Test
+    void aBufferReturnedDuringTheReleaseIsNotKept() throws Exception {
+        var field = JuliaGpuRenderer.class.getDeclaredField("buffers");
+        field.setAccessible(true);
+        var released = JuliaGpuRenderer.class.getDeclaredField("buffersReleased");
+        released.setAccessible(true);
+        int rounds = 50_000;
+        int[] colors = new int[1];
+        try (var service = new FractalRenderService(new DirectDoubleRenderBackend(), new FakeJuliaPreviewRuntime());
+             var renderer = new JuliaGpuRenderer(service, Runnable::run)) {
+            var buffers = (java.util.Collection<?>) field.get(renderer);
+            // Both threads leave the barrier together, so the release often falls inside the return.
+            var together = new java.util.concurrent.CyclicBarrier(2);
+            var returning = java.util.concurrent.CompletableFuture.runAsync(() -> {
+                try {
+                    for (int round = 0; round < rounds; round++) {
+                        together.await(10, TimeUnit.SECONDS);
+                        renderer.release(colors);
+                        together.await(10, TimeUnit.SECONDS);
+                    }
+                } catch (Exception error) {
+                    throw new java.util.concurrent.CompletionException(error);
+                }
+            });
+            int kept = 0;
+            for (int round = 0; round < rounds; round++) {
+                released.setBoolean(renderer, false);
+                together.await(10, TimeUnit.SECONDS);
+                renderer.releaseBuffers();
+                together.await(10, TimeUnit.SECONDS);
+                if (!buffers.isEmpty()) kept++;
+                buffers.clear();
+            }
+            returning.get(10, TimeUnit.SECONDS);
+            assertEquals(0, kept, "Rounds that kept a buffer after the release");
+        }
+    }
+
+    /** Reads the preview's buffers on the worker thread that owns them, after its queued work. */
+    private static int workingPixels(JuliaGpuRenderer renderer, JuliaCpuPreview preview) throws Exception {
+        var worker = JuliaGpuRenderer.class.getDeclaredField("worker");
+        worker.setAccessible(true);
+        return ((java.util.concurrent.ExecutorService) worker.get(renderer)).submit(() -> {
+            int pixels = 0;
+            for (String name : new String[] {"coarse", "filtered"}) {
+                var buffer = JuliaCpuPreview.class.getDeclaredField(name);
+                buffer.setAccessible(true);
+                pixels += ((int[]) buffer.get(preview)).length;
+            }
+            return pixels;
+        }).get(10, TimeUnit.SECONDS);
+    }
+
     private record Frame(JuliaGpuRenderer.FrameTiming timing, int[] colors) {}
 
     private static RenderJob job(int width, int height) {

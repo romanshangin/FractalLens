@@ -100,6 +100,8 @@ final class JuliaGpuRenderer implements AutoCloseable {
     /** Worker only: measured cost per sample of the latest CPU frame. */
     private double cpuNanosPerSample = INITIAL_CPU_NANOS_PER_SAMPLE;
     private volatile boolean closed;
+    /** Set by {@link #releaseBuffers} until the next request: returned buffers are dropped. */
+    private volatile boolean buffersReleased;
     /** Set on the worker once the kernel has run, by a frame or the warm-up. */
     private volatile boolean warm;
     /** FX thread only: the warm-up is queued at most once per renderer. */
@@ -141,6 +143,7 @@ final class JuliaGpuRenderer implements AutoCloseable {
         Objects.requireNonNull(request);
         Objects.requireNonNull(listener);
         if (closed) return;
+        buffersReleased = false;
         latest.set(new Pending(request, listener, cancellations.get()));
         worker.execute(this::runLatest);
     }
@@ -207,7 +210,25 @@ final class JuliaGpuRenderer implements AutoCloseable {
 
     /** Returns a color buffer received by {@link Listener#rendered} for reuse. */
     void release(int[] colors) {
-        if (colors != null && !closed && buffers.size() < 2) buffers.offerFirst(colors);
+        if (colors == null || closed || buffersReleased || buffers.size() >= 2) return;
+        buffers.offerFirst(colors);
+        // Close or releaseBuffers may have cleared the queue between the check above and the offer.
+        if (closed || buffersReleased) buffers.clear();
+    }
+
+    /**
+     * Cancels pending work and drops the reusable color buffers, including those returned later,
+     * and the CPU preview's working buffers once a running frame has stopped. FX thread only.
+     */
+    void releaseBuffers() {
+        cancelPending();
+        buffersReleased = true;
+        buffers.clear();
+        if (closed) return;
+        // The working buffers belong to the worker thread; a newer request may use them again.
+        worker.execute(() -> {
+            if (buffersReleased) cpuPreview.releaseBuffers();
+        });
     }
 
     private void runLatest() {

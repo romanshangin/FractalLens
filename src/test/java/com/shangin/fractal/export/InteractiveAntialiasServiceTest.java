@@ -1413,6 +1413,73 @@ class InteractiveAntialiasServiceTest {
     }
 
     @Test
+    void releasedSamplesAreCalculatedAgainWithTheSamePixels() throws Exception {
+        RenderFrame frame = mandelbrotFrame();
+        var ice = new SmoothPaletteColoring(PalettePreset.ICE.palette());
+        var cache = new AntialiasSampleCache();
+        try (var service = new InteractiveAntialiasService(cache, true)) {
+            int[] direct = refinePublished(service, frame, ice);
+            assertTrue(cache.size() > 0);
+            long binding = service.sampleBinding();
+            service.releaseSamples();
+            assertEquals(0, cache.size());
+            assertNull(service.retainSamples(frame), "No frame stays bound");
+            assertTrue(service.sampleBinding() != binding, "A recolor in flight must notice the release");
+            assertArrayEquals(direct, refinePublished(service, frame, ice));
+            assertTrue(service.lastProfile().samples() > 0);
+        }
+    }
+
+    @Test
+    void workStartedBeforeAReleaseLeavesNoFrameCached() throws Exception {
+        RenderFrame frame = mandelbrotFrame();
+        var ice = new SmoothPaletteColoring(PalettePreset.ICE.palette());
+        var phaseFrame = InteractiveAntialiasService.class.getDeclaredField("basePhaseFrame");
+        phaseFrame.setAccessible(true);
+        try (var service = new InteractiveAntialiasService(new AntialiasSampleCache(), true)) {
+            // A pass that was already running reaches the phase lookup only after the release.
+            var reached = new java.util.concurrent.CountDownLatch(1);
+            var proceed = new java.util.concurrent.CountDownLatch(1);
+            service.phaseCheckpoint = () -> {
+                reached.countDown();
+                boolean interrupted = false;
+                // The release interrupts the pass; hold it nevertheless.
+                while (true) {
+                    try {
+                        proceed.await();
+                        break;
+                    } catch (InterruptedException ignored) {
+                        interrupted = true;
+                    }
+                }
+                if (interrupted) Thread.currentThread().interrupt();
+            };
+            service.refine(frame, ice, RefinedPixelSnapshot.empty(frame.samplePlane().width(),
+                    frame.samplePlane().height()), Runnable::run, (region, colors) -> {}, () -> {}, error -> {});
+            assertTrue(reached.await(15, TimeUnit.SECONDS));
+            service.releaseSamples();
+            proceed.countDown();
+            var coordinator = InteractiveAntialiasService.class.getDeclaredField("coordinator");
+            coordinator.setAccessible(true);
+            ((java.util.concurrent.ExecutorService) coordinator.get(service)).submit(() -> {}).get(15, TimeUnit.SECONDS);
+            assertNull(phaseFrame.get(service), "The cancelled pass must not bind its frame again");
+
+            // So does a recolor requested before the release.
+            service.phaseCheckpoint = () -> {};
+            long requested = service.releases();
+            service.releaseSamples();
+            service.recolorCached(frame, ice);
+            service.discardReleasedPhases(frame, requested);
+            assertNull(phaseFrame.get(service), "The recolor must not leave its frame cached");
+
+            // Without a release the phases stay for the next palette.
+            service.recolorCached(frame, ice);
+            service.discardReleasedPhases(frame, service.releases());
+            assertSame(frame, phaseFrame.get(service));
+        }
+    }
+
+    @Test
     void restoredSamplesAboveTheLimitAreDiscardedAndSampledAgain() throws Exception {
         RenderFrame frame = mandelbrotFrame();
         var ice = new SmoothPaletteColoring(PalettePreset.ICE.palette());
