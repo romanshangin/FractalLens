@@ -95,7 +95,7 @@ class SceneGalleryWindowFxTest {
             root.setTop(menu);
             stage.setScene(new Scene(root, 640, 420));
             stage.show();
-            gallery = new SceneGalleryWindow(stage, view, () -> false, SceneGallery::loadBundled,
+            gallery = new SceneGalleryWindow(stage, () -> view, () -> false, SceneGallery::loadBundled,
                     SceneGalleryWindow::cpuPreviewRenderer, SceneGalleryWindow::javaFxPresentation);
             return null;
         });

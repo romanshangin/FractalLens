@@ -71,7 +71,7 @@ parallel when equipment becomes available.
 | --- | --- | --- | --- | --- | --- |
 | EXPLORE-OWNER | M1 | High | Blocked | - | [Owner decisions](docs/roadmap/ACCEPTANCE.md#owner-decisions) — decide timing limits, CPU fallback, GPU settling and gallery acceptance. |
 | P1.7 | M1 | High | Implemented | - | [Metal](docs/roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) — check Spaces return, Mission Control thumbnail and partial swipe. |
-| COMPARE-VIEWS | M3 | Normal | In progress | - | [Independent views](#independent-views) — add admission and the second view on the shared budget. |
+| COMPARE-VIEWS | M3 | Normal | In progress | - | [Independent views](#independent-views) — repeat admission on resize and pause the inactive view, then accept the second view. |
 | COMPARE-LINK | M3 | Normal | Planned | COMPARE-VIEWS | [Navigation](#linked-navigation) — define compatible cameras and test linking and unlinking. |
 | COMPARE-CHECK | M3 | Normal | Planned | COMPARE-LINK | [Comparison acceptance](#comparison-acceptance) — verify both canvases under concurrent load. |
 | FRACTALS-2D | M4 | Later | Planned | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — start with Burning Ship Julia, then Nova and Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
@@ -137,8 +137,8 @@ See the [completed checks](docs/roadmap/COMPLETED.md#comparison-budget-on-macos)
 - [ ] Bound shared workers and memory. Cancel or close either view during
   rendering. Only its own current generation may publish to each canvas.
   Check that refusal leaves the original view usable and unchanged.
-  The [shared budget](benchmarks/COMPARISON_BUDGET.md#shared-budget) exists and cached
-  AA samples move off the FX thread. Admission, refusal and pausing remain.
+  [Opening, refusal and closing](docs/platform/MACOS_UI.md#second-view) are implemented.
+  Repeating admission on resize or a display change and pausing remain.
 
 #### Linked navigation
 

@@ -525,6 +525,11 @@ final class JuliaExplorer extends Stage {
         updateLayout();
     }
 
+    /** The view this map edits. */
+    FractalView view() {
+        return view;
+    }
+
     void setOnHistoryChanged(Runnable action) {
         historyChanged = action;
     }

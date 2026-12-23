@@ -168,7 +168,7 @@ The native JavaFX regression checks can be run with
 | FractalLens | Settings… (⌘,), before the system Hide and Quit commands |
 | File | Export PNG… (⌘⇧E), Journey Video…; on Windows/Linux, or without the AppKit bridge, also Settings… (Ctrl+, / ⌘,); on Windows/Linux also Quit (Ctrl+Q) |
 | Edit | Standard text editing commands for focused text fields |
-| View | Zoom In (⌘+, also ⌘=), Zoom Out (⌘−), Reset View (⌘0), Go to Coordinates… (⌘L), Enter/Exit Full Screen (⌃⌘F) |
+| View | Zoom In (⌘+, also ⌘=), Zoom Out (⌘−), Reset View (⌘0), Go to Coordinates… (⌘L), Open Second View, Close Active View, Copy Scene Preset (⌘⇧C), Apply Scene Preset from Clipboard (⌘⇧V), Enter/Exit Full Screen (⌃⌘F) |
 | Fractal | Mandelbrot, Julia, Multibrot, Burning Ship, Tricorn, Newton (z³ − 1) |
 | Go to | Interesting Places… (⌘⇧G), then the curated views of the current fractal |
 | Color | Palette presets, Edit Palette… (⌘⇧P), Orbit Trap, Histogram Coloring, Animate Palette, Reset Colors to Defaults |
@@ -206,6 +206,39 @@ changed iterations or a changed render mode restarts the render, while the
 Navigation choice never does. Iteration settings are edited in Settings… for every
 fractal. Edit Julia Parameters is enabled only for Julia when rendering is idle. See
 [Render settings (P2.6)](#render-settings-p26).
+
+### Second view
+
+**View > Open Second View** shows the active scene a second time to the right of it.
+Each view then has its own fractal, Julia constant, palette, iterations, display quality,
+history and render. The first frame of a zoomed scene uses the iteration limit of the
+original view, which keeps it when it narrows, so both views count the same iterations.
+A few pixels beside the set can still differ slightly in color: the original view reuses
+samples of its wider frame, whose coordinates round differently.
+The wide navigation preview is an application preference and applies to both.
+
+- An accent-colored outline marks the active view. It covers the outer two points of the
+  canvas and is not part of exported images. A mouse press, scroll, pinch or swipe in a
+  view, or keyboard focus (Tab), makes that view active. Scroll momentum does not.
+- Menus, keyboard navigation, Undo/Redo, bookmarks, presets, Interesting Places and PNG
+  export act on the active view. Switching does not stop the render of either view.
+- One Julia parameter map is open at a time. It keeps controlling the view it was opened
+  for, and focusing it makes that view active. Opening the map for the other view closes it.
+- Each view keeps its own Julia path and export settings, but the window runs one Julia video
+  export and shows one export frame preview. While an export runs, **Export…** and **Frame…**
+  of either view focus its progress window.
+- **View > Close Active View** cancels that view's render and gives the window to the other
+  view. It is refused while a Julia video export of that view runs. A PNG export continues,
+  and its status moves to the remaining view.
+- A second view opens only if the [admission rule](../../benchmarks/COMPARISON_BUDGET.md#admission)
+  allows it. Otherwise a message says whether memory or processors are missing, and the
+  original view does not change. The rule is not checked again when the window grows.
+- On exit the active view is saved as the last session. One Julia project is saved for
+  **Recover Last Session**: the active view's, otherwise the other view's, otherwise that of
+  the view closed last. Closing one view does not write the recovery file. Only the view opened at launch stores
+  its completed frames on disk, so after it is closed new frames stay in memory.
+- The native loading material covers a whole window. Beside another view the loading screen
+  uses its JavaFX background instead.
 
 ### Julia GPU
 
@@ -942,8 +975,9 @@ share a system-font stylesheet, light/dark backgrounds and inputs, and the JavaF
 platform's system accent color. Appearance updates while a dialog is open;
 preference listeners are removed when it closes. Buttons use consistent spacing
 with the primary action on the right. Enter confirms, Escape cancels, and the
-initial editable value is selected. Closing restores the owner's previous focus
-when the owner is active.
+initial editable value is selected. Closing a modal dialog restores the owner's
+previous focus when the owner is active. A non-modal one, such as Help or export
+progress, leaves the owner's current focus unchanged.
 
 Iteration settings are now part of Settings (see
 [Render settings (P2.6)](#render-settings-p26)): base iterations and the additional
@@ -1690,7 +1724,9 @@ first frame, average export speed in frames per second and estimated time
 remaining. Speed includes rendering and encoding up to frame acceptance,
 excluding preparation and finalization. The final average stays visible on
 success. If the destination runs low on space before or during export, the
-settings reopen with an error so you can retry in another folder.
+settings reopen with an error so you can retry in another folder. After a successful
+export the progress window stays open until it is closed, its view closes or
+that view starts another export.
 
 The job uses the current Julia scene and the map's **Playback** and
 **Slow near boundary** settings. **Standard** (Base) and **High** (Antialiased) render offline on the CPU.

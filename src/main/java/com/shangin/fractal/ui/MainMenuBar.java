@@ -30,7 +30,9 @@ import javafx.scene.input.KeyCombination;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /** Native macOS menus, with an in-window fallback on other desktop platforms. */
@@ -56,7 +58,14 @@ final class MainMenuBar extends MenuBar {
         observeActiveScene();
     };
     private final Stage stage;
-    private final FractalView fractalView;
+    /** The active view: every command acts on it when it runs. */
+    private FractalView fractalView;
+    private final Map<FractalView, ViewState> viewStates = new IdentityHashMap<>();
+    private Consumer<FractalView> viewRequested = view -> {};
+    private Runnable openSecondView = () -> {};
+    private Runnable closeActiveView = () -> {};
+    private final MenuItem openSecond = command("Open Second View", null, () -> openSecondView.run());
+    private final MenuItem closeActive = command("Close Active View", null, () -> closeActiveView.run());
     private final MenuItem export;
     private final Menu goTo = new Menu("Go to");
     private final Menu color = new Menu("Color");
@@ -84,17 +93,18 @@ final class MainMenuBar extends MenuBar {
     private JuliaClickSpeed juliaClickSpeed = JuliaClickSpeed.DEFAULT;
     private Consumer<JuliaClickSpeed> juliaClickSpeedChanged = speed -> {};
 
-    MainMenuBar(Stage stage, FractalView fractalView, FractalScene initialScene,
+    MainMenuBar(Stage stage, FractalView initialView, FractalScene initialScene,
                 Runnable onExport) {
-        this(stage, fractalView, initialScene, onExport, BookmarkStore.systemDefault());
+        this(stage, initialView, initialScene, onExport, BookmarkStore.systemDefault());
     }
 
-    MainMenuBar(Stage stage, FractalView fractalView, FractalScene initialScene,
+    MainMenuBar(Stage stage, FractalView initialView, FractalScene initialScene,
                 Runnable onExport, BookmarkStore bookmarks) {
         this.stage = stage;
-        this.fractalView = fractalView;
-        sceneActions = new SceneActions(stage, fractalView, bookmarks, this::parameterSheetOpen);
-        gallery = new SceneGalleryWindow(stage, fractalView, this::parameterSheetOpen);
+        // Commands read the field when they run, because the active view changes.
+        fractalView = initialView;
+        sceneActions = new SceneActions(stage, this::activeView, bookmarks, this::parameterSheetOpen);
+        gallery = new SceneGalleryWindow(stage, this::activeView, this::parameterSheetOpen);
         stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, hiddenHandler);
         FractalPreset initialFractal = initialScene.fractal();
         currentFractal = initialFractal;
@@ -119,7 +129,7 @@ final class MainMenuBar extends MenuBar {
                 command("Zoom In", new KeyCharacterCombination("+", KeyCombination.SHORTCUT_DOWN),
                         () -> fractalView.zoom(true)),
                 command("Zoom Out", shortcut(KeyCode.MINUS), () -> fractalView.zoom(false)),
-                command("Reset View", shortcut(KeyCode.DIGIT0), fractalView::resetView),
+                command("Reset View", shortcut(KeyCode.DIGIT0), () -> fractalView.resetView()),
                 new SeparatorMenuItem(),
                 command("Go to Coordinates…", shortcut(KeyCode.L), this::showCoordinates));
         MenuItem fullScreen = command("Enter Full Screen",
@@ -127,7 +137,8 @@ final class MainMenuBar extends MenuBar {
                 () -> stage.setFullScreen(!stage.isFullScreen()));
         stage.fullScreenProperty().addListener((observable, oldValue, active) ->
                 fullScreen.setText(active ? "Exit Full Screen" : "Enter Full Screen"));
-        view.getItems().addAll(new SeparatorMenuItem(), fullScreen);
+        closeActive.setDisable(true);
+        view.getItems().addAll(new SeparatorMenuItem(), openSecond, closeActive, new SeparatorMenuItem(), fullScreen);
         Menu fractal = choices("Fractal", FractalPreset.values(), initialFractal, fractals, preset -> {
             currentFractal = preset;
             fractalView.setFractal(preset);
@@ -159,13 +170,9 @@ final class MainMenuBar extends MenuBar {
             fractalView.setJuliaGpu(juliaGpu.isSelected());
             updateAvailability();
         });
-        fractalView.setOnJuliaGpuChanged(enabled -> {
-            juliaGpu.setSelected(enabled);
-            updateAvailability();
-        });
         render.getItems().setAll(command("Edit Julia Parameters…", null, this::showJuliaParameters),
                 command(JuliaExplorer.TITLE, null, () -> {
-                    if (explorer != null && explorer.isShowing()) {
+                    if (explorer != null && explorer.isShowing() && explorer.view() == fractalView) {
                         explorer.toFront();
                         explorer.requestFocus();
                         if (explorer.isPaused()) fractalView.retryJuliaExplorer();
@@ -178,9 +185,15 @@ final class MainMenuBar extends MenuBar {
                                             + "orbit trap, outside deep zoom to explore the parameter map.");
                             return;
                         }
-                        explorer = new JuliaExplorer(stage, fractalView, juliaClickSpeed, speed -> {
+                        // One map per window: closing it settles the point of the other view.
+                        if (explorer != null && explorer.isShowing()) explorer.close();
+                        FractalView mapped = fractalView;
+                        explorer = new JuliaExplorer(stage, mapped, juliaClickSpeed, speed -> {
                             juliaClickSpeed = speed;
                             juliaClickSpeedChanged.accept(speed);
+                        });
+                        explorer.focusedProperty().addListener((observable, before, focused) -> {
+                            if (focused) viewRequested.accept(mapped);
                         });
                         explorer.setOnHistoryChanged(this::updateHistoryAvailability);
                         explorer.show();
@@ -202,7 +215,7 @@ final class MainMenuBar extends MenuBar {
         observeWindow(stage);
         Window.getWindows().forEach(this::observeWindow);
         observeActiveScene();
-        fractalView.setOnSceneChanged(this::syncScene);
+        addView(initialView);
         stage.sceneProperty().addListener((observable, oldScene, scene) -> {
             if (scene != null) {
                 // Also accept the unshifted +/= key and the numeric keypad.
@@ -212,15 +225,6 @@ final class MainMenuBar extends MenuBar {
                 scene.getAccelerators().put(shortcut(KeyCode.SUBTRACT), () -> fractalView.zoom(false));
             }
         });
-        fractalView.setOnDeepZoomChanged(active -> {
-            deepZoom = active;
-            updateAvailability();
-        });
-        fractalView.setOnRenderingChanged(active -> {
-            rendering = active;
-            updateAvailability();
-        });
-        fractalView.setOnColorCyclingStopped(() -> animation.setSelected(false));
         file.setOnShowing(event -> updateAvailability());
         updateAvailability();
         attachApplicationMenuSettings(file);
@@ -235,6 +239,82 @@ final class MainMenuBar extends MenuBar {
                 }
             });
         }
+    }
+
+    /** Menu state that a view reports only when it changes. */
+    private static final class ViewState {
+        private boolean rendering = true;
+        private boolean deepZoom;
+    }
+
+    private FractalView activeView() {
+        return fractalView;
+    }
+
+    /** Observes a view; only the active one is shown in the menus. */
+    void addView(FractalView view) {
+        ViewState state = new ViewState();
+        viewStates.put(view, state);
+        view.setOnSceneChanged(scene -> {
+            syncExplorer(view, scene);
+            if (view == fractalView) syncScene(scene);
+        });
+        view.setOnDeepZoomChanged(active -> {
+            state.deepZoom = active;
+            if (view != fractalView) return;
+            deepZoom = active;
+            updateAvailability();
+        });
+        view.setOnRenderingChanged(active -> {
+            state.rendering = active;
+            if (view != fractalView) return;
+            rendering = active;
+            updateAvailability();
+        });
+        view.setOnColorCyclingStopped(() -> {
+            if (view == fractalView) animation.setSelected(false);
+        });
+        view.setOnJuliaGpuChanged(enabled -> {
+            if (view != fractalView) return;
+            juliaGpu.setSelected(enabled);
+            updateAvailability();
+        });
+        updateViewCommands();
+    }
+
+    /** Directs every command to {@code view} and shows its state. */
+    void setActiveView(FractalView view) {
+        ViewState state = viewStates.get(view);
+        if (state == null) throw new IllegalArgumentException("View is not observed");
+        fractalView = view;
+        rendering = state.rendering;
+        deepZoom = state.deepZoom;
+        animation.setSelected(view.isColorCycling());
+        juliaGpu.setSelected(view.juliaGpu());
+        syncScene(view.sceneSnapshot());
+    }
+
+    /** Stops observing an inactive view that is about to close, with its parameter map. */
+    void removeView(FractalView view) {
+        if (view == fractalView) throw new IllegalArgumentException("The active view cannot be removed");
+        if (explorer != null && explorer.view() == view) {
+            if (explorer.isShowing()) explorer.closeWithoutCommit();
+            explorer = null;
+        }
+        viewStates.remove(view);
+        updateViewCommands();
+    }
+
+    private void updateViewCommands() {
+        openSecond.setDisable(viewStates.size() > 1);
+        closeActive.setDisable(viewStates.size() < 2);
+    }
+
+    /** {@code onRequested} receives the view whose parameter map takes focus. */
+    void configureViews(Runnable onOpenSecond, Runnable onCloseActive, Consumer<FractalView> onRequested) {
+        openSecondView = java.util.Objects.requireNonNull(onOpenSecond);
+        closeActiveView = java.util.Objects.requireNonNull(onCloseActive);
+        viewRequested = java.util.Objects.requireNonNull(onRequested);
     }
 
     /** Moves Settings… to the macOS application menu when Glass lets it host the command. */
@@ -260,7 +340,7 @@ final class MainMenuBar extends MenuBar {
     SceneGalleryWindow gallery() { return gallery; }
 
     JourneyWindow journey() {
-        if (journey == null) journey = new JourneyWindow(stage, fractalView::sceneSnapshot);
+        if (journey == null) journey = new JourneyWindow(stage, () -> fractalView.sceneSnapshot());
         return journey;
     }
 
@@ -355,7 +435,7 @@ final class MainMenuBar extends MenuBar {
                 .ifPresent(fractalView::setJuliaParameters);
     }
 
-    private boolean parameterSheetOpen() {
+    boolean parameterSheetOpen() {
         return MacParameterSheet.hasOpenSheet(stage)
                 || juliaSheet != null && juliaSheet.isOpen()
                 || settingsSheet != null && settingsSheet.isOpen()
@@ -379,15 +459,13 @@ final class MainMenuBar extends MenuBar {
     }
 
     private void showPalette() {
-        int interiorColor = fractalView.sceneSnapshot().coloring().interiorColor();
-        FractalDialogs.palette(stage, paletteStops, interiorColor, edit -> {
-            if (!edit.stops().equals(paletteStops)) {
-                paletteStops = edit.stops();
-                palettes.selectToggle(null);
-            } else if (edit.interiorColor() == fractalView.sceneSnapshot().coloring().interiorColor()) {
-                return;
-            }
-            fractalView.setPaletteStops(edit.stops(), edit.interiorColor());
+        FractalView view = fractalView;
+        var shown = view.sceneSnapshot().coloring();
+        FractalDialogs.palette(stage, shown.paletteStops(), shown.interiorColor(), edit -> {
+            var current = view.sceneSnapshot().coloring();
+            if (edit.stops().equals(current.paletteStops()) && edit.interiorColor() == current.interiorColor()) return;
+            // The scene change updates the palette selection in the menu.
+            view.setPaletteStops(edit.stops(), edit.interiorColor());
         });
     }
 
@@ -461,12 +539,14 @@ final class MainMenuBar extends MenuBar {
         if (applicationMenuSettings != null) applicationMenuSettings.detach();
     }
 
+    private void syncExplorer(FractalView view, FractalScene scene) {
+        if (explorer == null || explorer.view() != view || !explorer.isShowing()) return;
+        if (scene.fractal() == FractalPreset.JULIA) explorer.syncScene(scene);
+        else explorer.closeWithoutCommit();
+    }
+
     private void syncScene(FractalScene scene) {
         currentFractal = scene.fractal();
-        if (explorer != null && explorer.isShowing()) {
-            if (currentFractal == FractalPreset.JULIA) explorer.syncScene(scene);
-            else explorer.closeWithoutCommit();
-        }
         paletteStops = scene.coloring().paletteStops();
         orbitTrap = scene.coloring().orbitTrap();
         fractals.selectToggle(fractals.getToggles().get(scene.fractal().ordinal()));

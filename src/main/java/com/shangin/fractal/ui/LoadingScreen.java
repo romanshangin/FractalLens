@@ -7,6 +7,7 @@ import javafx.beans.binding.Bindings;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.InputEvent;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
 /** Owns both the theme-aware fallback and the temporary native material. */
@@ -16,7 +17,11 @@ final class LoadingScreen extends StackPane implements AutoCloseable {
     private final AnimationTimer attach = new AnimationTimer() {
         @Override public void handle(long now) {
             if (getScene() == null || getScene().getWindow() == null || !getScene().getWindow().isShowing()) return;
+            // The area is laid out before this new child is.
+            Region area = getParent() instanceof Region parent ? parent : LoadingScreen.this;
+            if (area.getWidth() <= 0) return;
             stop();
+            if (!coversWindow(area)) return;
             if (!System.getProperty("os.name", "").startsWith("Mac")) return;
             try {
                 material = MacLoadingMaterial.show(getScene().getWindow());
@@ -47,7 +52,15 @@ final class LoadingScreen extends StackPane implements AutoCloseable {
                 () -> "-fx-background-color: " + (scheme.get() == ColorScheme.DARK ? "#242424;" : "#f2f2f2;"), scheme));
         setAccessibleText("Rendering fractal image");
         addEventFilter(InputEvent.ANY, event -> event.consume());
+        // The native material always covers the whole window, including a second view beside this one.
+        widthProperty().addListener(observable -> {
+            if (material != null && !coversWindow(this)) closeMaterial();
+        });
         attach.start();
+    }
+
+    private boolean coversWindow(Region area) {
+        return getScene() == null || area.getWidth() >= getScene().getWidth() - 1;
     }
 
     boolean hasNativeMaterial() { return material != null; }
@@ -55,6 +68,10 @@ final class LoadingScreen extends StackPane implements AutoCloseable {
     @Override public void close() {
         attach.stop();
         styleProperty().unbind();
+        closeMaterial();
+    }
+
+    private void closeMaterial() {
         if (material != null) { material.close(); material = null; }
     }
 }

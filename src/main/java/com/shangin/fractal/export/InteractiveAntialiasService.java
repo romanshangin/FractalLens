@@ -149,6 +149,11 @@ public final class InteractiveAntialiasService implements AutoCloseable {
         return Executors.newFixedThreadPool(workerCount, daemonThreadFactory("fractal-aa-worker"));
     }
 
+    /** Antialiasing and histogram sample cache limits of all views of a budget together. */
+    public static long cacheLimitBytes() {
+        return AntialiasSampleCache.DEFAULT_MAX_BYTES + HistogramSampleStore.DEFAULT_MAX_BYTES;
+    }
+
     private synchronized void limitCaches(int views) {
         sampleCache.limitBytes(AntialiasSampleCache.DEFAULT_MAX_BYTES / views);
         histogramSamples.limitBytes(HistogramSampleStore.DEFAULT_MAX_BYTES / views);

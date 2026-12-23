@@ -170,7 +170,8 @@ before applying the scene through the main view's render and map checks.
 The export dialog still checks local GPU and encoder availability.
 The writer checks a round trip before atomic replacement. No output location,
 rendered frame or job progress is saved. The recovery file `last-julia.fljp`
-beside the last session uses the same format and is written on normal close.
+beside the last session uses the same format and is written once, on normal
+close of the main window.
 Both explicit saves and recovery writes run on non-daemon threads so normal
 JVM shutdown waits for atomic replacement even after the last window closes.
 
@@ -280,7 +281,8 @@ the encoder would receive, with alpha forced opaque (encoders ignore it). It wri
 no file and checks neither storage nor the encoder. The
 [frame preview window](../platform/MACOS_UI.md#julia-export-frame-preview) runs one
 such render at a time, and an export waits for a cancelled one to drain, because each
-render's memory admission assumes no other.
+render's memory admission assumes no other. `ui/JuliaVideoJobs` enforces this for all
+views of the main window: one export and one frame preview at a time.
 
 `export/GifSequenceWriter` encodes with the JDK GIF writer (`java.desktop`), so
 no dependency or native code is needed on any platform. The rendered

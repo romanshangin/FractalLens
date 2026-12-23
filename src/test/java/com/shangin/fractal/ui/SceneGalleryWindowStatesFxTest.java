@@ -141,7 +141,7 @@ class SceneGalleryWindowStatesFxTest {
 
     private void createGallery(SceneGalleryWindow.CatalogSource source, ControlledRenderer renderer)
             throws Exception {
-        fxRun(() -> gallery = new SceneGalleryWindow(stage, view, () -> false, source, () -> renderer,
+        fxRun(() -> gallery = new SceneGalleryWindow(stage, () -> view, () -> false, source, () -> renderer,
                 (owner, listener) -> new JavaFxGalleryPresentation(owner, listener, window -> {
                     scaleWindow.set(window);
                     return scale.get();
@@ -349,7 +349,7 @@ class SceneGalleryWindowStatesFxTest {
         SceneGalleryWindow.PresentationFactory failingNative = (owner, listener) -> {
             throw new IllegalStateException("Cannot create native gallery panel");
         };
-        fxRun(() -> gallery = new SceneGalleryWindow(stage, view, () -> false, () -> SceneGallery.read(CATALOG),
+        fxRun(() -> gallery = new SceneGalleryWindow(stage, () -> view, () -> false, () -> SceneGallery.read(CATALOG),
                 () -> ControlledRenderer.immediate(),
                 (owner, listener) -> SceneGalleryWindow.platformPresentation(owner, listener, true, failingNative)));
         fxRun(() -> {

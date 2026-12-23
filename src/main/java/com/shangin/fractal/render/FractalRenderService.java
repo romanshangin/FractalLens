@@ -109,6 +109,11 @@ public final class FractalRenderService implements AutoCloseable {
         this.share = Objects.requireNonNull(share);
     }
 
+    /** Reference orbit cache limit of all views of a budget together. */
+    public static long cacheLimitBytes() {
+        return MandelbrotPerturbationRenderBackend.DEFAULT_REFERENCE_CACHE_BYTES;
+    }
+
     /** The view's part of the render budget, for its other calculation work; closed with this service. */
     public RenderBudget.Share share() {
         return share;

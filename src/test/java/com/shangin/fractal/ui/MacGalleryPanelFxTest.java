@@ -91,7 +91,7 @@ class MacGalleryPanelFxTest {
             view.setOnRenderingChanged(rendering::set);
             stage.setScene(new Scene(new BorderPane(view), 640, 420));
             stage.show();
-            gallery = new SceneGalleryWindow(stage, view, () -> false);
+            gallery = new SceneGalleryWindow(stage, () -> view, () -> false);
             return null;
         });
         awaitFx("initial render", () -> !rendering.get());
@@ -256,7 +256,7 @@ class MacGalleryPanelFxTest {
     private void nativeGallery(SceneGalleryWindow.CatalogSource catalog) throws Exception {
         fx(() -> {
             gallery.close();
-            gallery = new SceneGalleryWindow(stage, view, () -> false, catalog,
+            gallery = new SceneGalleryWindow(stage, () -> view, () -> false, catalog,
                     SceneGalleryWindow::cpuPreviewRenderer, MacGalleryPanel::show);
             gallery.show();
             assertInstanceOf(MacGalleryPanel.class, gallery.presentation());

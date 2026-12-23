@@ -11,7 +11,7 @@ window dimensions, render priority, pending work and transient animation.
 - Linux: `$XDG_STATE_HOME/fractallens/last-session.json`, or
   `~/.local/state/fractallens/last-session.json`
 
-Save on main-view close. Missing/malformed session tries the previous valid
+Save on main-view close; with two views open, the active one is saved. Missing/malformed session tries the previous valid
 generation, then default Mandelbrot; startup remains available.
 
 Application preferences that are not scene state live beside it in

@@ -95,7 +95,10 @@ final class JuliaVideoFrameWindow {
             } finally {
                 int[] result = pixels;
                 String error = failure;
+                Thread finished = Thread.currentThread();
                 Platform.runLater(() -> {
+                    // A kept thread would retain the job, and with it the renderer of a closed view.
+                    if (worker == finished) worker = null;
                     if (!stop.get()) finish(video, frame, position, result, error);
                 });
             }
@@ -103,7 +106,6 @@ final class JuliaVideoFrameWindow {
     }
 
     private void finish(JuliaVideo video, int frame, String position, int[] pixels, String failure) {
-        worker = null;
         if (pixels == null) {
             status.setText("Could not render " + position.toLowerCase(Locale.ROOT) + ". " + failure);
             return;
@@ -131,6 +133,10 @@ final class JuliaVideoFrameWindow {
         if (worker != null && !cancelled.get()) status.setText("Frame preview cancelled.");
         cancelled.set(true);
         return worker;
+    }
+
+    void close() {
+        stage.close();
     }
 
     private void fitToScreenPixels() {

@@ -1,9 +1,10 @@
 # Comparison mode workload and budget
 
 Protocol, single-view control and numeric limits for the
-[comparison mode](../ROADMAP.md#comparison-mode). The limits apply to the future
-two-view implementation. Comparison mode does not exist yet, but views can already
-share the [worker and cache budget](#shared-budget) it needs.
+[comparison mode](../ROADMAP.md#comparison-mode). The main window can show a
+[second independent view](../docs/platform/MACOS_UI.md#second-view) on the
+[shared worker and cache budget](#shared-budget). Its acceptance against the limits, pausing
+and linked navigation are open.
 
 ## Workload
 
@@ -165,7 +166,9 @@ single view uses the same code.
   discarded whole, because copying a part would block the FX thread. The antialiasing on
   screen stays, and the next palette change samples it again.
 - The optional GPU Mandelbrot backend keeps its own host threads and is not covered.
-- Admission, refusal and pausing are not implemented yet.
+- [`ViewAdmission`](../src/main/java/com/shangin/fractal/render/ViewAdmission.java) decides
+  before the main window creates a second view. Repeating the check on resize and pausing
+  the inactive view are not implemented yet.
 
 ### Shared budget results
 
