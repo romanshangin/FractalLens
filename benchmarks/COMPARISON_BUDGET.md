@@ -199,8 +199,45 @@ pixels, above 2.5×. The recorded timeline attributes it to the JavaFX thread, n
 workers. Both releases arrive in one FX task. In a representative trial `deep` had
 its pixels ready after 50 ms, then `julia` moved its cached antialiasing samples on the FX
 thread for 70 ms, and both frames became visible in the pulse after that. `julia` alone
-spends about 85 ms there too. The sample move predates the shared budget. It has to
-leave the FX thread before the comparison can meet this limit.
+spends about 85 ms there too. The sample move predates the shared budget. The
+[next change](#moving-samples-off-the-fx-thread) took it off the FX thread.
+
+### Moving samples off the FX thread
+
+Frame reuse now only records the shift of cached antialiasing samples. The next
+antialiasing pass or palette change copies them on its own thread before reading them,
+and a further shift abandons a copy in progress. Several shifts are applied in one copy.
+Decision: retain.
+
+Measured on 2026-12-21 (UTC-6) on the same Mac with external power, Low Power Mode off and
+a nominal thermal state before and after each process.
+"Before" is `779f7eb` and "after" adds this change. The builds ran in the
+order before, after, after, before. Each run had one timing process of seven trials per
+configuration, only at 860×960, so each value is the p95 (slowest) of 14 trials.
+
+| View | Step | Target before: alone | Together | Target after: alone | Together |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `deep` | `pinch-in` | 58 | 67 (1.16×) | 54 | 63 (1.17×) |
+| `deep` | `drag` | 61 | 166 (2.70×) | 61 | 78 (1.27×) |
+| `deep` | `zoom-then-drag` | 52 | 82 (1.58×) | 47 | 77 (1.64×) |
+| `julia` | `pinch-in` | 43 | 84 (1.97×) | 52 | 49 (0.94×) |
+| `julia` | `drag` | 128 | 166 (1.29×) | 49 | 78 (1.60×) |
+| `julia` | `zoom-then-drag` | 83 | 82 (0.99×) | 93 | 77 (0.83×) |
+
+- `deep` / `drag` next to `julia` now meets the 2.5× limit. One `julia` view alone also
+  shows its target pixels after a drag sooner: the median fell from 110 to 38 ms.
+- `julia` / `zoom-then-drag` alone was slower: median 76 ms against 66 ms. The two runs of
+  the same build differ by 10 to 16 ms in that step, so this is inconclusive.
+- "Complete" for the pair stayed within 2.09× of its control (limit 2.25×). For `julia`
+  alone after a drag it did not change: median 685 ms against 682 ms.
+- A separate run of the changed build measured `mandelbrot` next to `julia` with its own
+  controls and seven trials. The highest ratios were 2.25× for target pixels
+  (`mandelbrot` / `zoom-then-drag`) and 1.96× for complete.
+- Peaks over both pairs: 13 runnable threads, 690 MB of live heap and 4124 MB of resident
+  memory. First visible change stayed below 9.8 ms. Workers exited within 16 ms of close.
+
+This is a short check and does not replace the
+[comparison acceptance](../ROADMAP.md#comparison-acceptance).
 
 ## Limits
 

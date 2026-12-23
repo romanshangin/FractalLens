@@ -573,6 +573,116 @@ class InteractiveAntialiasServiceTest {
         }
     }
 
+    @Test
+    void frameReuseLeavesMovingSamplesToTheNextPassOrRecolor() throws Exception {
+        var ice = new SmoothPaletteColoring(PalettePreset.ICE.palette(), 0.02, 0);
+        var source = renderedFrame(new com.shangin.fractal.math.Viewport(
+                "-0.743643887037151", "0.13182590420533", "0.024"), 160, 100);
+        RenderFrame middle = panned(source, 30, 9);
+        RenderFrame target = panned(middle, -12, -4);
+        var cache = new AntialiasSampleCache();
+        try (var service = new InteractiveAntialiasService(cache, true)) {
+            refineWholeFrame(service, source, ice);
+            service.reuseFrame(source, middle, shiftBetween(source, middle));
+            service.reuseFrame(middle, target, shiftBetween(middle, target));
+            assertNotNull(cache.prepareMove(), "Frame reuse on the FX thread must only record the shift");
+
+            int[] recolored = service.recolorCached(target, ice);
+            assertNull(cache.prepareMove(), "The recolor thread moves the samples");
+            // The same pans with each shift applied at once.
+            var eager = new AntialiasSampleCache();
+            try (var control = new InteractiveAntialiasService(eager, true)) {
+                refineWholeFrame(control, source, ice);
+                control.reuseFrame(source, middle, shiftBetween(source, middle));
+                eager.size();
+                control.reuseFrame(middle, target, shiftBetween(middle, target));
+                eager.size();
+                assertArrayEquals(control.recolorCached(target, ice), recolored);
+            }
+
+            RenderFrame next = panned(target, 5, 3);
+            service.reuseFrame(target, next, shiftBetween(target, next));
+            assertNotNull(cache.prepareMove());
+            refineWholeFrame(service, next, ice);
+            assertNull(cache.prepareMove(), "The pass moves the samples");
+            int[] afterPan = service.recolorCached(next, ice);
+            long panSamples = service.lastProfile().samples();
+            try (var fresh = new InteractiveAntialiasService(new AntialiasSampleCache(), true)) {
+                refineWholeFrame(fresh, next, ice);
+                assertTrue(panSamples < fresh.lastProfile().samples() / 2, "Only missing candidates are sampled");
+                assertArrayEquals(fresh.recolorCached(next, ice), afterPan);
+            }
+        }
+    }
+
+    @Test
+    void frameReuseDoesNotWaitForSamplesBeingMoved() throws Exception {
+        var ice = new SmoothPaletteColoring(PalettePreset.ICE.palette(), 0.02, 0);
+        var source = renderedFrame(new com.shangin.fractal.math.Viewport(
+                "-0.743643887037151", "0.13182590420533", "0.024"), 160, 100);
+        RenderFrame middle = panned(source, 30, 9);
+        RenderFrame target = panned(middle, -12, -4);
+        int[] expected;
+        var eager = new AntialiasSampleCache();
+        try (var control = new InteractiveAntialiasService(eager, false)) {
+            refineWholeFrame(control, source, ice);
+            control.reuseFrame(source, middle, shiftBetween(source, middle));
+            eager.size(); // Applies this shift before the next one.
+            control.reuseFrame(middle, target, shiftBetween(middle, target));
+            eager.size();
+            expected = control.recolorCached(target, ice);
+        }
+        for (boolean pass : new boolean[]{false, true}) {
+            String mover = pass ? "AA pass" : "recolor";
+            var release = new CountDownLatch(1);
+            try (var service = new InteractiveAntialiasService(new AntialiasSampleCache(), false);
+                 var threads = java.util.concurrent.Executors.newCachedThreadPool()) {
+                try {
+                    refineWholeFrame(service, source, ice);
+                    service.reuseFrame(source, middle, shiftBetween(source, middle));
+                    var copying = new CountDownLatch(1);
+                    service.sampleCopyCheckpoint = () -> {
+                        copying.countDown();
+                        awaitUninterruptibly(release);
+                    };
+                    var recolor = pass ? null : threads.submit(() -> service.recolorCached(middle, ice));
+                    if (pass) {
+                        service.refine(middle, ice, RefinedPixelSnapshot.empty(160, 100), Runnable::run,
+                                (region, colors) -> {}, () -> {}, error -> {});
+                    }
+                    assertTrue(copying.await(15, TimeUnit.SECONDS), "The " + mover + " must move the samples itself");
+
+                    // What a further pan does on the FX thread while the copy is still running.
+                    threads.submit(() -> {
+                        service.cancelCurrent();
+                        service.reuseFrame(middle, target, shiftBetween(middle, target));
+                    }).get(15, TimeUnit.SECONDS);
+                    assertEquals(1, release.getCount(), "The copy must still be paused");
+
+                    release.countDown();
+                    if (recolor != null) recolor.get(15, TimeUnit.SECONDS);
+                    assertArrayEquals(expected, service.recolorCached(target, ice),
+                            "The overtaken copy of the " + mover + " must not reach the new frame");
+                } finally {
+                    release.countDown();
+                }
+            }
+        }
+    }
+
+    private static void awaitUninterruptibly(CountDownLatch latch) {
+        boolean interrupted = false;
+        while (true) {
+            try {
+                latch.await();
+                break;
+            } catch (InterruptedException exception) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+    }
+
     private static RenderFrame panned(RenderFrame source, int pixelsX, int pixelsY) throws InterruptedException {
         var units = source.request().viewport().imaginaryUnitsPerPixelExact(source.request().height());
         var job = new RenderJob(source.job().formula(), source.request().viewport().pan(

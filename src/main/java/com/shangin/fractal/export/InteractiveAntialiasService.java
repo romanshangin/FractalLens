@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -59,6 +60,10 @@ public final class InteractiveAntialiasService implements AutoCloseable {
     private final boolean profiling;
     private final ParallelRanges ranges;
     private RenderFrame cachedFrame;
+    /** Lets one background thread at a time move shifted samples; never taken on the FX thread. */
+    private final Object sampleMove = new Object();
+    /** Runs at intervals while {@link #settleSamples} copies samples, so tests can pause a copy. */
+    volatile Runnable sampleCopyCheckpoint = () -> {};
     /**
      * Samples of {@link #cachedFrame} restored from frame retention and not yet admitted
      * to {@link #sampleCache}; reads use them directly, so admission waits for a write.
@@ -273,6 +278,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
             }
             if (profiling) profile.baseColorNanos = System.nanoTime() - started;
             long cacheStarted = profiling ? System.nanoTime() : 0;
+            settleSamples(frame, () -> shouldCancel(refinementId));
             AntialiasSampleCache.Snapshot retained;
             long rejectionsAtStart;
             HistogramSampleStore.View histogramView = null;
@@ -572,6 +578,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
             SmoothColorLookup lookup = recolorLookup.get();
             lookup.update(smooth);
             phases.recolorInto(colors, lookup, ranges);
+            settleShownSamples(frame);
             aaSnapshot(frame, smooth).recolorInto(colors, lookup, ranges);
             return;
         }
@@ -605,6 +612,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
         }
         prepareThresholds(smooth);
         BaseColorPhaseCache phases = basePhases(frame, smooth);
+        settleShownSamples(frame);
         AntialiasSampleCache.Snapshot aa = aaSnapshot(frame, smooth);
         long prepared = System.nanoTime();
         PaletteRecolorTiming timing = backend.recolor(phases, aa, smooth, colors, ranges);
@@ -617,6 +625,32 @@ public final class InteractiveAntialiasService implements AutoCloseable {
      */
     private static void prepareThresholds(SmoothPaletteColoring coloring) {
         PaletteEdgeThresholds.phaseThreshold(coloring.palette(), false);
+    }
+
+    /**
+     * Moves samples that {@link #reuseFrame} shifted to {@code frame}, without holding this
+     * service's monitor while copying them, so the FX thread never waits for the copy. A
+     * further shift abandons the copy; the loop then starts over unless the frame changed.
+     */
+    private void settleSamples(RenderFrame frame, BooleanSupplier cancelled) {
+        synchronized (sampleMove) {
+            while (!cancelled.getAsBoolean()) {
+                AntialiasSampleCache.Move move;
+                synchronized (this) {
+                    move = cachedFrame == frame ? sampleCache.prepareMove() : null;
+                }
+                if (move == null) return;
+                move.compute(() -> {
+                    sampleCopyCheckpoint.run();
+                    return cancelled.getAsBoolean();
+                });
+                sampleCache.install(move);
+            }
+        }
+    }
+
+    private void settleShownSamples(RenderFrame frame) {
+        if (cachedSamplesShown) settleSamples(frame, () -> false);
     }
 
     private synchronized AntialiasSampleCache.Snapshot aaSnapshot(
@@ -774,10 +808,10 @@ public final class InteractiveAntialiasService implements AutoCloseable {
     /** Creates the deep reference orbit once, when the first candidate needs new samples. */
     private static final class LazyPreciseSampler {
         private final RenderFrame frame;
-        private final java.util.function.BooleanSupplier cancelled;
+        private final BooleanSupplier cancelled;
         private PreciseFractalSampler sampler;
 
-        LazyPreciseSampler(RenderFrame frame, java.util.function.BooleanSupplier cancelled) {
+        LazyPreciseSampler(RenderFrame frame, BooleanSupplier cancelled) {
             this.frame = frame;
             this.cancelled = cancelled;
         }
@@ -823,7 +857,11 @@ public final class InteractiveAntialiasService implements AutoCloseable {
         return cachedSamplesShown;
     }
 
-    /** Transfers cached AA samples along the exact pixel shift used for frame reuse. */
+    /**
+     * Transfers cached AA samples along the exact pixel shift used for frame reuse. Only
+     * records the shift, so the FX thread may call it: the next pass or recolor moves the
+     * samples on its own thread before reading them, see {@link #settleSamples}.
+     */
     public synchronized void reuseFrame(RenderFrame source, RenderFrame target, PixelShift shift) {
         // Shifted samples keep their completeness; the next pass accounts for exposed pixels.
         RenderGrid from = source.renderGrid();
@@ -842,12 +880,18 @@ public final class InteractiveAntialiasService implements AutoCloseable {
             forgetCompleteness();
             sampleCache.clear();
             pendingSamples = null;
-        } else if (pendingSamples == null || shift.dx() != 0 || shift.dy() != 0
+        } else if (shift.dx() != 0 || shift.dy() != 0
                 || source.samplePlane().width() != target.samplePlane().width()
                 || source.samplePlane().height() != target.samplePlane().height()) {
-            admitPendingSamples();
-            sampleCache.shift(source.samplePlane().width(),
-                    target.samplePlane().width(), target.samplePlane().height(), shift);
+            int sourceWidth = source.samplePlane().width();
+            int width = target.samplePlane().width();
+            int height = target.samplePlane().height();
+            if (pendingSamples != null) {
+                sampleCache.restoreShifted(pendingSamples, sourceWidth, width, height, shift);
+                pendingSamples = null;
+            } else {
+                sampleCache.shift(sourceWidth, width, height, shift);
+            }
         }
         cachedFrame = target;
         sampleBinding++;
@@ -870,7 +914,7 @@ public final class InteractiveAntialiasService implements AutoCloseable {
             SamplePlane data,
             int pixelX,
             int pixelY,
-            java.util.function.BooleanSupplier cancelled,
+            BooleanSupplier cancelled,
             FractalSample[] samples
     ) {
         if (grid == null) {

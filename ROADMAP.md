@@ -137,8 +137,8 @@ See the [completed checks](docs/roadmap/COMPLETED.md#comparison-budget-on-macos)
 - [ ] Bound shared workers and memory. Cancel or close either view during
   rendering. Only its own current generation may publish to each canvas.
   Check that refusal leaves the original view usable and unchanged.
-  The [shared budget](benchmarks/COMPARISON_BUDGET.md#shared-budget) exists. Admission,
-  refusal and pausing remain, and moving cached AA samples must leave the FX thread.
+  The [shared budget](benchmarks/COMPARISON_BUDGET.md#shared-budget) exists and cached
+  AA samples move off the FX thread. Admission, refusal and pausing remain.
 
 #### Linked navigation
 

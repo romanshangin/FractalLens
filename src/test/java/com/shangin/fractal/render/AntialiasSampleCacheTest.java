@@ -206,6 +206,98 @@ class AntialiasSampleCacheTest {
     }
 
     @Test
+    void successiveShiftsDropPixelsThatLeftAnyFrameOnTheWay() {
+        var coloring = new SmoothPaletteColoring(PalettePreset.ICE.palette(), 0.02, 0.0);
+        int width = 9, height = 7;
+        var shifts = java.util.List.of(new PixelShift(3, 0), new PixelShift(-4, 2), new PixelShift(0, -3),
+                new PixelShift(2, 1), new PixelShift(0, 0), new PixelShift(-1, -1));
+        var pending = new AntialiasSampleCache(1 << 20);
+        var settled = new AntialiasSampleCache(1 << 20);
+        for (int pixel = 0; pixel < width * height; pixel++) {
+            pending.put(pixel, samples(pixel, 4), coloring);
+            settled.put(pixel, samples(pixel, 4), coloring);
+        }
+        for (PixelShift shift : shifts) {
+            // The target size changes too, as on a resize.
+            pending.shift(width, width + 1, height - (width & 1), shift);
+            settled.shift(width, width + 1, height - (width & 1), shift);
+            height -= width & 1;
+            width++;
+            settled.size(); // Applies this shift before the next one.
+        }
+        assertTrue(settled.size() > 0 && settled.size() < 63, "The fixture must keep some pixels and lose others");
+        assertEquals(settled.size(), pending.size());
+        for (int pixel = 0; pixel < width * height; pixel++) {
+            assertEquals(settled.color(pixel, coloring, 100), pending.color(pixel, coloring, 100), "Pixel " + pixel);
+        }
+    }
+
+    @Test
+    void aMoveOvertakenByAnotherChangeIsNotInstalled() {
+        var coloring = new SmoothPaletteColoring(PalettePreset.ICE.palette(), 0.02, 0.0);
+        var cache = new AntialiasSampleCache(1 << 20);
+        cache.put(5, samples(5, 4), coloring);
+        Integer color = cache.color(5, coloring, 100);
+        assertNull(cache.prepareMove(), "Nothing is shifted yet");
+
+        cache.shift(4, 3, new PixelShift(1, 0));
+        var overtaken = cache.prepareMove();
+        overtaken.compute(() -> false);
+        cache.shift(4, 3, new PixelShift(1, 0));
+        cache.install(overtaken);
+        assertEquals(color, cache.color(7, coloring, 100));
+        assertEquals(1, cache.size());
+
+        cache.shift(4, 3, new PixelShift(-1, 0));
+        var cleared = cache.prepareMove();
+        cleared.compute(() -> false);
+        cache.clear();
+        cache.install(cleared);
+        assertEquals(0, cache.size(), "A cleared cache must not receive the samples back");
+
+        cache.put(5, samples(5, 4), coloring);
+        cache.shift(4, 3, new PixelShift(1, 0));
+        var cancelled = cache.prepareMove();
+        cancelled.compute(() -> true);
+        cache.install(cancelled);
+        var move = cache.prepareMove();
+        assertNotNull(move, "A cancelled move leaves the shift pending");
+        move.compute(() -> false);
+        cache.install(move);
+        assertNull(cache.prepareMove());
+        assertEquals(color, cache.color(6, coloring, 100));
+        // A new entry replaces the moved one instead of joining it.
+        cache.put(6, samples(9, 4), coloring);
+        assertEquals(1, cache.size());
+        assertNotEquals(color, cache.color(6, coloring, 100));
+    }
+
+    @Test
+    void shiftedRetainedSamplesMatchRestoringThenShifting() {
+        var coloring = new SmoothPaletteColoring(PalettePreset.ICE.palette(), 0.02, 0.0);
+        var source = new AntialiasSampleCache(1 << 20);
+        for (int pixel = 0; pixel < 12; pixel++) source.put(pixel, samples(pixel, 4), coloring);
+        // A replaced entry stays in the shared arrays and must not come back.
+        source.put(5, samples(50, 4), coloring);
+        var retained = source.retain();
+        var expected = new AntialiasSampleCache(1 << 20);
+        expected.restore(retained);
+        expected.shift(4, 3, new PixelShift(1, -1));
+        var cache = new AntialiasSampleCache(1 << 20);
+        cache.restoreShifted(retained, 4, 4, 3, new PixelShift(1, -1));
+        assertTrue(cache.usedBytes() > 0, "Pending samples count against the budget");
+        for (int pixel = 0; pixel < 12; pixel++) {
+            assertEquals(expected.color(pixel, coloring, 100), cache.color(pixel, coloring, 100), "Pixel " + pixel);
+        }
+        cache.put(3, samples(30, 4), coloring);
+        assertEquals(12, retained.size(), "Later appends must not reach the retained samples");
+
+        var small = new AntialiasSampleCache(retained.bytes() - 1);
+        small.restoreShifted(retained, 4, 4, 3, new PixelShift(1, 0));
+        assertTrue(small.usedBytes() <= small.maxBytes(), "Samples above the budget are admitted one by one");
+    }
+
+    @Test
     void retainedSamplesSurviveLaterChangesAndRestoreTheSameColors() {
         var cache = new AntialiasSampleCache(8192);
         var ice = new SmoothPaletteColoring(PalettePreset.ICE.palette(), 0.02, 0.0);
