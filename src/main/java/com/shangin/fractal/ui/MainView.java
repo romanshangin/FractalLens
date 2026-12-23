@@ -49,6 +49,7 @@ public class MainView extends BorderPane {
     private final ComparisonPane comparison;
     private final RenderBudget budget;
     private ViewAdmission admission;
+    private boolean admissionQueued;
     private Supplier<FractalView> secondViewFactory = this::createSecondView;
     /** The view that shows the status of the PNG export it started. */
     private FractalView exportView;
@@ -154,6 +155,7 @@ public class MainView extends BorderPane {
         view.setOnRenderError(this::renderFailed);
         view.juliaProjects.setRecoveryFile(sessionStore.path().resolveSibling("last-julia.fljp"));
         view.setJuliaVideoJobs(juliaVideoJobs);
+        view.setOnRenderSizeChanged(this::queueAdmission);
         view.focusedProperty().addListener((observable, before, focused) -> {
             if (focused) activate(view);
         });
@@ -165,22 +167,64 @@ public class MainView extends BorderPane {
         });
     }
 
-    /** Directs menus, keyboard and history to {@code view}. Rendering of either view continues. */
+    /**
+     * Directs menus, keyboard and history to {@code view}. Rendering of either view continues,
+     * unless only one fits in memory: then this view resumes and the other one pauses.
+     */
     private void activate(FractalView view) {
         if (closed || view == activeView() || !comparison.views().contains(view)) return;
+        select(view);
+        admitViews();
+    }
+
+    private void select(FractalView view) {
         comparison.setActive(view);
         menuBar.setActiveView(view);
         view.requestFocus();
+    }
+
+    /**
+     * Repeats the admission check after a resize or a move to another display, once for all views
+     * and outside their layout. Views allocate for a new size only after a settle delay, so a view
+     * that no longer fits pauses first.
+     */
+    private void queueAdmission() {
+        if (admissionQueued) return;
+        admissionQueued = true;
+        Platform.runLater(() -> {
+            admissionQueued = false;
+            admitViews();
+        });
+    }
+
+    /** Pauses the inactive view while both do not fit; the active view always renders. */
+    private void admitViews() {
+        if (closed) return;
+        FractalView active = activeView();
+        boolean bothFit = comparison.views().size() < 2 || decideTwoViews() == ViewAdmission.Decision.ADMITTED;
+        for (FractalView view : comparison.views()) {
+            if (view == active || bothFit || view.isPaused()) continue;
+            menuBar.closeParameterMap(view);
+            view.pause();
+        }
+        for (FractalView view : comparison.views()) {
+            if (view == active || bothFit) view.resume();
+        }
+    }
+
+    /** Whether two views fit side by side in the current window. */
+    private ViewAdmission.Decision decideTwoViews() {
+        double width = comparison.getWidth();
+        double height = comparison.getHeight();
+        return admission.decide(activeView().renderPixels(ComparisonPane.halfWidth(width, true), height)
+                + activeView().renderPixels(ComparisonPane.halfWidth(width, false), height));
     }
 
     /** Shows the active scene a second time beside it, or explains why there is no room for it. */
     private void openSecondView() {
         if (closed || comparison.views().size() > 1 || menuBar.parameterSheetOpen()) return;
         FractalView source = activeView();
-        double height = comparison.getHeight();
-        long pixels = source.renderPixels(ComparisonPane.halfWidth(comparison.getWidth(), true), height)
-                + source.renderPixels(ComparisonPane.halfWidth(comparison.getWidth(), false), height);
-        switch (admission.decide(pixels)) {
+        switch (decideTwoViews()) {
             case NOT_ENOUGH_MEMORY -> {
                 showError(SECOND_VIEW_UNAVAILABLE, "There is not enough memory for a second view at this "
                         + "window size. A smaller window may help.");
@@ -242,7 +286,8 @@ public class MainView extends BorderPane {
 
     /** Closes one view, if it is shown, and leaves {@code remaining} active. */
     private void discard(FractalView closing, FractalView remaining) {
-        activate(remaining);
+        // Not activate(): it could pause the view that is about to close.
+        if (remaining != activeView()) select(remaining);
         menuBar.removeView(closing);
         if (comparison.views().contains(closing)) comparison.remove(closing);
         if (exportView == closing) {
@@ -251,12 +296,14 @@ public class MainView extends BorderPane {
         }
         JuliaVideoProject project = closing.closeKeepingJuliaProject();
         if (project != null) closedViewProject = project;
+        admitViews();
         remaining.requestFocus();
     }
 
-    /** Replaces the limits of this process, for tests. */
+    /** Replaces the limits of this process, for tests, and applies them to the open views. */
     void setAdmission(ViewAdmission limits) {
         admission = java.util.Objects.requireNonNull(limits);
+        admitViews();
     }
 
     /** Replaces the creation of the second view, for tests. */

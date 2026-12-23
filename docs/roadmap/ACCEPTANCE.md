@@ -5,6 +5,55 @@
 Keep a check open until the required evidence covers its stated scope.
 Hardware availability can limit a result to one platform.
 
+## Comparison view pausing
+
+**COMPARE-VIEWS.** [Independent views](../../ROADMAP.md#independent-views)
+use the [admission rule](../../benchmarks/COMPARISON_BUDGET.md#admission)
+and the [second-view UI contract](../platform/MACOS_UI.md#second-view).
+The single-display check covers resize, switching the active view and
+closing it while the other view is paused. Hardware checks below run
+independently when the required displays or hosts are available.
+
+**Single-display pause scenarios passed (2026-12-22).** On macOS 27.2.1, Apple M3 Pro,
+JDK 26.0.1 and JavaFX 26.0.2, JavaFX reported one 1728 × 1117 display at 2×.
+All 24 `ComparisonViewsFxTest` tests passed with AppKit and all 24 passed
+with `scripts/ci/run-fx-tests --fallback ComparisonViewsFxTest`. The tests set admission
+limits to cross the threshold without exhausting the heap. Resizing paused
+only the inactive view. Its frame became collectible, including after a
+pending recolor. Switching exchanged the paused and active views. Shrinking
+the window or closing the active view resumed rendering. History, iteration
+limits and the resumed Julia frame matched the expected results.
+
+Additional diagnostics in a temporary copy exercised JavaFX output-scale
+notifications at 1× → 2× → 1×, inspected the pause screen in dark and
+simulated light appearance, and checked the `Paused` badge state. Palette
+cycling stopped, the Julia path point survived and a running GIF export
+finished with all 20 frames. These probes are outside the checked-in suite.
+The scale notifications exercise application handling only. Native display
+handoff and the order of OS resize and scale events remain untested.
+
+The sandbox lacked a usable Prism pipeline and Metal access. The portable
+suite and all 13 GPU smoke tests passed in the desktop environment. GPU
+results apply only to the tested M3 Pro. The targeted AppKit run skipped
+one optional Newton check and two optional fullscreen checks. All comparison
+tests ran in both configurations.
+
+- [ ] **Mixed-scale Mac displays.** Connect two displays with different
+  output scales. Choose a size and heap where both views fit on the lower
+  scale only. Move the window between displays in both directions during
+  rendering. Record actual scales, render sizes and admission decisions.
+  Check that the active view keeps rendering, the other pauses with a
+  readable reason and badge, and switching reverses their roles. Return
+  to the lower scale and verify both canvases resume at the correct size
+  with preserved scenes and history and no stale pixels.
+- [ ] **Windows.** Repeat the single-display scenario in a graphical session
+  with JavaFX controls and check the pause screen at fractional scale.
+- [ ] **Linux.** Repeat the same scenario in a graphical desktop session.
+
+The [comparison workload](../../ROADMAP.md#comparison-acceptance) remains
+open under **COMPARE-CHECK** after **COMPARE-LINK**. The pause checks do
+not measure peak memory, worker counts or gesture latency under load.
+
 ## Journey video export
 
 **JOURNEY.** [Mac results and reproduction steps](COMPLETED.md#journey-video-on-macos)

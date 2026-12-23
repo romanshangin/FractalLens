@@ -41,6 +41,8 @@ public final class WidePreviewService implements AutoCloseable {
     private final AtomicBoolean publicationQueued = new AtomicBoolean();
     private Work pending;
     private boolean scheduled;
+    /** Set by {@link #release} until the coordinator drops the reserve. */
+    private boolean releaseRequested;
     private boolean closed;
     // Accessed only by the coordinator, after the preceding backend drained.
     private RenderFrame reserve;
@@ -102,6 +104,11 @@ public final class WidePreviewService implements AutoCloseable {
         long id = generation.incrementAndGet();
         publication.set(null);
         pending = new Work(id, visible, coloring, settings, publish, failure);
+        schedule();
+    }
+
+    /** Caller owns this service's monitor. */
+    private void schedule() {
         if (!scheduled) {
             scheduled = true;
             coordinator.execute(this::runPending);
@@ -115,12 +122,25 @@ public final class WidePreviewService implements AutoCloseable {
         publication.set(null);
     }
 
+    /** Cancels work and drops the retained samples once the running calculation has stopped. */
+    public synchronized void release() {
+        cancel();
+        if (closed) return;
+        // The reserve belongs to the coordinator thread, which drops it before any later request.
+        releaseRequested = true;
+        schedule();
+    }
+
     private void runPending() {
         while (true) {
             Work work;
             synchronized (this) {
                 work = pending;
                 pending = null;
+                if (releaseRequested) {
+                    releaseRequested = false;
+                    reserve = null;
+                }
                 if (work == null) {
                     scheduled = false;
                     if (closed) reserve = null;

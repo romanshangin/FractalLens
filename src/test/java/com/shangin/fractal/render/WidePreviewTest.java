@@ -183,6 +183,68 @@ class WidePreviewTest {
                 sourcePlan.job().width(), sourcePlan.job().height(), 300)).frame().validity().readyPixelCount());
     }
 
+    @Test void releasedReserveIsCalculatedAgain() throws Exception {
+        var calculations = new AtomicInteger();
+        var snapshots = new LinkedBlockingQueue<WidePreviewSnapshot>();
+        var errors = new LinkedBlockingQueue<Throwable>();
+        var visible = job(new Viewport(-0.75, 0, 2.4), 80, 60);
+        try (var service = new WidePreviewService(Runnable::run, () -> new RenderBackend() {
+            public RenderFrame render(RenderFrame frame, BooleanSupplier stop,
+                                      Consumer<RenderRegion> region, Consumer<TileTimingStats> timing) {
+                calculations.incrementAndGet();
+                for (int pixel = 0; pixel < frame.samplePlane().size(); pixel++)
+                    frame.fractalData().set(pixel, new FractalSample(10, true, 3, 0));
+                frame.validity().markReady(new RenderRegion(0, 0, frame.job().width(), frame.job().height()));
+                return frame;
+            }
+            public void close() {}
+        })) {
+            for (int expected = 1; expected <= 2; expected++) {
+                service.request(visible, new ColoringSettings(PalettePreset.ICE), WidePreviewSettings.CANDIDATE,
+                        snapshots::add, errors::add);
+                assertTrue(snapshots.poll(10, TimeUnit.SECONDS) != null, "The reserve must be published");
+                assertEquals(expected, calculations.get(), "Released samples must not be reused");
+                service.release();
+            }
+            assertTrue(errors.isEmpty());
+        }
+        // After close there is no coordinator left to run on.
+        var closed = new WidePreviewService(Runnable::run);
+        closed.close();
+        closed.release();
+    }
+
+    @Test void aRequestTakenByTheRunningCoordinatorDoesNotReuseTheReleasedReserve() throws Exception {
+        var calculations = new AtomicInteger();
+        var publications = new AtomicInteger();
+        var errors = new LinkedBlockingQueue<Throwable>();
+        var recalculated = new CountDownLatch(1);
+        var visible = job(new Viewport(-0.75, 0, 2.4), 80, 60);
+        try (var service = new WidePreviewService(Runnable::run, () -> new RenderBackend() {
+            public RenderFrame render(RenderFrame frame, BooleanSupplier stop,
+                                      Consumer<RenderRegion> region, Consumer<TileTimingStats> timing) {
+                calculations.incrementAndGet();
+                for (int pixel = 0; pixel < frame.samplePlane().size(); pixel++)
+                    frame.fractalData().set(pixel, new FractalSample(10, true, 3, 0));
+                frame.validity().markReady(new RenderRegion(0, 0, frame.job().width(), frame.job().height()));
+                return frame;
+            }
+            public void close() {}
+        })) {
+            var coloring = new ColoringSettings(PalettePreset.ICE);
+            // Published on the coordinator, so its loop finds the second request before it can exit.
+            service.request(visible, coloring, WidePreviewSettings.CANDIDATE, first -> {
+                if (publications.incrementAndGet() > 1) return;
+                service.release();
+                service.request(visible, coloring, WidePreviewSettings.CANDIDATE,
+                        second -> recalculated.countDown(), errors::add);
+            }, errors::add);
+            assertTrue(recalculated.await(10, TimeUnit.SECONDS), "The second request must be published");
+            assertEquals(2, calculations.get(), "The released samples must not be reused");
+            assertTrue(errors.isEmpty());
+        }
+    }
+
     @Test void calculatesRealSamplesWithoutTouchingVisibleValidity() throws Exception {
         var visible = job(new Viewport(-0.75, 0, 2.4), 80, 60);
         var exact = RenderFrame.create(visible);

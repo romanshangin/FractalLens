@@ -61,6 +61,8 @@ class ComparisonViewsFxTest {
     private MainView main;
     private RenderBudget budget;
     private LastSessionStore session;
+    /** Runs on the recolor thread of the first view before each recolor. */
+    private volatile Runnable beforeRecolor = () -> {};
 
     @BeforeAll
     static void startFx() throws Exception {
@@ -77,7 +79,11 @@ class ComparisonViewsFxTest {
         session = new LastSessionStore(directory.resolve("last-session.json"));
         budget = new RenderBudget();
         stage = fx(Stage::new);
-        main = fx(() -> new MainView(stage, session, new FractalRenderService(budget.openShare())));
+        main = fx(() -> new MainView(stage, session, new FractalRenderService(budget.openShare()),
+                (service, frame, coloring, colors, backend) -> {
+                    beforeRecolor.run();
+                    return service.recolorCachedInto(frame, coloring, colors, backend);
+                }));
         fx(() -> {
             // Independent of the heap this machine gives the test process.
             main.setAdmission(new ViewAdmission(0, Long.MAX_VALUE, 4));
@@ -236,6 +242,226 @@ class ComparisonViewsFxTest {
             assertFalse(fx(() -> item("View", "Open Second View").isDisable()));
             assertTrue(fx(() -> item("View", "Close Active View").isDisable()));
         }
+    }
+
+    @Test
+    void theInactiveViewPausesWhileTheWindowIsTooLargeForBoth() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        fx(() -> { left.setFractal(FractalPreset.TRICORN); return null; });
+        awaitIdle(left);
+        press(right);
+        FractalScene leftScene = fx(left::sceneSnapshot);
+        FractalScene rightScene = fx(right::sceneSnapshot);
+        WeakReference<Object> frame = completedFrame(left);
+        double width = fx(stage::getWidth);
+        limitToCurrentSize();
+        assertFalse(fx(left::isPaused), "Both views fit at the current size");
+
+        resizeWindow(width + 200);
+        await("The inactive view must pause", left::isPaused);
+        awaitIdle(right);
+        assertFalse(fx(right::isPaused));
+        assertSame(right, active());
+        assertEquals(PausedScreen.TITLE + ". " + PausedScreen.REASON,
+                fx(() -> left.lookup("#paused-view").getAccessibleText()));
+        assertFalse(fx(left::hasCompletedFrame));
+        assertTrue(fx(left::isLatencyIdle), "A paused view renders nothing after the resize");
+        await("The paused view must release its frame", () -> {
+            System.gc();
+            return frame.get() == null;
+        });
+
+        resizeWindow(width);
+        await("The view must resume when both fit again", () -> !left.isPaused());
+        awaitIdle(left);
+        awaitIdle(right);
+        assertSame(right, active());
+        assertEquals(leftScene, fx(left::sceneSnapshot));
+        assertEquals(rightScene, fx(right::sceneSnapshot));
+        fx(() -> { left.undoScene(); return null; });
+        awaitIdle(left);
+        assertEquals(FractalPreset.MANDELBROT, fx(left::sceneSnapshot).fractal(), "The history is kept");
+    }
+
+    @Test
+    void choosingThePausedViewPausesTheOtherOne() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        setOnlyOneFits(true);
+        assertTrue(fx(left::isPaused));
+        FractalScene kept = fx(right::sceneSnapshot);
+
+        press(left);
+        assertSame(left, active());
+        assertFalse(fx(left::isPaused));
+        assertTrue(fx(right::isPaused));
+        assertSame(left, fx(() -> stage.getScene().getFocusOwner()));
+        awaitIdle(left);
+        assertFalse(fx(right::hasCompletedFrame));
+        assertEquals(kept, fx(right::sceneSnapshot));
+
+        fx(() -> { item("View", "Close Active View").fire(); return null; });
+        assertEquals(List.of(right), views());
+        assertFalse(fx(right::isPaused), "The remaining view renders");
+        await("The remaining view takes the whole area", () -> right.getWidth() == main.getWidth());
+        awaitIdle(right);
+    }
+
+    @Test
+    void aRunningRenderStopsForThePauseAndRestartsAfterIt() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        FractalScene slow = ENDLESS.withIterations(new IterationSettings(20_000, 0));
+        fx(() -> { left.applyScene(slow); return null; });
+        await("The left view must render", () -> !left.isLatencyIdle());
+        fx(() -> {
+            assertSame(right, ((ComparisonPane) main.getCenter()).active());
+            main.setAdmission(new ViewAdmission(0, 1024, 4));
+            assertTrue(left.isPaused());
+            assertTrue(left.isLatencyIdle());
+            return null;
+        });
+        await("Workers must drain", () -> Thread.getAllStackTraces().entrySet().stream()
+                .filter(thread -> thread.getKey().getName().startsWith("fractal-worker-"))
+                .noneMatch(thread -> thread.getKey().getState() == Thread.State.RUNNABLE));
+        assertFalse(fx(left::hasCompletedFrame), "A cancelled render must not publish to a paused view");
+        setOnlyOneFits(false);
+        awaitIdle(left);
+        assertEquals(slow, fx(left::sceneSnapshot));
+    }
+
+    @Test
+    void aRecolorStillRunningAtThePauseLeavesNoFrameBehind() throws Exception {
+        FractalView left = views().getFirst();
+        open();
+        awaitIdle(left);
+        WeakReference<Object> frame = completedFrame(left);
+        var reached = new CountDownLatch(1);
+        var proceed = new CountDownLatch(1);
+        var finished = new CountDownLatch(1);
+        beforeRecolor = () -> {
+            reached.countDown();
+            try {
+                assertTrue(proceed.await(15, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                throw new AssertionError(interrupted);
+            }
+            finished.countDown();
+        };
+        fx(() -> { left.setPalette(PalettePreset.FIRE); return null; });
+        assertTrue(reached.await(15, TimeUnit.SECONDS), "The recolor must be running");
+        setOnlyOneFits(true);
+        assertTrue(fx(left::isPaused));
+        proceed.countDown();
+        assertTrue(finished.await(15, TimeUnit.SECONDS));
+        await("The recolor must not keep the released frame", () -> {
+            System.gc();
+            return frame.get() == null;
+        });
+    }
+
+    @Test
+    void aResumedViewShowsTheSameFrame() throws Exception {
+        FractalView left = views().getFirst();
+        fx(() -> { left.setFractal(FractalPreset.JULIA); return null; });
+        awaitIdle(left);
+        for (int step = 0; step < 2; step++) {
+            fx(() -> { left.zoom(true); return null; });
+            awaitIdle(left);
+        }
+        open();
+        // Calculate the frame afresh: opening the second view cropped the samples of a wider one.
+        setOnlyOneFits(true);
+        setOnlyOneFits(false);
+        awaitIdle(left);
+        String fixture = fx(left::latencyFixture);
+        var before = colors(left);
+        setOnlyOneFits(true);
+        setOnlyOneFits(false);
+        awaitIdle(left);
+        assertEquals(fixture, fx(left::latencyFixture), "The iteration limit that resizing kept is kept again");
+        org.junit.jupiter.api.Assertions.assertArrayEquals(before, colors(left));
+    }
+
+    @Test
+    void aZoomWaitingToRenderKeepsItsIterationLimitThroughAPause() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        press(left);
+        String start = fx(left::latencyFixture);
+        fx(() -> { left.zoom(true); left.zoom(true); return null; });
+        awaitIdle(left);
+        String zoomed = fx(left::latencyFixture);
+        assertNotEquals(iterations(start), iterations(zoomed));
+        fx(() -> { left.undoScene(); return null; });
+        awaitIdle(left);
+
+        fx(() -> {
+            left.zoom(true);
+            left.zoom(true);
+            assertFalse(left.isLatencyIdle(), "The zoom waits to render");
+            main.setAdmission(new ViewAdmission(0, 1024, 4));
+            return null;
+        });
+        press(right);
+        assertTrue(fx(left::isPaused));
+        setOnlyOneFits(false);
+        awaitIdle(left);
+        assertEquals(zoomed, fx(left::latencyFixture));
+    }
+
+    @Test
+    void pausingAViewClosesItsParameterMap() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = openJuliaMap();
+        JuliaExplorer map = map();
+        assertSame(right, map.view());
+        FractalScene scene = fx(right::sceneSnapshot);
+        press(left);
+        setOnlyOneFits(true);
+        assertTrue(fx(right::isPaused));
+        assertFalse(fx(map::isShowing));
+        assertSame(left, active());
+        assertEquals(scene, fx(right::sceneSnapshot));
+    }
+
+    private static WeakReference<Object> completedFrame(FractalView view) throws Exception {
+        return fx(() -> new WeakReference<>(surface(view).completedRender().frame()));
+    }
+
+    private static int[] colors(FractalView view) throws Exception {
+        return fx(() -> {
+            var frame = surface(view).completedRender().frame();
+            var pixels = surface(view).refinedPixelSnapshot(frame);
+            int width = frame.request().width();
+            int[] colors = new int[width * frame.request().height()];
+            for (int index = 0; index < colors.length; index++) colors[index] = pixels.color(index % width, index / width);
+            return colors;
+        });
+    }
+
+    private void setOnlyOneFits(boolean onlyOne) throws Exception {
+        fx(() -> { main.setAdmission(new ViewAdmission(0, onlyOne ? 1024 : Long.MAX_VALUE, 4)); return null; });
+    }
+
+    /** Admits two views of the current size and little more. */
+    private void limitToCurrentSize() throws Exception {
+        fx(() -> {
+            long pixels = 0;
+            for (FractalView view : ((ComparisonPane) main.getCenter()).views()) {
+                pixels += view.renderPixels(view.getWidth(), view.getHeight());
+            }
+            main.setAdmission(new ViewAdmission(0, (pixels + 1000) * 256 / 3 * 4, 4));
+            return null;
+        });
+    }
+
+    private void resizeWindow(double width) throws Exception {
+        fx(() -> { stage.setWidth(width); return null; });
+        await("The window must resize", () -> Math.abs(stage.getWidth() - width) < 1
+                && Math.abs(main.getWidth() - stage.getScene().getWidth()) < 1);
+        awaitPulse();
     }
 
     @Test

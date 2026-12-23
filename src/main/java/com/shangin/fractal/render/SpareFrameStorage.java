@@ -146,8 +146,15 @@ public final class SpareFrameStorage implements AutoCloseable {
         }
         if (closed || !shape.equals(wanted)) return;
         spare.set(prepared);
-        // Close may have cleared the slot between the check above and the set.
-        if (closed) spare.set(null);
+        // Close or release may have cleared the slot between the check above and the set.
+        if (closed || wanted == null) spare.set(null);
+    }
+
+    /** Drops the spare and any preparation in progress until the next frame asks for one. */
+    public void release() {
+        wanted = null;
+        lastCreated = null;
+        spare.set(null);
     }
 
     /** Drops the spare and stops preparation; idempotent. */

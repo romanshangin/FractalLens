@@ -89,6 +89,9 @@ public class FractalView extends StackPane {
 
     private final boolean loadingScreenEnabled;
     private LoadingScreen loadingScreen;
+    /** Present while the view is paused. */
+    private PausedScreen pausedScreen;
+    private Runnable renderSizeChangedHandler = () -> {};
 
     private final RenderModeIndicator modeIndicator = new RenderModeIndicator();
     private Consumer<Boolean> deepZoomChangedHandler = ignored -> {};
@@ -232,10 +235,7 @@ public class FractalView extends StackPane {
             if (loadingScreen != null && (status.state() == RenderStatus.State.COMPLETE
                     || status.state() == RenderStatus.State.FAILED)) {
                 // On failure expose the existing error indicator instead of leaving a stuck splash.
-                loadingScreen.close();
-                getChildren().remove(loadingScreen);
-                loadingScreen = null;
-                fractalSurface.setVisible(true);
+                closeLoadingScreen();
             }
         });
         fractalSurface.setOnWidePreviewChanged(modeIndicator::setWidePreview);
@@ -260,12 +260,61 @@ public class FractalView extends StackPane {
     }
 
     private void showLoadingScreen(boolean sceneReplacement) {
-        if ((loadingScreenEnabled || sceneReplacement) && loadingScreen == null) {
+        if ((loadingScreenEnabled || sceneReplacement) && loadingScreen == null && !isPaused()) {
             loadingScreen = new LoadingScreen(modeIndicator::raiseNative);
             // Keep the surface managed so layout and rendering proceed at the real window size.
             fractalSurface.setVisible(false);
             getChildren().add(loadingScreen);
         }
+    }
+
+    private void closeLoadingScreen() {
+        loadingScreen.close();
+        getChildren().remove(loadingScreen);
+        loadingScreen = null;
+        fractalSurface.setVisible(true);
+    }
+
+    /**
+     * Stops rendering and releases the view's frames, buffers and cached samples, behind a screen
+     * that explains it. The scene, its history and its iteration limit stay, and scene changes and
+     * resizes are recorded without rendering until {@link #resume}.
+     */
+    void pause() {
+        if (isPaused()) return;
+        dismissContextMenu();
+        stopColorCyclingForSceneChange();
+        if (loadingScreen != null) closeLoadingScreen();
+        pausedScreen = new PausedScreen();
+        getChildren().add(pausedScreen);
+        modeIndicator.setPaused(true);
+        // A deferred zoom decides the iteration limit, and a deferred pan the grid, of the next render.
+        interactionRender.finish();
+        cancelSceneInteraction();
+        recordScene();
+        recalculate(true);
+        renderController.suspend();
+    }
+
+    /** Renders a paused view again at its current size, behind the loading screen. */
+    void resume() {
+        if (!isPaused()) return;
+        pausedScreen.close();
+        getChildren().remove(pausedScreen);
+        pausedScreen = null;
+        modeIndicator.setPaused(false);
+        showLoadingScreen(true);
+        // The pause usually ends with a resize, so allocate buffers only once the size settles.
+        scheduleResize();
+    }
+
+    boolean isPaused() {
+        return pausedScreen != null;
+    }
+
+    /** Runs when a change of size or display scale is about to change {@link #renderPixels}. */
+    void setOnRenderSizeChanged(Runnable handler) {
+        renderSizeChangedHandler = java.util.Objects.requireNonNull(handler);
     }
 
     public InteractionLatency latency() { return fractalSurface.latency(); }
@@ -1275,6 +1324,7 @@ public class FractalView extends StackPane {
         colorCyclePaused = true;
         resizeRender.playFromStart();
         requestLayout();
+        renderSizeChangedHandler.run();
     }
 
     @Override
@@ -1372,6 +1422,10 @@ public class FractalView extends StackPane {
         else if (!restoringScene && !continuousGesture) history.record(scene);
         sceneChangedHandler.accept(scene);
         viewportChangedHandler.accept(scene.viewport());
+        if (isPaused()) {
+            renderController.keepIterationLimit(scene, defaultViewport, preserveIterationLimit);
+            return;
+        }
 
         JuliaExplorer explorer = juliaExplorer;
         // keepExplorerFrame: a resize or navigation requested while the map was open and
@@ -1542,6 +1596,7 @@ public class FractalView extends StackPane {
         JuliaVideoProject project = juliaProjects.close(juliaVideoExport);
         if (juliaVideoExport != null) juliaVideoExport.close();
         if (loadingScreen != null) loadingScreen.close();
+        if (pausedScreen != null) pausedScreen.close();
         modeIndicator.close();
         contextMenu.close();
         cancelNavigationRender();

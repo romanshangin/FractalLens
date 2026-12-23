@@ -3,7 +3,7 @@
 Protocol, single-view control and numeric limits for the
 [comparison mode](../ROADMAP.md#comparison-mode). The main window can show a
 [second independent view](../docs/platform/MACOS_UI.md#second-view) on the
-[shared worker and cache budget](#shared-budget). Its acceptance against the limits, pausing
+[shared worker and cache budget](#shared-budget). Its acceptance against the limits
 and linked navigation are open.
 
 ## Workload
@@ -167,8 +167,10 @@ single view uses the same code.
   screen stays, and the next palette change samples it again.
 - The optional GPU Mandelbrot backend keeps its own host threads and is not covered.
 - [`ViewAdmission`](../src/main/java/com/shangin/fractal/render/ViewAdmission.java) decides
-  before the main window creates a second view. Repeating the check on resize and pausing
-  the inactive view are not implemented yet.
+  before the main window creates a second view and again after a resize or a change of display
+  scale. While both views do not fit, the inactive view is paused. It keeps its share of the
+  workers and cache limits, but releases its frames, display buffers and cached samples.
+  Reference orbits stay, up to 16 MiB.
 
 ### Shared budget results
 
@@ -302,6 +304,7 @@ admit    = estimate <= 75% of the maximum heap, and P - 1 >= 2
 - Repeat the check when a resize or a move to another display would enlarge the views.
   If it fails, pause the inactive view: cancel its render, release its buffers after its
   workers stop, keep its scene and history and explain why it is paused. Resume it when
-  the estimate fits again. Never pause the active view.
+  the estimate fits again. Never pause the active view. Choosing the paused view makes it
+  active, so it resumes and the other one pauses.
 - If creating the second view fails after admission, close everything created for it and
   return to the original view.

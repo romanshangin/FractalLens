@@ -294,6 +294,11 @@ final class MainMenuBar extends MenuBar {
         syncScene(view.sceneSnapshot());
     }
 
+    /** Closes the parameter map of {@code view}, if it is open, and keeps the point it shows. */
+    void closeParameterMap(FractalView view) {
+        if (explorer != null && explorer.view() == view && explorer.isShowing()) explorer.close();
+    }
+
     /** Stops observing an inactive view that is about to close, with its parameter map. */
     void removeView(FractalView view) {
         if (view == fractalView) throw new IllegalArgumentException("The active view cannot be removed");

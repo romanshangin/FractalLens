@@ -232,7 +232,15 @@ The wide navigation preview is an application preference and applies to both.
   and its status moves to the remaining view.
 - A second view opens only if the [admission rule](../../benchmarks/COMPARISON_BUDGET.md#admission)
   allows it. Otherwise a message says whether memory or processors are missing, and the
-  original view does not change. The rule is not checked again when the window grows.
+  original view does not change.
+- The rule is checked again when the window is resized or moves to a display with another
+  scale. While both views do not fit, the inactive one is paused: its render stops, its frames
+  and cached samples are released, its parameter map closes, palette animation stops and a
+  message explains the pause. The badge shows `Paused`. The scene, history, iteration limit and
+  Julia path stay, and running exports continue. The active view always renders.
+- A paused view resumes when both fit again or when the other view closes. Choosing it, as in
+  the first item, resumes it and pauses the other one instead. It then calculates its frame
+  again behind the loading screen, unless the frame is stored on disk.
 - On exit the active view is saved as the last session. One Julia project is saved for
   **Recover Last Session**: the active view's, otherwise the other view's, otherwise that of
   the view closed last. Closing one view does not write the recovery file. Only the view opened at launch stores
@@ -607,7 +615,7 @@ changes never resize it; it changes width only when the state or wording does
 (for example `Rendering 42%` → `Complete 7.50 s`).
 
 Help → FractalLens Help explains **Render status**: Standard/Deep Zoom and dot
-colors; `Waiting`, whole-frame/AA `Rendering N%`, `Complete`/duration, `Interrupted`,
+colors; `Waiting`, whole-frame/AA `Rendering N%`, `Complete`/duration, `Interrupted`, `Paused`,
 `Failed`; PNG progress/outcomes in the badge. **Render Settings** explains File →
 Settings… standard/deep Base only, Base, then antialiasing, Antialiased display.
 **Navigation** explains the Wide preview choice.
