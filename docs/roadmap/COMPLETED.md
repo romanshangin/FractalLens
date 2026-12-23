@@ -311,6 +311,33 @@ apply to this Mac only.
   buffers, draining work and resize peaks. Its per-pixel allowance is an assumption
   that comparison acceptance must check. A refusal leaves the original view unchanged.
 
+### Independent views on macOS
+
+**COMPARE-VIEWS.** Accepted on the development Mac on 2026-12-23 with one display
+(macOS 27.2.1, Apple M3 Pro, JDK 26.0.1, JavaFX 26.0.2). The
+[second-view contract](../platform/MACOS_UI.md#second-view) describes the behavior.
+`ComparisonViewsFxTest` covers the criteria below with AppKit and on the JavaFX fallback.
+[Mixed-scale displays, Windows and Linux](ACCEPTANCE.md#comparison-view-pausing) stay open.
+
+- [x] Show two side-by-side views. Change formula, Julia parameter, palette
+  and display quality in either view without changing the other. The other view keeps
+  its scene, history and canvas pixels.
+- [x] Route focus, keyboard actions and undo/redo to the active view.
+  Switching focus preserves both histories and unfinished renders. Navigation keys were
+  checked in both views. Acceptance found that a fractal chosen within the 75 ms resize
+  settle delay of a new view was missing from its history. This is fixed with a regression test.
+- [x] Bound shared workers and memory. Cancel or close either view during
+  rendering. Only its own current generation publishes to each canvas: after both views
+  replaced running renders, each canvas matched a frame calculated while the other view
+  was paused. `RenderBudgetTest` checks the shared worker limit. Refusal leaves the
+  original view usable and unchanged. Pause, switching and resume on resize passed.
+
+In the running app with the AppKit menu bar, opening the second view, switching the
+active view, Page Up, palette, Undo and closing a view affected only the active view.
+This check preceded the history fix, which only the automated tests cover.
+Dark appearance only. Peak memory, worker counts and gesture latency with both views
+rendering belong to [comparison acceptance](../../ROADMAP.md#comparison-acceptance).
+
 ### Implemented exploration features and evidence
 
 - **Live Julia preview from a Mandelbrot point.** Click or drag on the map in

@@ -7,8 +7,8 @@ Hardware availability can limit a result to one platform.
 
 ## Comparison view pausing
 
-**COMPARE-VIEWS.** [Independent views](../../ROADMAP.md#independent-views)
-use the [admission rule](../../benchmarks/COMPARISON_BUDGET.md#admission)
+[Independent views](COMPLETED.md#independent-views-on-macos), accepted on the
+development Mac, use the [admission rule](../../benchmarks/COMPARISON_BUDGET.md#admission)
 and the [second-view UI contract](../platform/MACOS_UI.md#second-view).
 The single-display check covers resize, switching the active view and
 closing it while the other view is paused. Hardware checks below run

@@ -1357,6 +1357,9 @@ public class FractalView extends StackPane {
             return;
         }
 
+        // A new view has no render grid until its first size settles, so a scene chosen before that
+        // is not in the history yet and the resize below would replace the scene it came from.
+        if (!continuousGesture) history.record(sceneSnapshot());
         int oldRenderHeight = fractalSurface.renderHeight();
         boolean resizeDefaultView = camera.isDefaultView();
         if (oldRenderHeight >= 2) {
