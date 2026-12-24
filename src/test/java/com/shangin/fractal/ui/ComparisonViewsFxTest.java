@@ -1060,6 +1060,37 @@ class ComparisonViewsFxTest {
     }
 
     @Test
+    void resizingLinkedViewsAtAnUnrenderedHomeViewKeepsTheirProportions() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        press(left);
+        setLinked(true);
+        zoomIn(left);
+        awaitLinked(left, right);
+        // One FX turn: neither home render can complete between the zoom and the resize.
+        fx(() -> {
+            left.zoom(false);
+            for (FractalView view : List.of(left, right)) {
+                assertTrue(view.showsDefaultView());
+                double width = view.getWidth();
+                double height = view.getHeight();
+                view.resize(width + 200, height);
+                view.layout();
+                var shown = surface(view).getChildrenUnmodifiable().getFirst().getLocalToParentTransform();
+                assertEquals(shown.getMxx() * (width + 200) / width, shown.getMyy(), 0.01,
+                        "The old frame must keep its proportions");
+                Viewport home = new FractalCamera(FractalPreset.MANDELBROT)
+                        .defaultViewport((int) width + 200, (int) height);
+                double zoomed = surface(view).completedRender().scene().viewport().scaleExact().doubleValue();
+                assertEquals(zoomed / home.scaleExact().doubleValue(), shown.getMyy(), 1e-6,
+                        "The old frame must take its place in the resized home view");
+            }
+            return null;
+        });
+        awaitLinked(left, right);
+    }
+
+    @Test
     void linkedJuliaViewsKeepTheirConstants() throws Exception {
         FractalView left = views().getFirst();
         fx(() -> { left.setFractal(FractalPreset.JULIA); return null; });
