@@ -263,7 +263,6 @@ final class JuliaExplorer extends Stage {
                 pressedPoint = null;
                 if (editing) {
                     desired = displayed;
-                    view.keepExplorerPointOnClose(desired);
                     commit();
                 }
             }
@@ -363,7 +362,6 @@ final class JuliaExplorer extends Stage {
             if (restorePreview && owner.isShowing()) view.restoreAfterJuliaVideoPreview();
             if (editing && owner.isShowing()) {
                 desired = displayed;
-                view.keepExplorerPointOnClose(desired);
                 commit();
             }
         });
@@ -632,7 +630,7 @@ final class JuliaExplorer extends Stage {
         commit(true);
     }
 
-    /** With {@code settle}, a CPU map then renders the exact frame of the point. */
+    /** With {@code settle}, the main view then renders the exact CPU frame of the point. */
     private void commit(boolean settle) {
         timer.stop();
         editing = finish = false;

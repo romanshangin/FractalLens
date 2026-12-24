@@ -188,8 +188,9 @@ can differ by the full color range. No caller may cache, export or record it as
 a CPU-reference or certified frame; the only export is the Fast GPU draft video,
 which is labeled approximate. Whether it is replaced by an exact frame is
 the caller's contract: the planned live preview from a Mandelbrot point must
-replace it with the CPU frame once the pointer stops, while the Julia GPU mode
-below keeps it on screen by the user's explicit choice. With
+replace it with the CPU frame once the pointer stops, as gestures of Explore
+Julia Parameters do, while the Julia GPU mode below keeps it on screen by the
+user's explicit choice. With
 `filterBrightPoints` (Explore Julia Parameters) a second dispatch in the same
 submission runs `julia-bright-filter.comp`, which dims isolated near-white
 escaped pixels exactly as the CPU reference `JuliaBrightPointFilter` (bit-exact
@@ -244,8 +245,8 @@ existing destination file. The CPU reference comparison is the opt-in
 
 **Render > Julia GPU (GPU only).** `FractalRenderController` routes supported
 Julia scenes to `JuliaGpuRenderer` instead of the CPU render while the mode is
-on; the approximate frame stays on screen and no CPU frame replaces it. The
-renderer owns one worker thread. Only the latest request runs: cancellation
+on; the approximate frame stays on screen and no CPU frame replaces it, except
+after a map gesture (see "Settled map point" below). The renderer owns one worker thread. Only the latest request runs: cancellation
 (a new scene, Animate Palette stopping, the mode switching off) drops a request
 that has not started, and the FX thread shows a result only while its sequence
 is current, so no superseded frame is published. At most one palette frame is
@@ -282,6 +283,20 @@ thread: the service and runtime close at once when no GPU frame runs, otherwise
 on a non-daemon background thread after it drains, so the JVM does not exit
 before the service closes and persists pending frames. Visible behavior is in
 [macOS interface](MACOS_UI.md#julia-gpu).
+
+**Settled map point.** When a click or drag on a GPU parameter map settles or
+closing the map commits its visible point, `FractalView.settleExplorerPoint`
+records one history entry and renders the point through the normal CPU pipeline
+(`FractalRenderController.renderOnCpu`) while the Julia GPU mode stays on. The
+CPU path invalidates outstanding GPU requests first, so no late map frame
+replaces the exact one, and the last GPU frame stays visible until CPU pixels
+do. The view remembers the point until its exact frame completes at the selected
+display quality: a main-view render that interrupts it (resize, navigation,
+palette or iteration change) also runs on the CPU, and a queued one replaces the
+settling render instead of following it. A new gesture cancels the CPU render
+and submits GPU frames again. A GPU refusal reported by a superseded request
+turns the mode off without disturbing the exact render. Once the exact frame has
+completed, later main-view renders follow the mode again.
 
 **CPU parameter map.** Explore Julia Parameters does not require the GPU. When
 the kernel cannot render the view when the map opens (no usable device,

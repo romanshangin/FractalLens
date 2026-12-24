@@ -293,9 +293,10 @@ public final class JuliaExplorerLatencyBenchmark {
         JuliaParameters expected = fx(() -> released == null ? JuliaExplorer.point(target.getX(), target.getY())
                 : JuliaExplorer.point(released.getX(), released.getY()));
         Thread.sleep(50);
-        // A GPU map keeps its last frame; a CPU map settles on the exact frame of the target.
+        // A gesture settles on the exact frame of the target; only opening a GPU map ends on a map frame.
+        boolean exact = !prefix.contains(",open,") || fx(view::explorerOnCpu);
         awaitPulse(() -> explorer.isShowing() && !explorer.isEditing() && view.isLatencyIdle()
-                && (view.explorerOnCpu() ? view.hasExportableFrame()
+                && (exact ? view.hasExportableFrame()
                         && view.sceneSnapshot().juliaParameters().equals(expected)
                         : view.showsApproximateJuliaPoint(expected)), 60, "Explorer did not settle at the target");
         // Opening a CPU map shows no map frame: the exact frame stays on screen.
