@@ -14,6 +14,7 @@ import com.shangin.fractal.render.RenderBackend;
 import com.shangin.fractal.render.RenderFrame;
 import com.shangin.fractal.render.RenderRegion;
 import com.shangin.fractal.render.TileTimingStats;
+import com.shangin.fractal.render.ViewportProjection;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.AntialiasSettings;
 import com.shangin.fractal.scene.InteractiveRenderMode;
@@ -2042,6 +2043,95 @@ class FractalResizeFxTest {
         } finally {
             fx(() -> { view.close(); return null; });
         }
+    }
+
+    /** The home view can be requested while the last completed frame still shows another place. */
+    @ParameterizedTest
+    @EnumSource(value = FractalPreset.class, names = {"MANDELBROT", "JULIA"})
+    void resizeAtUnrenderedHomeViewMustProjectTheOldFrame(FractalPreset preset) throws Exception {
+        FractalView view = fx(() -> new FractalView(preset, PalettePreset.ICE));
+        FractalSurface surface = fx(() -> (FractalSurface) view.getChildrenUnmodifiable().getFirst());
+        CompletableFuture<Void> whileRendering = new CompletableFuture<>();
+        try {
+            changeView(view, surface, () -> { view.resize(600, 400); view.layout(); });
+            int[] home = pixels(surface);
+            changeView(view, surface, () -> view.zoom(true));
+            int[][] preview = new int[1][];
+            CountDownLatch completed = new CountDownLatch(1);
+            fx(() -> {
+                var zoomed = surface.completedRender().frame();
+                view.setOnRenderingChanged(active -> {
+                    if (!active) {
+                        if (surface.completedRender().frame() != zoomed) completed.countDown();
+                        return;
+                    }
+                    Platform.runLater(() -> {
+                        try {
+                            assertOldFrameProjectedToHome(view, surface, 700, 760);
+                            whileRendering.complete(null);
+                        } catch (Throwable error) {
+                            whileRendering.completeExceptionally(error);
+                        }
+                    });
+                });
+                // One FX turn: the home render cannot complete between the zoom and the resizes.
+                view.zoom(false);
+                assertTrue(view.showsDefaultView());
+                for (int[] size : new int[][]{{1000, 400}, {700, 760}}) {
+                    view.resize(size[0], size[1]);
+                    view.layout();
+                    assertOldFrameProjectedToHome(view, surface, size[0], size[1]);
+                }
+                preview[0] = snapshotPixels(surface);
+                return null;
+            });
+            whileRendering.get(15, TimeUnit.SECONDS);
+            assertTrue(completed.await(15, TimeUnit.SECONDS), "The home view must complete");
+            int[] resized = pixels(surface);
+            // The old frame covers the middle of the home view; compare it with the exact pixels.
+            long difference = 0;
+            int compared = 0;
+            for (int y = 280; y < 480; y++) {
+                for (int x = 150; x < 550; x++, compared++) {
+                    difference += Math.abs((preview[0][y * 700 + x] >> 8 & 0xFF) - (resized[y * 700 + x] >> 8 & 0xFF));
+                }
+            }
+            assertTrue(difference < 16L * compared,
+                    "The preview must show the home view, mean difference " + (double) difference / compared);
+
+            // A completed home frame still fills the window at once and returns to the same pixels.
+            changeView(view, surface, () -> {
+                view.resize(600, 400);
+                view.layout();
+                assertTrue(surface.getChildrenUnmodifiable().getFirst().getLocalToParentTransform().isIdentity());
+            });
+            assertArrayEquals(home, pixels(surface));
+        } finally {
+            fx(() -> { view.close(); return null; });
+        }
+    }
+
+    private static void assertOldFrameProjectedToHome(FractalView view, FractalSurface surface, int width, int height) {
+        var shown = surface.completedRender();
+        var request = shown.frame().request();
+        var expected = ViewportProjection.betweenImageBounds(
+                shown.scene().viewport(), new FractalCamera(shown.scene().fractal()).defaultViewport(width, height),
+                request.width(), request.height(),
+                surface.renderWidthFor(width), surface.renderHeightFor(height), width, height);
+        var actual = surface.getChildrenUnmodifiable().getFirst().getLocalToParentTransform();
+        assertEquals(expected.scaleX(), actual.getMxx(), 1e-8, "Horizontal scale of the old frame");
+        assertEquals(expected.scaleY(), actual.getMyy(), 1e-8, "Vertical scale of the old frame");
+        assertEquals(expected.translateX(), actual.getTx(), 1e-6);
+        assertEquals(expected.translateY(), actual.getTy(), 1e-6);
+        assertTrue(view.showsDefaultView());
+    }
+
+    private static int[] snapshotPixels(FractalSurface surface) {
+        var image = surface.snapshot(null, null);
+        int width = (int) image.getWidth(), height = (int) image.getHeight();
+        int[] pixels = new int[width * height];
+        image.getPixelReader().getPixels(0, 0, width, height, PixelFormat.getIntArgbPreInstance(), pixels, 0, width);
+        return pixels;
     }
 
     @Test

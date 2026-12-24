@@ -142,7 +142,10 @@ the screen proportions, and the window opens centered.
 Fullscreen/window resize share behavior. At initial view, stretch the completed
 image immediately; after 75 ms stable size, render the fitted frame and replace
 preview atomically. Hide intermediate tiles to prevent mixed-aspect side bands/
-split contours. Zoomed resize preserves center/render-pixel spacing: expansion
+split contours. While the initial view is still rendering after another place,
+such as after zooming out to it, project the last completed frame onto the
+resized initial view instead of stretching it.
+Zoomed resize preserves center/render-pixel spacing: expansion
 reuses center/AA and computes exposed borders using the selected standard/deep
 render mode, as pan does. Base only shows base tiles without AA; Base, then
 antialiasing shows base tiles before refining them; Antialiased display keeps

@@ -55,6 +55,8 @@ public class FractalView extends StackPane {
     private static final Duration RESIZE_SETTLE_DELAY = Duration.millis(75);
     private final PauseTransition resizeRender = new PauseTransition(RESIZE_SETTLE_DELAY);
     private boolean resizePending;
+    /** Whether the last completed frame shows the home view, at the size it was rendered for. */
+    private boolean homeFrameCompleted;
     private boolean resizeKeepsExplorerFrame;
     private boolean navigationKeepsExplorerFrame;
     private JuliaExplorer juliaExplorer;
@@ -255,6 +257,7 @@ public class FractalView extends StackPane {
         // The map's marker follows the displayed frame: a map frame, or the exact frame a
         // gesture settles on or a CPU map's Undo/Redo restores.
         fractalSurface.setOnFramePublished(published -> {
+            homeFrameCompleted = camera.isDefaultView() && published.viewport().equals(camera.viewport());
             if (juliaExplorer != null && published.fractal() == FractalPreset.JULIA) {
                 juliaExplorer.showPublishedPoint(published.juliaParameters());
             }
@@ -1353,17 +1356,24 @@ public class FractalView extends StackPane {
     }
 
     private void showResizePreview() {
-        int oldHeight = fractalSurface.renderHeight();
-        if (camera.isDefaultView()) {
+        int width = (int) getWidth();
+        int height = (int) getHeight();
+        if (width < 2 || height < 2) return;
+        boolean home = camera.isDefaultView();
+        if (home && homeFrameCompleted) {
             fractalSurface.showInitialResizePreview();
-        } else {
-            int newWidth = fractalSurface.renderWidthFor((int) getWidth());
-            int newHeight = fractalSurface.renderHeightFor((int) getHeight());
-            Viewport preview = new Viewport(camera.viewport().center(),
-                    camera.viewport().imaginaryUnitsPerPixelExact(oldHeight).multiply(
-                            BigDecimal.valueOf(newHeight - 1L), camera.viewport().mathContext()));
-            fractalSurface.showResizePreview(preview, newWidth, newHeight);
+            return;
         }
+        int oldHeight = fractalSurface.renderHeight();
+        int newWidth = fractalSurface.renderWidthFor(width);
+        int newHeight = fractalSurface.renderHeightFor(height);
+        // The home view refits the new size; any other place keeps its sample spacing.
+        // Until the home frame completes, the last frame still shows the place left for home.
+        Viewport preview = home ? camera.defaultViewport(width, height)
+                : new Viewport(camera.viewport().center(),
+                        camera.viewport().imaginaryUnitsPerPixelExact(oldHeight).multiply(
+                                BigDecimal.valueOf(newHeight - 1L), camera.viewport().mathContext()));
+        fractalSurface.showResizePreview(preview, newWidth, newHeight);
     }
 
     private void resizeAndRender() {
