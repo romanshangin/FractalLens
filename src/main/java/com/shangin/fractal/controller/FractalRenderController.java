@@ -341,6 +341,24 @@ public final class FractalRenderController implements AutoCloseable {
         }
     }
 
+    /**
+     * Whether a CPU render, including its antialiasing, is still running. Its remaining tiles
+     * keep the palette it started with, so a palette change must render the scene again
+     * instead of calling {@link #recolor}. FX thread only.
+     */
+    public boolean isRenderingCpuFrame() {
+        return gpuRender == null && renderActivity.isActive() && activeFrame != null;
+    }
+
+    /**
+     * Cancels the running CPU render for a palette change and shows the images on screen in
+     * the new palette, without antialiasing, until the caller's next render replaces them.
+     */
+    public void cancelForPaletteChange(ColoringSettings settings) {
+        cancelCurrent();
+        surface.recolorVisibleFrames(settings, completedHistogram);
+    }
+
     /** Coalesced, double-buffered recolor of base and cached AA samples. */
     public void recolor(ColoringSettings settings) {
         recolor(settings, () -> {});

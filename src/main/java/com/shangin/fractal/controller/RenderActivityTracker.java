@@ -75,6 +75,10 @@ final class RenderActivityTracker {
         return true;
     }
 
+    boolean isActive() {
+        return active;
+    }
+
     boolean isCurrent(long renderGeneration) {
         return active && renderGeneration == generation;
     }
