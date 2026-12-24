@@ -24,11 +24,16 @@ Use these proposed checks to assess readiness. Record the tested build and
 link evidence for each result. A local milestone leaves other environments
 open. Release CI and packaging apply to the reviewed release candidate.
 
-- [ ] **M1 on the development Mac.** All [exploration checks](docs/roadmap/ACCEPTANCE.md#development-mac-checks)
+- [x] **M1 on the development Mac.** All [exploration checks](docs/roadmap/ACCEPTANCE.md#development-mac-checks)
   and [owner decisions](docs/roadmap/ACCEPTANCE.md#owner-decisions) resolved,
-  required corrections accepted and [local P1.7 checks](docs/roadmap/COMPLETED.md#metal-spaces-acceptance) accepted. Report
-  Live Julia publication latency and interval p95 against approved limits.
-  Report input-to-captured-frame latency separately for each engine and size.
+  the required [exact frame after GPU motion](docs/roadmap/COMPLETED.md#exact-frame-after-gpu-motion)
+  accepted and [local P1.7 checks](docs/roadmap/COMPLETED.md#metal-spaces-acceptance) accepted.
+  Live Julia publication latency and interval p95 met the
+  [approved limits](docs/roadmap/COMPLETED.md#explore-owner-decisions) at both sizes on
+  [CPU and GPU](docs/roadmap/COMPLETED.md#explore-mac-evidence-review).
+  [Input-to-captured-frame latency](docs/roadmap/COMPLETED.md#explore-mac-capture)
+  is reported separately for each engine and size. Closed on 2026-12-24 from
+  this evidence, which spans several builds. No check was repeated.
 - [x] **M2 on the development Mac.** All Mac checks for
   [UX-12](docs/roadmap/COMPLETED.md#julia-keyframe-order-on-macos),
   [UX-13](docs/roadmap/COMPLETED.md#julia-segment-timing-on-macos),
@@ -69,7 +74,6 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| EXPLORE-SETTLE | M1 | High | Planned | - | [Exact frame](docs/roadmap/ACCEPTANCE.md#exact-frame-after-gpu-motion) — replace the GPU map preview with the exact CPU frame after motion. |
 | COMPARE-LINK | M3 | Normal | Planned | - | [Navigation](#linked-navigation) — define compatible cameras and test linking and unlinking. |
 | COMPARE-CHECK | M3 | Normal | Planned | COMPARE-LINK | [Comparison acceptance](#comparison-acceptance) — verify both canvases under concurrent load. |
 | FRACTALS-2D | M4 | Later | Planned | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — start with Burning Ship Julia, then Nova and Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
@@ -83,7 +87,7 @@ clears. Deferred proposals belong in the backlog and Completed work in the
 history. A dash means no outstanding queue dependency. Follow the linked
 criteria for technical gates and platform exceptions.
 
-**Selecting acceptance work.** M1 rows schedule development Mac checks.
+**Selecting acceptance work.** Queue rows schedule development Mac checks.
 Skip individual checks that need unavailable equipment or owner input.
 Continue with the next runnable check, even within the same row.
 Record owner decisions separately from measurements. When a Mac row passes,

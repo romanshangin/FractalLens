@@ -680,7 +680,7 @@ change, pending owner agreement. Explicit Julia GPU mode currently keeps
 the GPU image.
 
 On 2026-12-23 the project owner approved these limits unchanged and the
-exact settlement. The [change](../docs/roadmap/ACCEPTANCE.md#exact-frame-after-gpu-motion)
+exact settlement. The [change](../docs/roadmap/COMPLETED.md#exact-frame-after-gpu-motion)
 was not implemented at that point.
 
 A separate Robot screen probe at 2400×1520 and 1000 iterations (one
