@@ -36,11 +36,13 @@ import javafx.util.Duration;
 
 import java.nio.file.Path;
 import java.math.BigDecimal;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Interactive fractal viewport that translates resize, scroll, and drag events
@@ -98,6 +100,10 @@ public class FractalView extends StackPane {
     /** Present while the view is paused. */
     private PausedScreen pausedScreen;
     private Runnable renderSizeChangedHandler = () -> {};
+    /** Present in a window that can show two views. */
+    private LinkedNavigation linkedNavigation;
+    /** The canvas already follows a linked gesture that is not rendered and recorded here yet. */
+    private boolean linkedMovePending;
 
     private final RenderModeIndicator modeIndicator = new RenderModeIndicator();
     private Consumer<Boolean> deepZoomChangedHandler = ignored -> {};
@@ -327,7 +333,7 @@ public class FractalView extends StackPane {
     public InteractionLatency latency() { return fractalSurface.latency(); }
 
     boolean isLatencyIdle() {
-        return !rendering && !resizePending && !panning && !interactionRender.hasPendingRender();
+        return !rendering && !resizePending && !panning && !linkedMovePending && !interactionRender.hasPendingRender();
     }
 
     String latencyFixture() {
@@ -405,7 +411,7 @@ public class FractalView extends StackPane {
             return;
         }
 
-        history.record(sceneSnapshot());
+        recordBeforeReplacement();
         stopColorCyclingForSceneChange();
         cancelSceneInteraction();
         renderController.cancelCurrent();
@@ -420,6 +426,7 @@ public class FractalView extends StackPane {
         scene = scene.withFractal(preset, camera.viewport()).withJuliaParameters(juliaParameters);
         resetPriority();
         recalculate();
+        linkedMoveSettled(false, LinkedNavigation.Step.REPLACEMENT);
     }
 
     /** The exact coordinate displayed at a canvas point, or {@code null} before layout. */
@@ -443,12 +450,15 @@ public class FractalView extends StackPane {
                         () -> openJuliaAtSameZoom(source, selected)));
     }
 
-    /** A bookmark is a scene replacement, including cancellation of queued gestures. */
+    /**
+     * A destination is a scene replacement, including cancellation of queued gestures.
+     * It is refused with an explanation when a linked view cannot show it.
+     */
     public void goTo(Viewport destination) {
         int width = (int) getWidth();
         int height = (int) getHeight();
-        if (width < 2 || height < 2) return;
-        history.record(sceneSnapshot());
+        if (width < 2 || height < 2 || !linkAcceptsDestination(destination)) return;
+        recordBeforeReplacement();
         camera.goTo(destination, width, height, renderGridWidth(), renderGridHeight());
         dismissContextMenu();
         stopColorCyclingForSceneChange();
@@ -506,7 +516,7 @@ public class FractalView extends StackPane {
             if (target.unchanged() || width < 2 || height < 2) return new ResolvedCoordinates(0, target, null);
             Viewport destination = camera.destination(
                     target.center(camera.viewport().center()), target.zoom(), width, height);
-            if (!camera.canGoTo(destination, renderGridWidth(), renderGridHeight()))
+            if (!camera.canGoTo(destination, renderGridWidth(), renderGridHeight()) || !linkAccepts(destination))
                 return ResolvedCoordinates.invalid(3);
             return new ResolvedCoordinates(0, target, destination);
         } catch (RuntimeException error) {
@@ -542,11 +552,11 @@ public class FractalView extends StackPane {
         int width = (int) getWidth();
         int height = (int) getHeight();
 
-        if (width < 2 || height < 2) {
+        if (width < 2 || height < 2 || !linkAcceptsDestination(camera.defaultViewport(width, height))) {
             return;
         }
 
-        history.record(sceneSnapshot());
+        recordBeforeReplacement();
         stopColorCyclingForSceneChange();
         cancelSceneInteraction();
         renderController.cancelCurrent();
@@ -570,9 +580,9 @@ public class FractalView extends StackPane {
         }
         double centerX = (width - 1) / 2.0;
         double centerY = (height - 1) / 2.0;
-        boolean changed = in
+        boolean changed = moveCamera(() -> in
                 ? camera.zoomIn(centerX, centerY, width, height, renderWidth, renderHeight)
-                : camera.zoomOut(centerX, centerY, width, height);
+                : camera.zoomOut(centerX, centerY, width, height));
         if (changed) {
             resetPriority();
             cameraChanged();
@@ -588,7 +598,7 @@ public class FractalView extends StackPane {
             return;
         }
 
-        if (!camera.setCenter(centerReal, centerImaginary, width, height)) {
+        if (!moveCamera(() -> camera.setCenter(centerReal, centerImaginary, width, height))) {
             viewportChangedHandler.accept(camera.viewport());
             return;
         }
@@ -607,9 +617,9 @@ public class FractalView extends StackPane {
             return;
         }
 
-        if (!camera.setCenter(
+        if (!moveCamera(() -> camera.setCenter(
                 new com.shangin.fractal.math.PreciseComplex(centerReal, centerImaginary),
-                width, height)) {
+                width, height))) {
             viewportChangedHandler.accept(camera.viewport());
             return;
         }
@@ -778,7 +788,7 @@ public class FractalView extends StackPane {
     }
 
     private boolean hasDeferredNavigationRender() {
-        return interactionRender.hasPendingRender() || panning && panChanged;
+        return interactionRender.hasPendingRender() || panning && panChanged || linkedMovePending;
     }
 
     /** A seek may need a boundary field before it can replace the previous transient frame. */
@@ -1120,7 +1130,7 @@ public class FractalView extends StackPane {
             trackpadScrollActive = false;
             continuousGesture = false;
             interactionRender.finish();
-            recordScene();
+            recordNavigation();
             event.consume();
         });
 
@@ -1154,23 +1164,9 @@ public class FractalView extends StackPane {
                 return;
             }
 
-            boolean changed;
-
-            if (deltaY > 0) {
-                changed = camera.zoomIn(
-                        x,
-                        y,
-                        logicalWidth,
-                        logicalHeight,
-                        renderWidth,
-                        renderHeight);
-            } else {
-                changed = camera.zoomOut(
-                        x,
-                        y,
-                        logicalWidth,
-                        logicalHeight);
-            }
+            boolean changed = moveCamera(() -> deltaY > 0
+                    ? camera.zoomIn(x, y, logicalWidth, logicalHeight, renderWidth, renderHeight)
+                    : camera.zoomOut(x, y, logicalWidth, logicalHeight));
 
             if (!changed) {
                 event.consume();
@@ -1196,7 +1192,7 @@ public class FractalView extends StackPane {
         }
 
         Viewport sourceViewport = camera.viewport();
-        if (!camera.pan(event.getDeltaX(), event.getDeltaY(), width, height)) {
+        if (!moveCamera(() -> camera.pan(event.getDeltaX(), event.getDeltaY(), width, height))) {
             return;
         }
 
@@ -1210,16 +1206,13 @@ public class FractalView extends StackPane {
         stopColorCyclingForSceneChange();
         resetPriority();
         fractalSurface.showPreview(camera.viewport());
+        linkedMoveShown();
         interactionRender.requestPanRender();
     }
 
     private void finishInteraction(boolean preserveIterationLimit) {
         if (trackpadPanSourceViewport != null) {
-            camera.snapToRenderGrid(
-                    trackpadPanSourceViewport,
-                    fractalSurface.renderWidth(),
-                    fractalSurface.renderHeight()
-            );
+            snapToRenderGrid(trackpadPanSourceViewport);
             trackpadPanSourceViewport = null;
         }
 
@@ -1243,7 +1236,7 @@ public class FractalView extends StackPane {
             latency().boundary("pinch_finished");
             continuousGesture = false;
             interactionRender.zoomFinished();
-            recordScene();
+            recordNavigation();
             event.consume();
         });
 
@@ -1266,7 +1259,7 @@ public class FractalView extends StackPane {
                 return;
             }
 
-            boolean changed = camera.zoomBy(
+            boolean changed = moveCamera(() -> camera.zoomBy(
                     event.getX(),
                     event.getY(),
                     1.0 / zoomFactor,
@@ -1274,7 +1267,7 @@ public class FractalView extends StackPane {
                     logicalHeight,
                     renderWidth,
                     renderHeight
-            );
+            ));
 
             if (changed) {
                 renderPriority = new RenderPriority(
@@ -1316,12 +1309,12 @@ public class FractalView extends StackPane {
         }
 
         Viewport sourceViewport = camera.viewport();
-        boolean changed = camera.pan(
+        boolean changed = moveCamera(() -> camera.pan(
                 horizontalFraction * width,
                 verticalFraction * height,
                 width,
                 height
-        );
+        ));
 
         if (!changed) {
             return;
@@ -1331,11 +1324,7 @@ public class FractalView extends StackPane {
         cancelNavigationRender();
         renderController.cancelCurrent();
         fractalSurface.showPreview(camera.viewport());
-        camera.snapToRenderGrid(
-                sourceViewport,
-                renderWidth,
-                renderHeight
-        );
+        snapToRenderGrid(sourceViewport);
         resetPriority();
         recalculate(true);
     }
@@ -1406,6 +1395,7 @@ public class FractalView extends StackPane {
         } finally {
             resizingScene = false;
         }
+        if (linkedNavigation != null) linkedNavigation.resized();
     }
 
     private void recalculate() {
@@ -1480,6 +1470,165 @@ public class FractalView extends StackPane {
         } else {
             renderController.render(scene, target, defaultViewport, preserveIterationLimit);
         }
+        // A restored scene reports itself, and a resize waits for the size of both views.
+        if (!restoringScene && !resizingScene) {
+            linkedMoveSettled(preserveIterationLimit, continuousGesture
+                    ? LinkedNavigation.Step.GESTURE : LinkedNavigation.Step.NAVIGATION);
+        }
+    }
+
+    void setLinkedNavigation(LinkedNavigation navigation) {
+        linkedNavigation = java.util.Objects.requireNonNull(navigation);
+    }
+
+    boolean isResizePending() {
+        return resizePending;
+    }
+
+    /**
+     * Where this view would follow a move of {@code source}, or empty if either view could not
+     * show its place: the cameras check coordinates, the render backends also formula and
+     * coloring, as in {@link #applyScene}. Changes nothing.
+     */
+    Optional<Viewport> linkedDestinationFrom(FractalView source, Viewport proposal) {
+        RenderTarget sourceGrid = source.renderGrid();
+        RenderTarget grid = renderGrid();
+        return camera.linkedDestinationFrom(source.camera, proposal, sourceGrid, grid)
+                .filter(destination -> source.renderController.supports(source.scene.withViewport(proposal), sourceGrid)
+                        && renderController.supports(scene.withViewport(destination), grid));
+    }
+
+    private RenderTarget renderGrid() {
+        return new RenderTarget(renderGridWidth(), renderGridHeight());
+    }
+
+    private boolean linkAccepts(Viewport proposal) {
+        return linkedNavigation == null || linkedNavigation.accepts(this, proposal);
+    }
+
+    /** As {@link #linkAccepts}, for a chosen destination, whose refusal is explained. */
+    private boolean linkAcceptsDestination(Viewport destination) {
+        if (linkAccepts(destination)) return true;
+        linkedNavigation.refused();
+        return false;
+    }
+
+    /** Applies a camera change unless a linked view cannot follow it; then nothing changes. */
+    private boolean moveCamera(BooleanSupplier change) {
+        Viewport before = camera.viewport();
+        if (!change.getAsBoolean()) return false;
+        if (linkAccepts(camera.viewport())) return true;
+        camera.moveTo(before);
+        return false;
+    }
+
+    private void snapToRenderGrid(Viewport reference) {
+        // The unaligned viewport was accepted already and only reuses fewer pixels.
+        moveCamera(() -> {
+            camera.snapToRenderGrid(reference, fractalSurface.renderWidth(), fractalSurface.renderHeight());
+            return true;
+        });
+    }
+
+    private void linkedMoveShown() {
+        if (linkedNavigation != null) linkedNavigation.moving(this);
+    }
+
+    private void linkedMoveSettled(boolean preserveIterationLimit, LinkedNavigation.Step step) {
+        if (linkedNavigation != null) linkedNavigation.settled(this, preserveIterationLimit, step);
+    }
+
+    private void recordNavigation() {
+        recordScene();
+        linkedMoveSettled(true, LinkedNavigation.Step.NAVIGATION);
+    }
+
+    /** Records the place an unfinished gesture reached, in both linked views, before it is replaced. */
+    private void recordBeforeReplacement() {
+        history.record(sceneSnapshot());
+        if (linkedNavigation != null) linkedNavigation.replacing(this);
+    }
+
+    /** Records the place shown by {@link #previewLinkedMove}; its render still waits. */
+    void recordLinkedMove() {
+        history.record(sceneSnapshot());
+    }
+
+    /** Renders and records a gesture that is still waiting, in this view and in a linked one. */
+    void settleNavigation() {
+        interactionRender.finish();
+        recordNavigation();
+    }
+
+    /** Shows the place a linked view is moving to; the render waits until that move settles. */
+    void previewLinkedMove(Viewport destination) {
+        if (camera.viewport().equals(destination)) return;
+        beginLinkedMove();
+        camera.moveTo(destination);
+        fractalSurface.showPreview(destination);
+    }
+
+    private void beginLinkedMove() {
+        if (linkedMovePending) return;
+        stopColorCyclingForSceneChange();
+        cancelNavigationRender();
+        renderController.cancelCurrent();
+        colorCyclePaused = true;
+        linkedMovePending = true;
+    }
+
+    /**
+     * Renders the settled place of a linked view and records it according to {@code step}.
+     * Undo and redo step through this history too when its adjacent entry is the same move;
+     * otherwise, for example after a palette change here, they add a step and lose nothing.
+     */
+    void followLinkedMove(Viewport destination, boolean preserveIterationLimit, LinkedNavigation.Step step) {
+        if (!linkedMovePending && camera.viewport().equals(destination)) {
+            if (step == LinkedNavigation.Step.NAVIGATION) recordScene();
+            return;
+        }
+        if (step == LinkedNavigation.Step.UNDO || step == LinkedNavigation.Step.REDO) recordScene();
+        boolean unrecorded = linkedMovePending;
+        beginLinkedMove();
+        camera.moveTo(destination);
+        FractalScene followed = sceneSnapshot();
+        switch (step) {
+            case GESTURE -> { }
+            case UNDO -> {
+                if (followed.equals(history.previous())) history.undo();
+                else history.record(followed);
+            }
+            case REDO -> {
+                if (followed.equals(history.next())) history.redo();
+                else history.record(followed);
+            }
+            case RESIZE -> {
+                if (unrecorded) history.record(followed);
+                else history.replaceCurrent(followed);
+            }
+            case NAVIGATION, REPLACEMENT -> history.record(followed);
+        }
+        renderLinkedMove(preserveIterationLimit);
+    }
+
+    /** Renders a linked move whose source can no longer settle it. */
+    void finishLinkedMove() {
+        if (!linkedMovePending) return;
+        history.record(sceneSnapshot());
+        renderLinkedMove(true);
+    }
+
+    private void renderLinkedMove(boolean preserveIterationLimit) {
+        linkedMovePending = false;
+        resetPriority();
+        fractalSurface.showPreview(camera.viewport());
+        // The history is already up to date, and a follower reports no move of its own.
+        restoringScene = true;
+        try {
+            renderAfterNavigation(preserveIterationLimit);
+        } finally {
+            restoringScene = false;
+        }
     }
 
     private void recordScene() {
@@ -1489,7 +1638,7 @@ public class FractalView extends StackPane {
 
     private void changeScene(FractalScene next) {
         FractalScene previous = sceneSnapshot();
-        history.record(previous);
+        recordBeforeReplacement();
         next = next.withViewport(previous.viewport());
         // Include the point already on screen in the same history entry as the edit
         // that requires CPU rendering. An explicit change to c owns its own value.
@@ -1511,12 +1660,16 @@ public class FractalView extends StackPane {
 
     void undoScene() {
         recordScene();
-        if (history.canUndo()) restoreScene(history.undo());
+        if (!history.canUndo()) return;
+        restoreScene(history.undo());
+        linkedMoveSettled(false, LinkedNavigation.Step.UNDO);
     }
 
     void redoScene() {
         recordScene();
-        if (history.canRedo()) restoreScene(history.redo());
+        if (!history.canRedo()) return;
+        restoreScene(history.redo());
+        linkedMoveSettled(false, LinkedNavigation.Step.REDO);
     }
 
     void applyScene(FractalScene replacement) {
@@ -1535,9 +1688,10 @@ public class FractalView extends StackPane {
                     "This scene cannot be rendered: its formula and coloring are not supported "
                             + "at this zoom and render size.");
         }
-        recordScene();
+        recordBeforeReplacement();
         history.record(replacement);
         restoreScene(replacement);
+        linkedMoveSettled(false, LinkedNavigation.Step.REPLACEMENT);
     }
 
     private void cancelNavigationRender() {
@@ -1547,6 +1701,7 @@ public class FractalView extends StackPane {
 
     private void cancelSceneInteraction() {
         cancelNavigationRender();
+        linkedMovePending = false;
         continuousGesture = false;
         trackpadScrollActive = false;
         trackpadPanSourceViewport = null;
@@ -1777,6 +1932,7 @@ public class FractalView extends StackPane {
         dismissContextMenu();
         stopColorCyclingForSceneChange();
         fractalSurface.showPreview(camera.viewport());
+        linkedMoveShown();
         renderController.cancelCurrent();
         colorCyclePaused = true;
         interactionRender.requestZoomRender();
@@ -1818,7 +1974,7 @@ public class FractalView extends StackPane {
             lastDragX = event.getX();
             lastDragY = event.getY();
 
-            boolean changed = camera.pan(deltaX, deltaY, width, height);
+            boolean changed = moveCamera(() -> camera.pan(deltaX, deltaY, width, height));
 
             if (!changed) {
                 event.consume();
@@ -1833,6 +1989,7 @@ public class FractalView extends StackPane {
             }
 
             fractalSurface.showPreview(camera.viewport());
+            linkedMoveShown();
             event.consume();
         });
 
@@ -1843,11 +2000,7 @@ public class FractalView extends StackPane {
             }
             panning = false;
             if (panChanged) {
-                camera.snapToRenderGrid(
-                        panSourceViewport,
-                        fractalSurface.renderWidth(),
-                        fractalSurface.renderHeight()
-                );
+                snapToRenderGrid(panSourceViewport);
 
                 resetPriority();
                 renderAfterNavigation(true);

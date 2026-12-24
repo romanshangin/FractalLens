@@ -74,7 +74,7 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| COMPARE-LINK | M3 | Normal | In progress | - | [Navigation](#linked-navigation) — connect the camera model to gestures, history and explicit link controls. |
+| COMPARE-LINK | M3 | Normal | Implemented | - | [Navigation](#linked-navigation) — review and accept View > Link Navigation on the development Mac. |
 | COMPARE-CHECK | M3 | Normal | Planned | COMPARE-LINK | [Comparison acceptance](#comparison-acceptance) — verify both canvases under concurrent load. |
 | FRACTALS-2D | M4 | Later | Planned | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — start with Burning Ship Julia, then Nova and Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
 | PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
@@ -140,8 +140,10 @@ the [UI contract](docs/platform/MACOS_UI.md#second-view) and the
 
 #### Linked navigation
 
+**View > Link Navigation** is implemented and awaits acceptance. The
+[UI contract](docs/platform/MACOS_UI.md#linked-navigation) defines gestures,
+Undo/Redo, pausing, closing and when linking ends.
 The camera model supports pairs within each group, including the same preset.
-The views still navigate independently until the UI is connected.
 
 | Pixel represents | Compatible presets |
 | --- | --- |

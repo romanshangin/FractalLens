@@ -39,6 +39,21 @@ class SceneHistoryTest {
         assertEquals(resized, history.undo());
     }
 
+    @Test void adjacentScenesAreReadWithoutChangingHistory() {
+        var history = new SceneHistory(initial);
+        assertNull(history.previous());
+        assertNull(history.next());
+        var next = initial.withIterations(new IterationSettings(400, 70));
+        history.record(next);
+        assertEquals(initial, history.previous());
+        assertNull(history.next());
+        assertEquals(next, history.current());
+        history.undo();
+        assertNull(history.previous());
+        assertEquals(next, history.next());
+        assertEquals(initial, history.current());
+    }
+
     @Test void newActionAfterUndoDiscardsRedo() {
         var history = new SceneHistory(initial);
         history.record(initial.withIterations(new IterationSettings(400, 70)));

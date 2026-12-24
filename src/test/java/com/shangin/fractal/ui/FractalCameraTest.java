@@ -569,4 +569,37 @@ class FractalCameraTest {
         assertThrows(IllegalArgumentException.class, () -> camera.pointAt(0, 0, 0, 300, 800, 600));
         assertThrows(IllegalArgumentException.class, () -> camera.pointAt(0, 0, 400, 300, 1, 600));
     }
+
+    @Test
+    void panFromOutsideTheBoundsReturnsWithoutAJump() {
+        // Tricorn's home is centered on 0; a linked Mandelbrot view can lead it to -0.75.
+        for (String scale : new String[] {"2.4", "3", "0.5"}) {
+            var outside = new Viewport("-2.5", "0", scale);
+            FractalCamera camera = new FractalCamera(FractalPreset.TRICORN, outside);
+            camera.resize(319, 359);
+            BigDecimal step = outside.imaginaryUnitsPerPixelExact(359);
+
+            assertFalse(camera.pan(5, 0, 319, 359), "Farther outside");
+            assertEquals(outside, camera.viewport());
+            assertTrue(camera.pan(-5, 0, 319, 359));
+            BigDecimal moved = camera.viewport().center().real().subtract(outside.center().real());
+            assertEquals(step.doubleValue() * 5, moved.doubleValue(), DELTA);
+        }
+    }
+
+    @Test
+    void zoomOutAtOrBeyondTheHomeScaleNeverMovesOrMagnifies() {
+        BigDecimal home = new FractalCamera(FractalPreset.TRICORN).defaultViewport(319, 359).scaleExact();
+        for (String factor : new String[] {"1", "1.2"}) {
+            var beyond = new Viewport(new PreciseComplex(new BigDecimal("-0.75"), BigDecimal.ZERO),
+                    home.multiply(new BigDecimal(factor)));
+            FractalCamera camera = new FractalCamera(FractalPreset.TRICORN, beyond);
+            camera.resize(319, 359);
+
+            assertFalse(camera.zoomBy(100, 100, 1.01, 319, 359, 638, 718));
+            assertFalse(camera.zoomOut(100, 100, 319, 359));
+            assertEquals(beyond, camera.viewport());
+            assertTrue(camera.zoomBy(100, 100, 0.9, 319, 359, 638, 718), "Zooming in still works");
+        }
+    }
 }

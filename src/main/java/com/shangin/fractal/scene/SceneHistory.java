@@ -34,6 +34,12 @@ public final class SceneHistory {
     public boolean canUndo() { return !undo.isEmpty(); }
     public boolean canRedo() { return !redo.isEmpty(); }
 
+    /** The scene that {@link #undo} would restore, or {@code null}. */
+    public FractalScene previous() { return undo.peekLast(); }
+
+    /** The scene that {@link #redo} would restore, or {@code null}. */
+    public FractalScene next() { return redo.peekLast(); }
+
     public FractalScene undo() {
         if (canUndo()) {
             redo.addLast(current);
