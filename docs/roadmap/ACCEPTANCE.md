@@ -274,12 +274,36 @@ decisions are listed separately from the implementation history.
 
 ### Owner decisions
 
-- [ ] Approve or revise the provisional Live Julia latency and continuity limits.
-- [ ] Accept or revise the CPU preview fallback.
-- [ ] Decide whether GPU motion must settle on an exact CPU frame.
-  Track required changes before closing M1.
-- [ ] Accept Interesting Places or record required corrections using the
+Resolved by the owner on 2026-12-23 for the development Mac. See the
+[recorded decisions](COMPLETED.md#explore-owner-decisions).
+
+- [x] Approve or revise the provisional Live Julia latency and continuity limits.
+- [x] Accept or revise the CPU preview fallback.
+- [x] Decide whether GPU motion must settle on an exact CPU frame.
+  The [required change](#exact-frame-after-gpu-motion) is tracked before closing M1.
+- [x] Accept Interesting Places or record required corrections using the
   [completed gallery review](COMPLETED.md#explore-mac-evidence-review).
+
+### Exact frame after GPU motion
+
+**EXPLORE-SETTLE.** Not implemented. When a GPU map gesture in Explore Julia
+Parameters settles, replace the approximate frame with the exact CPU frame,
+as the [CPU map](../platform/MACOS_UI.md#cpu-parameter-map) already does.
+The decision does not cover Render > Julia GPU used outside the map.
+
+- [ ] Keep the last GPU preview on screen until the exact CPU frame of the
+  settled point replaces it. Compare the completed frame with a standalone
+  CPU render at the selected display quality and check that it can be exported.
+- [ ] Record one history entry per gesture. A new gesture cancels the exact
+  render and no frame of the previous point appears afterwards.
+- [ ] Cover click and drag, GPU refusal and exceptions, resize, closing the
+  map during the exact render and unsupported scenes. Update the
+  [UI](../platform/MACOS_UI.md#julia-gpu) and
+  [GPU runtime](../platform/GPU_RUNTIME.md#julia-gpu-paths) contracts.
+- [ ] On the development Mac repeat the
+  [1000-iteration drag run](../../benchmarks/JULIA_EXPLORER_LATENCY_RESULTS.md#exploration-acceptance-at-1000-iterations)
+  on GPU at both Retina sizes. Require the approved limits to hold and
+  report the time from release to the exact frame separately.
 
 ### Other exploration environments
 
@@ -298,8 +322,9 @@ The keyboard checks used macOS input automation in the running application.
   [publication latency and continuity limits at 1000 iterations](../../benchmarks/JULIA_EXPLORER_LATENCY_RESULTS.md#exploration-acceptance-at-1000-iterations)
   at both Retina sizes. Keep the iteration limit and full GPU resolution.
   CPU preview used median scales 3 and 4 and settled on the exact CPU render.
-  The proposed policy would settle GPU exploration on the exact CPU frame
-  after motion stops. The current Julia GPU mode still keeps approximate pixels.
+  The owner approved settling GPU exploration on the exact CPU frame after
+  motion stops. The [change](#exact-frame-after-gpu-motion) is pending and the
+  current Julia GPU mode still keeps approximate pixels.
 - [x] **Map click speed on the development Mac.** Selected Very slow in
   system Dark, quit and relaunched with the same isolated profile in system
   Light. The control remained legible and restored Very slow. For all five
@@ -327,9 +352,9 @@ The keyboard checks used macOS input automation in the running application.
 **Implemented.** Shared `FractalLauncher` selects `mtl,es2,sw` on macOS before
 JavaFX and preserves user overrides and Maven/jpackage entry points.
 
-**Open on the development Mac**
+**Accepted on the development Mac (2026-12-23)**
 
-- [ ] Reconcile local evidence with the
+- [x] Reconcile local evidence with the
   [migration checklist](../platform/METAL_MIGRATION_CHECKLIST.md).
   Run the controlled [Spaces trials](../platform/METAL_MIGRATION_CHECKLIST.md#spaces-and-focus)
   for window return, Mission Control thumbnails and partial swipes.
@@ -338,15 +363,19 @@ JavaFX and preserves user overrides and Maven/jpackage entry points.
   unperformed. Bounded worker preparation was rejected and remains benchmark-only.
 
 The [December 19 attempts](../platform/METAL_MIGRATION_CHECKLIST.md#controlled-attempts)
-produced no valid Spaces trials. Repeat with a desktop observer and a
-trackpad for the partial swipe. Keep hide/restore results separate.
+produced no valid Spaces trials. On 2026-12-23 default Metal passed the
+[controlled trials](../../benchmarks/SPACE_SWITCH_VALIDATION.md#metal-trials-on-the-production-startup-order-2026-12-23)
+for window return (11 of 11), Mission Control thumbnails and partial swipes
+(5 of 5 each) in all four directions, plus one natural attempt. The controlled
+ES2 trials on the current build were not run. The owner
+[waived them for M1](COMPLETED.md#metal-spaces-acceptance).
 
 See [accepted Mac checks](COMPLETED.md#metal-acceptance-already-recorded-p17-partial),
 including [intermediate AA on enlargement](../platform/METAL_MIGRATION_CHECKLIST.md#window-enlargement-on-metal).
 
 **Additional environments and final delivery**
 
-Spaces and the accepted enlargement check define the P1.7 scope for M1. Final-candidate
+Spaces and the enlargement check defined the P1.7 scope for M1 and are accepted. Final-candidate
 correctness, lifecycle, packaging and platform acceptance remain open
 separately under the [migration checklist](../platform/METAL_MIGRATION_CHECKLIST.md).
 

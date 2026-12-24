@@ -105,16 +105,21 @@ thumbnail and a partial swipe
 ([result and limits](../../benchmarks/SPACE_SWITCH_VALIDATION.md#result-2026-10-28)).
 Record final-build observations separately from the prototype results.
 
-- [ ] **Window return with production behavior:** pan, switch
+- [x] **Window return with production behavior:** pan, switch
   to another Space before the frame completes, let it complete there, return
   without any further input. The full completed frame must be visible.
   Record whether the window regained focus on ES2. Metal has no focus workaround.
   The owner's manual checks of 2026-12-13 (default Metal and log-confirmed ES2,
   full completed frame visible on return) are recorded in
   [Spaces and focus](#spaces-and-focus). They do not record ES2 focus return
-  and do not replace the controlled trial matrix, so this item stays open.
-- [ ] Separately: the Mission Control thumbnail and a partial Space swipe show
-  the completed frame.
+  and do not replace the controlled trial matrix.
+  Default Metal passed 11 of 11 controlled trials on
+  [2026-12-23](../../benchmarks/SPACE_SWITCH_VALIDATION.md#metal-trials-on-the-production-startup-order-2026-12-23).
+  Accepted for default Metal. Controlled ES2 trials with the restored focus repaint
+  were not run and the owner [waived them](../roadmap/COMPLETED.md#metal-spaces-acceptance).
+- [x] Separately: the Mission Control thumbnail and a partial Space swipe show
+  the completed frame. Default Metal passed 5 of 5 trials for each on 2026-12-23.
+  The owner waived the ES2 trials, so ES2 remains unverified on the current build.
 - [x] Sleep and wake with an open window and after a completed render
   (owner-reported acceptance).
 - [x] Screen lock and unlock (owner-reported acceptance).
@@ -232,7 +237,7 @@ unverified.
 | Configuration | Status |
 | --- | --- |
 | Apple M3 Pro, macOS 27.2, built-in Retina display | historical timing; current local automated, owner manual and specialized checks below |
-| Apple M3 Pro, macOS 27.2.1, built-in Retina display | December follow-up below, no valid Spaces verdict |
+| Apple M3 Pro, macOS 27.2.1, built-in Retina display | December follow-up below; [controlled Metal Spaces trials](../../benchmarks/SPACE_SWITCH_VALIDATION.md#metal-trials-on-the-production-startup-order-2026-12-23) passed 2026-12-23, ES2 trials waived by the owner |
 | External non-Retina or different refresh-rate display | not checked |
 | 5K/6K or large external display | not checked |
 | Other Apple Silicon generations | not checked |

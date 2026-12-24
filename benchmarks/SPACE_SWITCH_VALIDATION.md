@@ -357,3 +357,52 @@ completed on another Space and the owner returned without further input.
 Not recorded: attempt counts, the return focus event, Mission Control thumbnail
 and partial-swipe verdicts, and the installed DMG on ES2. No trial counts or
 verdicts are added to the tables above for these checks.
+
+### Metal trials on the production startup order (2026-12-23)
+
+Apple M3 Pro, macOS 27.2.1, JDK 26.0.1, sources at `4dcbc1d`, 1200x760
+logical points at scale 2 on the built-in display. `SpaceSwitchProbe` ran with
+the default order `mtl,es2,sw` and the log confirmed `MTLPipeline`. The owner
+operated the trackpad, observed the Space switches and gave the visual
+verdicts. No screen captures were taken. Trials 1-4 used the window-return
+sequence and trials 5-13 the Mission Control sequence with a held partial swipe.
+
+| Trial | Drag | Completion to focus return (s) | Window | Thumbnail | Partial swipe |
+| ---: | --- | ---: | --- | --- | --- |
+| 1 | right | 15.6 | pass | - | - |
+| 2 | left | 13.4 | pass | - | - |
+| 3 | down | 8.9 | pass | - | - |
+| 4 | up | 70.9 | pass | - | - |
+| 5 | right | 35.9 | pass | pass | pass |
+| 6 | left | 1.9 | pass | not counted | not counted |
+| 7 | down | 9.6 | pass | pass | pass |
+| 8 | up | returned 1.1 s before completion | invalid | invalid | invalid |
+| 9 | right | 2.3 | pass | not counted | not counted |
+| 10 | left | 33.8 | pass | pass | pass |
+| 11 | down | 19.7 | pass | pass | pass |
+| 12 | up | 20.0 | pass | pass | pass |
+| 13 | right | 28.6 | unobserved | unobserved | unobserved |
+
+Every trial except 8 logged `frame_promoted` and `complete` with
+`focused=false` before focus returned.
+
+- Window: 11 passes of 11. Thumbnail and partial swipe: 5 passes of 5 each.
+  Each check covers all four directions. No visible failure was reported.
+- Trials 6 and 9 left about two seconds after completion, too short to
+  attribute the thumbnail and swipe views to the completed frame.
+- The operator reported three attempts for trials 10-13, so trial 13 is
+  valid without a verdict.
+- In trial 4 a new render started 1.4 s after focus returned. The verdict
+  refers to the frame before it.
+- Viewport scales were 0.152 (trial 1), 0.071 (trial 2), 0.0024 (trials 3
+  and 4) and 0.0055 (trials 5-13). Most are deeper than the protocol asks.
+  The backend stayed direct double.
+
+**Natural attempt.** One ungated pan in a fresh Metal process without F7 or
+F8. The owner left before the badge showed `Complete`, focus returned 28.6 s
+later, and the frame was complete with the badge at 3.84 s. The probe does not
+log ungated completion, so the ordering relies on the owner's observation.
+
+ES2 and SW were not run. The owner [waived the ES2 trials](../docs/roadmap/COMPLETED.md#metal-spaces-acceptance)
+for M1. These trials cover one Mac and one display and do not
+cover the installed application.

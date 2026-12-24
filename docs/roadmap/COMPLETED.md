@@ -199,8 +199,9 @@ Evidence selection and archive limits follow the
   repaint on the current candidate sources: after off-Space completion, both
   default Metal and log-confirmed ES2 showed the full completed frame on
   return. Attempt counts, focus return and the installed DMG on ES2 were not
-  recorded. These are owner observations, not controlled trials; the
-  checklist's window-return, thumbnail and partial-swipe items remain open
+  recorded. These are owner observations, not controlled trials. The
+  checklist's Spaces items stayed open until the
+  [2026-12-23 acceptance](#metal-spaces-acceptance)
   ([evidence and scope](../platform/METAL_MIGRATION_CHECKLIST.md#spaces-and-focus)).
 - [x] Intermediate AA during Window > Zoom and drag resize on the development
   Mac (2026-12-19). After the owner's base-before-AA report and the resize
@@ -220,6 +221,23 @@ Evidence selection and archive limits follow the
   [Installed-build evidence](../platform/METAL_MIGRATION_CHECKLIST.md#development-mac-installed-dmg-check-2026-11-11).
 - [x] Owner checked Finder launch, the visible `FractalLens` Dock tooltip and
   Spaces switching on the development Mac (2026-11-13).
+
+### Metal Spaces acceptance
+
+**P1.7 on the development Mac.** Accepted by the owner on 2026-12-23.
+[Other environments and final delivery](ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline)
+stay open.
+
+- [x] Default Metal passed the [controlled trials](../../benchmarks/SPACE_SWITCH_VALIDATION.md#metal-trials-on-the-production-startup-order-2026-12-23)
+  in all four drag directions: window return 11 of 11, Mission Control
+  thumbnail 5 of 5 and partial swipe 5 of 5. One natural attempt also passed.
+- [x] **Owner waiver for ES2.** ES2 is the fallback when Metal cannot
+  initialize. The controlled ES2 trials were not repeated on the current
+  build. Its window return rests on the owner's manual check of 2026-12-13.
+  The thumbnail and partial swipe remain unverified there. They failed in
+  [October](../../benchmarks/SPACE_SWITCH_VALIDATION.md#result-2026-10-28), and the
+  [focus repaint](../platform/MACOS_UI.md#es2-focus-repaint) cannot refresh them
+  before focus returns. The waiver is not a pass.
 
 ## 4. Exploration and comparison workflows
 
@@ -244,7 +262,7 @@ overhead at 3360×2000 remains [inconclusive](../../benchmarks/JULIA_EXPLORER_LA
 All 1,920 measured drag events matched captured markers across the four
 configurations. The report records paired controls, unreadable samples and repeats.
 This completes [EXPLORE](ACCEPTANCE.md#development-mac-checks) on this
-Mac. [Owner decisions](ACCEPTANCE.md#owner-decisions) remain open.
+Mac. The [owner decisions](#explore-owner-decisions) followed on 2026-12-23.
 [Physical panel timing](PERFORMANCE.md#optional-live-julia-panel-timing)
 is optional.
 
@@ -274,8 +292,8 @@ subsequent exact rendering. Neither metric measures physical panel latency.
 constant but retains approximate pixels. The 12 selected `JuliaGpuModeFxTest`
 cases covered click and drag pacing, CPU settlement, GPU display and
 fallback on refusal, exception, disable and resize with a test GPU runtime.
-They do not measure native GPU performance. [Owner decisions](ACCEPTANCE.md#owner-decisions)
-on limits, fallback and exact GPU settlement remain open.
+They do not measure native GPU performance. The [owner decisions](#explore-owner-decisions)
+on limits, fallback and exact GPU settlement followed on 2026-12-23.
 
 **Interesting Places.** The recorded Right, Down, Up sequence ends on the
 second Mandelbrot entry, Seahorse. Its scale gives 2.4 / 0.016 = 150 and
@@ -295,6 +313,26 @@ series. Completion took longer. No screen timing was repeated.
 `HistogramInteractionColorsFxTest` checked progressive pan, overlap, wide
 preview and revisits. `PersistentAntialiasingFxTest` confirmed bit-exact
 histogram AA after a Base only restart.
+
+### EXPLORE owner decisions
+
+**EXPLORE-OWNER.** Decided by the owner on 2026-12-23 from the
+[evidence review](#explore-mac-evidence-review). No measurement or check was
+repeated. The decisions apply to the development Mac.
+
+- [x] **Limits approved unchanged.** At 1000 iterations and each Retina size,
+  p95 input to publication is at most 40 ms on GPU and 100 ms on CPU, and p95
+  publication interval at most 25 ms on GPU and 40 ms on CPU. They cover
+  software publication only. Isolated CPU gaps up to 116.3 ms are accepted
+  without a separate maximum.
+- [x] **CPU preview fallback accepted.** Motion uses the coarser grid (median
+  scales 3 and 4 in the recorded run) and settles on the exact CPU frame.
+- [x] **GPU motion must settle on the exact CPU frame.** The current code keeps
+  approximate pixels. [EXPLORE-SETTLE](ACCEPTANCE.md#exact-frame-after-gpu-motion)
+  tracks the change, which M1 requires.
+- [x] **Interesting Places accepted** without corrections. The full keyboard
+  sequence was recorded in light appearance only. Windows and Linux
+  [remain open](ACCEPTANCE.md#other-exploration-environments).
 
 ### Comparison budget on macOS
 

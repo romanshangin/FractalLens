@@ -26,7 +26,7 @@ open. Release CI and packaging apply to the reviewed release candidate.
 
 - [ ] **M1 on the development Mac.** All [exploration checks](docs/roadmap/ACCEPTANCE.md#development-mac-checks)
   and [owner decisions](docs/roadmap/ACCEPTANCE.md#owner-decisions) resolved,
-  required corrections accepted and both local P1.7 checks passed. Report
+  required corrections accepted and [local P1.7 checks](docs/roadmap/COMPLETED.md#metal-spaces-acceptance) accepted. Report
   Live Julia publication latency and interval p95 against approved limits.
   Report input-to-captured-frame latency separately for each engine and size.
 - [x] **M2 on the development Mac.** All Mac checks for
@@ -69,8 +69,7 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| EXPLORE-OWNER | M1 | High | Blocked | - | [Owner decisions](docs/roadmap/ACCEPTANCE.md#owner-decisions) — decide timing limits, CPU fallback, GPU settling and gallery acceptance. |
-| P1.7 | M1 | High | Implemented | - | [Metal](docs/roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline) — check Spaces return, Mission Control thumbnail and partial swipe. |
+| EXPLORE-SETTLE | M1 | High | Planned | - | [Exact frame](docs/roadmap/ACCEPTANCE.md#exact-frame-after-gpu-motion) — replace the GPU map preview with the exact CPU frame after motion. |
 | COMPARE-LINK | M3 | Normal | Planned | - | [Navigation](#linked-navigation) — define compatible cameras and test linking and unlinking. |
 | COMPARE-CHECK | M3 | Normal | Planned | COMPARE-LINK | [Comparison acceptance](#comparison-acceptance) — verify both canvases under concurrent load. |
 | FRACTALS-2D | M4 | Later | Planned | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — start with Burning Ship Julia, then Nova and Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
@@ -87,9 +86,8 @@ criteria for technical gates and platform exceptions.
 **Selecting acceptance work.** M1 rows schedule development Mac checks.
 Skip individual checks that need unavailable equipment or owner input.
 Continue with the next runnable check, even within the same row.
-Only the owner can resolve EXPLORE-OWNER. Record decisions separately from
-measurements. When a Mac row passes, retire it and remove its queue dependency
-in the same change. Keep the [platform checks](docs/roadmap/ACCEPTANCE.md)
+Record owner decisions separately from measurements. When a Mac row passes,
+retire it and remove its queue dependency in the same change. Keep the [platform checks](docs/roadmap/ACCEPTANCE.md)
 for other hosts open and apply their prerequisites locally, including
 UX-11 before UX-12 and UX-10 through UX-16 before integration.
 
