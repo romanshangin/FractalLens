@@ -327,12 +327,43 @@ repeated. The decisions apply to the development Mac.
   without a separate maximum.
 - [x] **CPU preview fallback accepted.** Motion uses the coarser grid (median
   scales 3 and 4 in the recorded run) and settles on the exact CPU frame.
-- [x] **GPU motion must settle on the exact CPU frame.** The current code keeps
-  approximate pixels. [EXPLORE-SETTLE](ACCEPTANCE.md#exact-frame-after-gpu-motion)
-  tracks the change, which M1 requires.
+- [x] **GPU motion must settle on the exact CPU frame.** The code at the time of
+  the decision kept approximate pixels. M1 required the change, completed as
+  [EXPLORE-SETTLE](#exact-frame-after-gpu-motion).
 - [x] **Interesting Places accepted** without corrections. The full keyboard
   sequence was recorded in light appearance only. Windows and Linux
   [remain open](ACCEPTANCE.md#other-exploration-environments).
+
+### Exact frame after GPU motion
+
+**EXPLORE-SETTLE.** Accepted on the development Mac on 2026-12-24 and merged in
+[PR 165](https://github.com/romanshangin/FractalLens/pull/165). When a GPU map
+gesture in Explore Julia Parameters settles, the exact CPU frame replaces the
+approximate frame, as the [CPU map](../platform/MACOS_UI.md#cpu-parameter-map)
+already did. Render > Julia GPU used outside the map is unchanged.
+`JuliaGpuModeFxTest` covers the first three criteria with a test GPU runtime.
+
+- [x] Keep the last GPU preview on screen until the exact CPU frame of the
+  settled point replaces it. The completed frame matched a standalone CPU
+  render in Base only, Fast and Refined quality and was exported to PNG.
+- [x] Record one history entry per gesture. A new gesture cancels the exact
+  render and no frame of the previous point appeared afterwards.
+- [x] Cover click and drag, GPU refusal and exceptions, resize, closing the
+  map during the exact render and unsupported scenes. The
+  [UI](../platform/MACOS_UI.md#julia-gpu) and
+  [GPU runtime](../platform/GPU_RUNTIME.md#julia-gpu-paths) contracts are updated.
+- [x] Repeat the 1000-iteration drag run on GPU at both Retina sizes. All
+  [recorded AC-power runs](../../benchmarks/JULIA_EXPLORER_LATENCY_RESULTS.md#exact-frame-after-gpu-motion)
+  met the approved limits. The time from release to the exact frame is reported
+  there separately. One further run of the final candidate, recorded in the PR,
+  also met them.
+
+Settling, a new gesture and closing the map were also checked in the running app.
+Resize during the exact render was checked by automated tests only. Earlier runs
+on battery power with a video playing exceeded the limits with and without the
+change and were not used for acceptance. Two of three such runs of the change
+had one gap of 563 and 769 ms whose cause is unknown. It did not recur on AC
+power. [Other devices](ACCEPTANCE.md#other-exploration-environments) stay open.
 
 ### Comparison budget on macOS
 
@@ -379,8 +410,9 @@ rendering belong to [comparison acceptance](../../ROADMAP.md#comparison-acceptan
 ### Implemented exploration features and evidence
 
 - **Live Julia preview from a Mandelbrot point.** Click or drag on the map in
-  Explore Julia to steer Julia's `c`. GPU movement and the settled frame use the
-  full-size renderer and the same bright-point filter. See
+  Explore Julia to steer Julia's `c`. GPU movement uses the full-size
+  renderer and a bright-point filter. Since 2026-12-24 the settled point renders
+  as the [exact CPU frame](#exact-frame-after-gpu-motion) without that filter. See
   [GPU Julia results](../../benchmarks/GPU_JULIA_RESULTS.md) and the follow-up for
   [direct GPU presentation](PERFORMANCE.md#98-keep-hardware-and-api-alternatives-conditional).
   Measured on the M3 Pro Retina display (2026-11-23,
@@ -414,8 +446,8 @@ rendering belong to [comparison acceptance](../../ROADMAP.md#comparison-acceptan
   at 3360x2000 and 300 iterations the first frame after opening the map fell from
   208 to 52 ms median, and a drag started at once from 132 to 25 ms p95 input →
   published frame. A map opened during the view's first render or its warm-up
-  still waits for the kernel. CPU fallback implemented (2026-11-28), awaiting
-  review and owner acceptance: where the GPU kernel cannot render the view, the
+  still waits for the kernel. CPU fallback implemented (2026-11-28) and
+  [accepted by the owner](#explore-owner-decisions) on 2026-12-23: where the GPU kernel cannot render the view, the
   map renders on the CPU at a coarser grid (scale 1–8, chosen to keep each frame
   within 25 ms) with the same filter, and the settled point renders exactly
   through the normal CPU pipeline; see
@@ -428,7 +460,8 @@ rendering belong to [comparison acceptance](../../ROADMAP.md#comparison-acceptan
   release on both engines (GPU previously 0.98–1.53 s depending on frame rate,
   CPU 3.1–3.7 s;
   [time-based drag](../../benchmarks/JULIA_EXPLORER_LATENCY_RESULTS.md#follow-up-time-based-drag-pacing)).
-  The CPU map was not run on Windows or Linux. Still open: acceptance thresholds,
+  The CPU map was not run on Windows or Linux. The owner
+  [approved the limits](#explore-owner-decisions) on 2026-12-23. Still open:
   physical input and display timing, other hardware.
 - **Map click speed in Explore Julia Parameters:** the map window offers
   Very slow (0.25×), Slow (0.5×), Default (1×), Fast (2×), and Very fast (4×).
@@ -440,7 +473,8 @@ rendering belong to [comparison acceptance](../../ROADMAP.md#comparison-acceptan
   preserves exact coordinates and parameters and keeps bookmarks independent.
   Acceptance covers missing or invalid entries, navigation, visible loading
   and supported render/export modes.
-  Implemented (2026-11-17), awaiting owner acceptance: Go to →
+  Implemented (2026-11-17) and [accepted by the owner](#explore-owner-decisions)
+  on 2026-12-23: Go to →
   Interesting Places…, 19 places in a versioned bundled catalog with
   background-rendered previews, shown in a native AppKit panel on macOS with a
   JavaFX fallback window; see

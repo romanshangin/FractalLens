@@ -280,30 +280,9 @@ Resolved by the owner on 2026-12-23 for the development Mac. See the
 - [x] Approve or revise the provisional Live Julia latency and continuity limits.
 - [x] Accept or revise the CPU preview fallback.
 - [x] Decide whether GPU motion must settle on an exact CPU frame.
-  The [required change](#exact-frame-after-gpu-motion) is tracked before closing M1.
+  It must, and the [change](COMPLETED.md#exact-frame-after-gpu-motion) is accepted.
 - [x] Accept Interesting Places or record required corrections using the
   [completed gallery review](COMPLETED.md#explore-mac-evidence-review).
-
-### Exact frame after GPU motion
-
-**EXPLORE-SETTLE.** Not implemented. When a GPU map gesture in Explore Julia
-Parameters settles, replace the approximate frame with the exact CPU frame,
-as the [CPU map](../platform/MACOS_UI.md#cpu-parameter-map) already does.
-The decision does not cover Render > Julia GPU used outside the map.
-
-- [ ] Keep the last GPU preview on screen until the exact CPU frame of the
-  settled point replaces it. Compare the completed frame with a standalone
-  CPU render at the selected display quality and check that it can be exported.
-- [ ] Record one history entry per gesture. A new gesture cancels the exact
-  render and no frame of the previous point appears afterwards.
-- [ ] Cover click and drag, GPU refusal and exceptions, resize, closing the
-  map during the exact render and unsupported scenes. Update the
-  [UI](../platform/MACOS_UI.md#julia-gpu) and
-  [GPU runtime](../platform/GPU_RUNTIME.md#julia-gpu-paths) contracts.
-- [ ] On the development Mac repeat the
-  [1000-iteration drag run](../../benchmarks/JULIA_EXPLORER_LATENCY_RESULTS.md#exploration-acceptance-at-1000-iterations)
-  on GPU at both Retina sizes. Require the approved limits to hold and
-  report the time from release to the exact frame separately.
 
 ### Other exploration environments
 
@@ -323,8 +302,8 @@ The keyboard checks used macOS input automation in the running application.
   at both Retina sizes. Keep the iteration limit and full GPU resolution.
   CPU preview used median scales 3 and 4 and settled on the exact CPU render.
   The owner approved settling GPU exploration on the exact CPU frame after
-  motion stops. The [change](#exact-frame-after-gpu-motion) is pending and the
-  current Julia GPU mode still keeps approximate pixels.
+  motion stops. The [change](COMPLETED.md#exact-frame-after-gpu-motion) followed
+  on 2026-12-24. The build checked here kept approximate pixels.
 - [x] **Map click speed on the development Mac.** Selected Very slow in
   system Dark, quit and relaunched with the same isolated profile in system
   Light. The control remained legible and restored Very slow. For all five
