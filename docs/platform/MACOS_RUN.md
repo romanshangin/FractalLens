@@ -44,7 +44,8 @@ still needs `-Dprism.order=sw`; ES2 initialization also failed there.
 
 Owner accepted latency costs on 2026-10-29; historical performance stays `fail`.
 [P1.7](../roadmap/ACCEPTANCE.md#p17-evaluate-metal-as-the-default-macos-prism-pipeline)
-remains open for final-candidate Spaces/packaging/platform acceptance:
+is accepted for Spaces on the development Mac and remains open for final-candidate,
+packaging and platform acceptance:
 [checklist](METAL_MIGRATION_CHECKLIST.md).
 
 For an explicit diagnostic selection, supply JVM options before launch, for example:
