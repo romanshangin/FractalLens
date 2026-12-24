@@ -1,6 +1,7 @@
 package com.shangin.fractal.ui;
 
 import com.shangin.fractal.coloring.ColoringStrategy;
+import com.shangin.fractal.coloring.HistogramPaletteColoring;
 import com.shangin.fractal.coloring.Palette;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.math.Viewport;
@@ -859,6 +860,33 @@ public final class FractalSurface extends Region {
             displayedScene = displayedScene.withColoring(settings);
         }
         return true;
+    }
+
+    /**
+     * Shows the displayed frame and the partial frame kept above it in a new palette, from
+     * their base samples and without AA pixels. An approximate GPU frame has no samples and
+     * keeps its colors.
+     *
+     * @param completedHistogram the last completed frame's histogram mapping, or {@code null}
+     */
+    public void recolorVisibleFrames(ColoringSettings settings, HistogramPaletteColoring completedHistogram) {
+        invalidateRefinement();
+        ColoringStrategy coloring = settings.createProgressiveStrategy(completedHistogram);
+        if (displayedRenderFrame != null) {
+            recolorBase(displayedFrame, displayedRenderFrame, coloring);
+            displayedScene = displayedScene.withColoring(settings);
+        }
+        if (retainedProgressRenderFrame != null) {
+            recolorBase(retainedProgressFrame, retainedProgressRenderFrame, coloring);
+        }
+    }
+
+    private void recolorBase(SurfaceBuffer buffer, RenderFrame frame, ColoringStrategy coloring) {
+        SamplePlane data = frame.samplePlane();
+        if (!buffer.matches(data.width(), data.height())) return;
+        colorizer.colorReadyPixelsInParallel(
+                data, buffer.intBuffer(), coloring, frame.validity(), ParallelRanges.COMMON_POOL);
+        buffer.update();
     }
 
     /**

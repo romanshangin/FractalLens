@@ -105,4 +105,25 @@ public class FractalColorizer {
                     data.orbitTrapDistance(index)));
         }
     }
+
+    /** Colors every ready sample on the threads of {@code ranges}. */
+    public void colorReadyPixelsInParallel(SamplePlane data, IntBuffer buffer, ColoringStrategy coloring,
+                                           ValidityMask ready, ParallelRanges ranges) {
+        if (ready.width() != data.width() || ready.height() != data.height()) {
+            throw new IllegalArgumentException("Ready mask dimensions do not match fractal data");
+        }
+        BitSet pixels = ready.readyBitsCopy();
+        ranges.run(data.size(), (from, to) -> {
+            for (int index = pixels.nextSetBit(from);
+                 index >= 0 && index < to;
+                 index = pixels.nextSetBit(index + 1)) {
+                buffer.put(index, coloring.color(
+                        data.iterations(index),
+                        data.smoothIterations(index),
+                        data.escaped(index),
+                        data.maxIterations(),
+                        data.orbitTrapDistance(index)));
+            }
+        });
+    }
 }

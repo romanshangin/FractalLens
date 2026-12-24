@@ -199,7 +199,13 @@ antialiasing pass again. How often they fit beside the frames at a given window
 size has not been measured since the AA sample cache became compact. A visit without antialiasing, such as Base only, keeps the earlier
 antialiasing for the next visit. Antialiasing cancelled before it finished is not
 kept, and a palette change during the antialiasing pass keeps only its
-supersamples. Rendered frames are not saved across launches.
+supersamples. Choosing or editing a palette during a CPU render, including its antialiasing pass,
+restarts the render at the same iteration limit and reuses the base samples and
+supersamples already calculated. The frames on screen are recolored at once, without
+antialiasing, so tiles of two palettes never mix. The exception is an approximate Julia
+GPU or map frame shown under the unfinished one: it has no samples and keeps its colors
+until the new frame replaces it. Undo, Redo and Reset Colors during a render do not recolor
+the frame under the new one either. Rendered frames are not saved across launches.
 
 Settings… is available at any time, including while a frame renders; applying
 changed iterations or a changed render mode restarts the render, while the

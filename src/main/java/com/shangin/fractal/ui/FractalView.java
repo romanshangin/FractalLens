@@ -858,14 +858,30 @@ public class FractalView extends StackPane {
 
     private void renderPaletteChange(ColoringSettings settings, boolean mapOpen) {
         renderController.cancelRecolor();
-        // A settled map point's exact frame that is still rendering starts again with the palette.
-        if (mapOpen || awaitsExactPoint() || settings.histogramColoring() || settings.orbitTrap() != OrbitTrap.NONE) {
+        // Any exact CPU render still running starts again with the palette, also with a map open.
+        if (renderController.isRenderingCpuFrame()) {
+            restartCpuFrame(settings);
+        } else if (mapOpen || awaitsExactPoint() || settings.histogramColoring()
+                || settings.orbitTrap() != OrbitTrap.NONE) {
             renderController.cancelCurrent();
             fractalSurface.invalidateRefinement();
             recalculate();
         } else {
             renderController.recolor(settings, () -> sceneChangedHandler.accept(sceneSnapshot()));
         }
+    }
+
+    /**
+     * Starts the unfinished CPU frame again with the scene's new palette, reusing its base and
+     * antialiasing samples, so no tile of the previous palette follows. The view did not move,
+     * so the frame keeps its iteration limit, which a resize may have preserved, and stays on
+     * the CPU if a CPU parameter map put it there.
+     */
+    private void restartCpuFrame(ColoringSettings settings) {
+        renderController.keepIterationLimit(sceneSnapshot(),
+                camera.defaultViewport((int) getWidth(), (int) getHeight()), true);
+        renderController.cancelForPaletteChange(settings);
+        recalculate(false, explorerOnCpu);
     }
 
     void resetColorsToDefaults() {
