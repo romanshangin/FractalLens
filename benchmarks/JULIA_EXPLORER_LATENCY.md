@@ -47,7 +47,9 @@ Results are in [the measurement report](JULIA_EXPLORER_LATENCY_RESULTS.md).
 - Per size and limit: `fractal.juliaLatency.warmup` (2) and `samples` (10)
   rounds of the gestures in `fractal.juliaLatency.gestures` (`click,drag`).
 - A trial ends when the map has committed the target constant, the view is idle
-  and shows that constant. The driver then checks that the committed scene holds
+  and shows that constant. A gesture ends on the exact CPU frame on both engines
+  (GPU recordings before EXPLORE-SETTLE ended on the last GPU frame); opening a
+  GPU map ends on its GPU frame. The driver then checks that the committed scene holds
   exactly the target constant; a missing commit or another constant fails the run.
 
 Input is synthetic JavaFX event dispatch on the map's root node: mouse hardware
@@ -176,9 +178,14 @@ stages too: the kernel decides before any upload or dispatch, and the worker
 renders that frame once on the CPU. `cpu_preview_worker_start` then keeps the time
 the worker took the request, so the short refused GPU call counts as worker time
 (within `cpu_preview_ready − cpu_preview_worker_start`), not as waiting for the
-worker. A CPU map's trial
-ends when the committed target's exact frame is complete and the view is idle;
-the main render's `complete` mark after `map_committed` gives
-`commit_to_exact_complete_ms` and `release_to_exact_complete_ms`. Opening a CPU
-map renders nothing, so its `open` trials have no frame metrics; any other trial
-without a published frame, including opening a GPU map, fails the summary.
+worker.
+
+On both engines the main render's `complete` mark after `map_committed` gives
+`commit_to_exact_complete_ms` and `release_to_exact_complete_ms`, the time to
+the whole exact frame at the selected display quality. The driver alternates
+between two endpoints, so the completed-frame cache can serve the exact frame of
+a repeated endpoint; those values do not measure a fresh exact render.
+
+Opening a CPU map renders nothing, so its `open` trials have no frame metrics;
+any other trial without a published frame, including opening a GPU map, fails
+the summary.

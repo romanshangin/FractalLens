@@ -67,8 +67,14 @@ public class FractalView extends StackPane {
      * its final commit.
      */
     private boolean explorerOnCpu;
-    /** True while a closed CPU map's settled point renders: it renders exactly on the CPU too. */
-    private boolean settlingCpuExplorer;
+    /** True while a map's settled point starts its exact render, also after the map closed. */
+    private boolean settlingExplorer;
+    /**
+     * The settled point of a map gesture whose exact frame has not completed yet. A main-view
+     * render that interrupts it, such as a resize, renders the point exactly in its place, even
+     * in the Julia GPU mode.
+     */
+    private JuliaParameters pendingExactPoint;
 
     // Coalesce wheel events, but flush immediately when a pinch gesture finishes.
     private static final double SWIPE_PAN_FRACTION = 0.2;
@@ -226,6 +232,7 @@ public class FractalView extends StackPane {
         showLoadingScreen(false);
         renderController.setOnRenderStatusChanged(status -> {
             modeIndicator.setRenderStatus(status);
+            if (status.state() == RenderStatus.State.COMPLETE && hasExportableFrame()) pendingExactPoint = null;
             if (status.state() == RenderStatus.State.FAILED && juliaExplorer != null) {
                 juliaExplorer.pauseAfterRenderFailure();
             }
@@ -239,8 +246,8 @@ public class FractalView extends StackPane {
             }
         });
         fractalSurface.setOnWidePreviewChanged(modeIndicator::setWidePreview);
-        // The map's marker follows the displayed frame: a map frame, or the exact frame a CPU map
-        // settles on or Undo/Redo restores.
+        // The map's marker follows the displayed frame: a map frame, or the exact frame a
+        // gesture settles on or a CPU map's Undo/Redo restores.
         fractalSurface.setOnFramePublished(published -> {
             if (juliaExplorer != null && published.fractal() == FractalPreset.JULIA) {
                 juliaExplorer.showPublishedPoint(published.juliaParameters());
@@ -751,7 +758,7 @@ public class FractalView extends StackPane {
     /** Replaces a transient keyframe or video preview frame with the unchanged, committed Julia scene. */
     void restoreAfterJuliaVideoPreview() {
         if (scene.fractal() != FractalPreset.JULIA || hasPendingMainViewRender()) return;
-        if (explorerOnCpu) renderSettledCpuExplorerPoint();
+        if (explorerOnCpu) renderSettledExplorerPoint();
         else {
             renderController.cancelCurrent();
             recalculate(false, true);
@@ -783,36 +790,40 @@ public class FractalView extends StackPane {
         return resizePending || hasDeferredNavigationRender() || renderController.isRenderingExplorerMainView();
     }
 
-    void keepExplorerPointOnClose(JuliaParameters point) {
-        // A CPU map's commit renders the exact frame of the point instead.
-        if (!explorerOnCpu && !resizePending && !hasDeferredNavigationRender() && !isLatencyIdle() && isJuliaGpuAvailable()
-                && !renderController.isRenderingExplorerMainView(sceneSnapshot().withJuliaParameters(point))) {
-            renderExplorerPoint(point);
-        }
-    }
-
     void commitExplorerPoint(JuliaParameters point) {
         changeScene(sceneSnapshot().withJuliaParameters(point));
     }
 
     /**
-     * Records the map's settled point. A CPU map has shown approximate frames, so the exact
-     * frame of the point (with the selected display quality) renders next.
+     * Records the map's settled point. The map has shown approximate frames, so the exact CPU
+     * frame of the point (with the selected display quality) renders next; the last map frame
+     * stays on screen until then.
      */
     void settleExplorerPoint(JuliaParameters point) {
         commitExplorerPoint(point);
-        if (explorerOnCpu && scene.fractal() == FractalPreset.JULIA) renderSettledCpuExplorerPoint();
+        if (scene.fractal() != FractalPreset.JULIA) return;
+        pendingExactPoint = point;
+        // A queued resize or navigation renders the point exactly itself, at its own view.
+        if (resizePending || hasDeferredNavigationRender()) renderController.cancelCurrent();
+        else renderSettledExplorerPoint();
     }
 
-    private void renderSettledCpuExplorerPoint() {
+    private void renderSettledExplorerPoint() {
         renderController.cancelCurrent();
         fractalSurface.invalidateRefinement();
-        settlingCpuExplorer = true;
+        settlingExplorer = true;
         try {
             recalculate();
         } finally {
-            settlingCpuExplorer = false;
+            settlingExplorer = false;
         }
+    }
+
+    /** Whether the committed Julia point still waits for its exact frame and no new gesture replaced it. */
+    private boolean awaitsExactPoint() {
+        return pendingExactPoint != null && scene.fractal() == FractalPreset.JULIA
+                && pendingExactPoint.equals(scene.juliaParameters())
+                && (juliaExplorer == null || !juliaExplorer.isEditing());
     }
 
     void setJuliaParameters(JuliaParameters parameters) {
@@ -847,7 +858,8 @@ public class FractalView extends StackPane {
 
     private void renderPaletteChange(ColoringSettings settings, boolean mapOpen) {
         renderController.cancelRecolor();
-        if (mapOpen || settings.histogramColoring() || settings.orbitTrap() != OrbitTrap.NONE) {
+        // A settled map point's exact frame that is still rendering starts again with the palette.
+        if (mapOpen || awaitsExactPoint() || settings.histogramColoring() || settings.orbitTrap() != OrbitTrap.NONE) {
             renderController.cancelCurrent();
             fractalSurface.invalidateRefinement();
             recalculate();
@@ -1419,7 +1431,7 @@ public class FractalView extends StackPane {
             }
             if (!supported) scene = scene.withJuliaParameters(juliaExplorer.stopAtVisiblePoint());
             // Replacing a failed preview with its exact frame is not a retry of playback.
-            if (!settlingCpuExplorer || !juliaExplorer.isPaused()) juliaExplorer.setPreviewSupported(supported);
+            if (!settlingExplorer || !juliaExplorer.isPaused()) juliaExplorer.setPreviewSupported(supported);
         }
         if (resizingScene) history.replaceCurrent(scene);
         else if (!restoringScene && !continuousGesture) history.record(scene);
@@ -1432,8 +1444,9 @@ public class FractalView extends StackPane {
 
         JuliaExplorer explorer = juliaExplorer;
         // keepExplorerFrame: a resize or navigation requested while the map was open and
-        // rendered after it closed belongs to that map, as does a closed CPU map's settled point.
-        if (explorerOnCpu && (explorer != null || settlingCpuExplorer || keepExplorerFrame)) {
+        // rendered after it closed belongs to that map, as does a closed map's settled point.
+        if (awaitsExactPoint()
+                || explorerOnCpu && (explorer != null || settlingExplorer || keepExplorerFrame)) {
             // The main view renders exactly on the CPU, even in the Julia GPU mode, with the
             // point on screen while the map is editing.
             FractalScene rendered = explorer != null && scene.fractal() == FractalPreset.JULIA

@@ -7,9 +7,10 @@ and the map engine.
 Each published frame keeps the input count at its render start, so the response
 to input k is the first frame whose render started at or after input k.
 Map frames come from the GPU kernel or, where it cannot render the view, from
-the CPU preview, whose stage cpu_preview_x<scale> names the frame's scale. A CPU
-map settles on the exact frame, so its traces also report the main render's
-completion after the commit; opening a CPU map shows no map frame.
+the CPU preview, whose stage cpu_preview_x<scale> names the frame's scale. A
+gesture settles on the exact frame, so its trace also reports the main render's
+completion after the commit (not in GPU recordings from before EXPLORE-SETTLE);
+opening a CPU map shows no map frame.
 """
 import argparse
 import csv
@@ -180,7 +181,8 @@ def trial_metrics(events, engine="gpu"):
         if FRAME + "_screen_observed" in final:
             metrics["release_to_final_screen_ms"].append((final[FRAME + "_screen_observed"] - release["nanos"]) / 1e6)
         metrics["frames_after_release"].append(sum(frame["input"] >= release["input"] for frame in frame_list))
-        # A CPU map renders the exact frame after the commit; a GPU map keeps its final frame.
+        # The settled point renders exactly after the commit. GPU recordings from before
+        # EXPLORE-SETTLE keep their final approximate frame and have no such stage.
         exact = [e["nanos"] for e in events if e["stage"] == "complete" and e["nanos"] >= commit]
         if exact:
             metrics["commit_to_exact_complete_ms"].append((exact[0] - commit) / 1e6)

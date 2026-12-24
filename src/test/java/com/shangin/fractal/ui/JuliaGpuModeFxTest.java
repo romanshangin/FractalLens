@@ -3339,7 +3339,7 @@ class JuliaGpuModeFxTest {
     }
 
     @Test
-    void parameterMapKeepsTheLastGpuFrameAndCommitsOneUndoableScene() throws Exception {
+    void parameterMapFollowsGpuFramesAndCommitsOneUndoableSceneOnTheExactFrame() throws Exception {
         try (var window = new MainWindow()) {
             window.runtime.showIsolatedBrightPixel();
             var initial = fx(window.view::sceneSnapshot);
@@ -3387,27 +3387,23 @@ class JuliaGpuModeFxTest {
                 return null;
             });
             var dragged = initial.withJuliaParameters(JuliaExplorer.point(90, 75));
-            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.canExportPng()
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.hasExportableFrame()
                     && window.view.sceneSnapshot().equals(dragged)));
             // The boundary slowdown starts with the thumbnail; the click below checks it.
             var explorer = (JuliaExplorer) fx(() -> map.getScene().getWindow());
             awaitCondition(() -> fx(explorer::hasThumbnail));
             var positions = new java.util.ArrayList<Double>();
-            var lastAnimatedImage = new AtomicReference<Image>();
             var lastAnimatedGpuCall = new AtomicInteger();
             fx(() -> {
                 imageView.imageProperty().addListener((observable, before, after) -> {
-                    if (window.view.sceneSnapshot().equals(dragged)) {
-                        lastAnimatedImage.set(after);
-                        lastAnimatedGpuCall.set(window.runtime.calls());
-                    }
+                    if (window.view.sceneSnapshot().equals(dragged)) lastAnimatedGpuCall.set(window.runtime.calls());
                 });
                 int expectedWidth = surface.renderWidth();
                 int expectedHeight = surface.renderHeight();
-                assertNull(surface.completedRender(), "The map should retain its GPU frame");
-                assertTrue(window.view.showsJuliaGpuFrame());
-                assertEquals(cpuCalls, window.cpu.calls.get());
-                assertEquals(0xff303030, imageView.getImage().getPixelReader().getArgb(1, 1));
+                assertEquals(dragged, surface.completedRender().scene(), "The settled point renders exactly");
+                assertFalse(window.view.showsJuliaGpuFrame());
+                assertTrue(window.view.juliaGpu(), "The Julia GPU mode stays on");
+                assertEquals(cpuCalls + 1, window.cpu.calls.get(), "Only the settled point renders on the CPU");
                 assertEquals(expectedWidth, window.view.exportTarget().width());
                 assertEquals(expectedHeight, window.view.exportTarget().height());
                 assertEquals(expectedWidth, imageView.getImage().getWidth());
@@ -3432,7 +3428,7 @@ class JuliaGpuModeFxTest {
                 map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, 170, 110, false));
                 return null;
             });
-            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.canExportPng()
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.hasExportableFrame()
                     && window.view.sceneSnapshot().equals(initial.withJuliaParameters(JuliaExplorer.point(170, 110)))));
             // The path crosses the main cardioid's edge. Each marker position is one advance of
             // the pacing from the previous one, which never covers more than the boundary speed
@@ -3458,11 +3454,9 @@ class JuliaGpuModeFxTest {
                 return null;
             });
             fx(() -> {
-                assertEquals(cpuCalls, window.cpu.calls.get());
-                assertTrue(window.view.showsJuliaGpuFrame());
-                Image finalGpuFrame = imageView.getImage();
-                assertNotNull(lastAnimatedImage.get());
-                assertSame(lastAnimatedImage.get(), finalGpuFrame, "Committing the point must retain the published image");
+                assertEquals(cpuCalls + 2, window.cpu.calls.get(), "Only the settled point renders on the CPU");
+                assertEquals(window.view.sceneSnapshot(), surface.completedRender().scene());
+                Image exactFrame = imageView.getImage();
                 assertEquals(lastAnimatedGpuCall.get(), window.runtime.calls(),
                         "Committing the point must not dispatch another GPU frame");
                 double previous = 90;
@@ -3474,13 +3468,349 @@ class JuliaGpuModeFxTest {
                 assertMapCoordinates(map, JuliaExplorer.point(170, 110));
                 assertTrue(positions.size() >= 5, "A click must advance through visible intermediate positions");
                 ((Stage) map.getScene().getWindow()).close();
-                assertSame(finalGpuFrame, imageView.getImage());
+                assertSame(exactFrame, imageView.getImage());
                 assertTrue(window.view.canExportPng());
                 assertFalse(window.item("File", "Export PNG…").isDisable());
                 window.view.undoScene();
                 assertEquals(dragged, window.view.sceneSnapshot());
                 window.view.undoScene();
                 assertEquals(initial, window.view.sceneSnapshot());
+                return null;
+            });
+        }
+    }
+
+    private static FractalSurface surface(MainWindow window) {
+        return (FractalSurface) window.view.getChildrenUnmodifiable().getFirst();
+    }
+
+    /** Settles a gesture of a GPU map on the point and holds its exact frame until the returned gate opens. */
+    private static CountDownLatch settleWithGatedExactFrame(MainWindow window, JuliaExplorer map, boolean drag,
+                                                            double x, double y) throws Exception {
+        awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.showsJuliaGpuFrame()));
+        var gate = new CountDownLatch(1);
+        window.cpu.gate = gate;
+        int cpuCalls = window.cpu.calls.get();
+        fx(() -> {
+            Pane root = map.map();
+            root.fireEvent(pointer(root, MouseEvent.MOUSE_PRESSED, drag ? 100 : x, y, true));
+            if (drag) root.fireEvent(pointer(root, MouseEvent.MOUSE_DRAGGED, x + 20, y, true));
+            root.fireEvent(pointer(root, MouseEvent.MOUSE_RELEASED, x, y, false));
+            return null;
+        });
+        awaitCondition(() -> fx(() -> !map.isEditing()
+                && JuliaExplorer.point(x, y).equals(window.view.sceneSnapshot().juliaParameters())));
+        awaitCondition(() -> window.cpu.calls.get() > cpuCalls);
+        return gate;
+    }
+
+    private static void awaitExactFrame(MainWindow window) throws Exception {
+        awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.hasExportableFrame()));
+        fx(() -> {
+            assertEquals(window.view.sceneSnapshot(), surface(window).completedRender().scene());
+            assertFalse(window.view.showsJuliaGpuFrame());
+            return null;
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, BASE_ONLY", "true, BASE_ONLY", "false, FAST", "true, REFINED"})
+    void settledGpuGestureKeepsItsPreviewUntilTheExactFrameReplacesIt(
+            boolean drag, InteractiveRenderMode mode, @TempDir Path directory) throws Exception {
+        try (var window = new MainWindow(); var reference = new Fixture()) {
+            fx(() -> { window.view.setAntialiasSettings(new AntialiasSettings(mode)); return null; });
+            awaitExactFrame(window);
+            var initial = fx(window.view::sceneSnapshot);
+            var map = openExplorer(window);
+            var target = JuliaExplorer.point(143, 90);
+            var gate = settleWithGatedExactFrame(window, map, drag, 143, 90);
+            int gpuCalls = window.runtime.calls();
+            var settled = initial.withJuliaParameters(target);
+            fx(() -> {
+                int preview = FakeJuliaPreviewRuntime.expectedColor(initial.coloring(), target.real());
+                assertTrue(Arrays.stream(displayed(surface(window))).allMatch(pixel -> pixel == preview),
+                        "The last GPU frame stays until exact pixels replace it");
+                assertEquals(target, window.view.displayedJuliaPoint());
+                assertEquals(settled, window.view.sceneSnapshot());
+                assertFalse(window.view.hasExportableFrame());
+                assertFalse(window.view.canExportPng());
+                assertTrue(window.view.juliaGpu());
+                return null;
+            });
+            gate.countDown();
+            awaitExactFrame(window);
+            assertEquals(gpuCalls, window.runtime.calls(), "Settling submits no GPU frame");
+
+            int width = fx(() -> surface(window).renderWidth());
+            int height = fx(() -> surface(window).renderHeight());
+            fx(() -> {
+                reference.surface.resize(width, height);
+                reference.surface.resizeBuffer(width, height);
+                return null;
+            });
+            int limit = fx(() -> surface(window).completedRender().frame().job().maxIterations());
+            reference.startRender(settled, width, height, settled.viewport(), false);
+            awaitCondition(() -> reference.status.get().state() == RenderStatus.State.COMPLETE);
+            assertEquals(limit, reference.lastIterations.get());
+            assertArrayEquals(reference.displayed(), fx(() -> displayed(surface(window))),
+                    "The settled frame matches a standalone CPU render");
+
+            Path png = directory.resolve("settled.png");
+            var exported = new java.util.concurrent.CompletableFuture<Path>();
+            try (var service = new com.shangin.fractal.export.AdaptivePngExportService()) {
+                fx(() -> {
+                    assertFalse(window.item("File", "Export PNG…").isDisable());
+                    window.view.exportAntialiasedPng(service, png, exported::complete, exported::completeExceptionally);
+                    return null;
+                });
+                exported.get(15, TimeUnit.SECONDS);
+            }
+            var image = javax.imageio.ImageIO.read(png.toFile());
+            assertEquals(width, image.getWidth());
+            assertEquals(height, image.getHeight());
+            fx(() -> {
+                window.view.undoScene();
+                assertEquals(initial, window.view.sceneSnapshot(), "The gesture is one history entry");
+                window.view.redoScene();
+                assertEquals(settled, window.view.sceneSnapshot());
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void aNewGestureCancelsTheExactFrameAndShowsNoStalePixels() throws Exception {
+        try (var window = new MainWindow()) {
+            var initial = fx(window.view::sceneSnapshot);
+            var map = openExplorer(window);
+            var first = JuliaExplorer.point(143, 90);
+            var second = JuliaExplorer.point(170, 100);
+            var gate = settleWithGatedExactFrame(window, map, true, 143, 90);
+            var shown = new ArrayList<JuliaParameters>();
+            int gpuCalls = window.runtime.calls();
+            fx(() -> {
+                var marker = (javafx.scene.shape.Circle) map.map().getChildrenUnmodifiable().get(1);
+                marker.centerXProperty().addListener((obs, before, after) -> shown.add(window.view.displayedJuliaPoint()));
+                Pane root = map.map();
+                root.fireEvent(pointer(root, MouseEvent.MOUSE_PRESSED, 143, 90, true));
+                root.fireEvent(pointer(root, MouseEvent.MOUSE_DRAGGED, 170, 100, true));
+                return null;
+            });
+            awaitCondition(() -> fx(() -> shown.size() >= 2));
+            // The cancelled exact render may finish now; its point must not come back.
+            gate.countDown();
+            window.cpu.gate = null;
+            fx(() -> {
+                assertTrue(window.runtime.calls() > gpuCalls, "The new gesture renders on the GPU");
+                assertFalse(window.view.hasExportableFrame());
+                assertEquals(first, window.view.sceneSnapshot().juliaParameters());
+                Pane root = map.map();
+                root.fireEvent(pointer(root, MouseEvent.MOUSE_RELEASED, 170, 100, false));
+                return null;
+            });
+            awaitCondition(() -> fx(() -> second.equals(window.view.sceneSnapshot().juliaParameters())));
+            awaitExactFrame(window);
+            fx(() -> {
+                assertFalse(shown.contains(first), "A frame of the abandoned point appeared");
+                for (int i = 1; i < shown.size(); i++) {
+                    assertTrue(shown.get(i).real() >= shown.get(i - 1).real() - 1e-12, "Frames went backwards");
+                }
+                assertEquals(second, window.view.displayedJuliaPoint());
+                window.view.undoScene();
+                assertEquals(first, window.view.sceneSnapshot().juliaParameters());
+                window.view.undoScene();
+                assertEquals(initial, window.view.sceneSnapshot());
+                assertFalse(window.view.canUndo());
+                return null;
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"resize, false", "resize, true", "zoom, false", "zoom, true", "palette, false", "iterations, false"})
+    void aMainViewChangeDuringTheExactFrameStaysExact(String change, boolean closeMap) throws Exception {
+        try (var window = new MainWindow()) {
+            var map = openExplorer(window);
+            var gate = settleWithGatedExactFrame(window, map, true, 143, 90);
+            int gpuCalls = window.runtime.calls();
+            int width = fx(() -> surface(window).renderWidth());
+            var before = fx(window.view::sceneSnapshot);
+            fx(() -> {
+                switch (change) {
+                    case "resize" -> window.stage.setWidth(window.stage.getWidth() * 1.5);
+                    case "zoom" -> window.view.zoom(true);
+                    case "palette" -> window.view.setPalette(PalettePreset.FIRE);
+                    default -> window.view.setIterations(new IterationSettings(123, 0));
+                }
+                if (closeMap) map.close();
+                return null;
+            });
+            if (change.equals("resize")) awaitCondition(() -> fx(() -> surface(window).renderWidth() != width));
+            else awaitCondition(() -> fx(() -> !before.equals(window.view.sceneSnapshot())));
+            gate.countDown();
+            awaitExactFrame(window);
+            fx(() -> {
+                assertEquals(gpuCalls, window.runtime.calls(), "The interrupted exact frame is not replaced by a GPU frame");
+                assertTrue(window.view.juliaGpu());
+                assertEquals(JuliaExplorer.point(143, 90), window.view.sceneSnapshot().juliaParameters());
+                assertEquals(surface(window).renderWidth(),
+                        surface(window).completedRender().frame().job().width());
+                // With the exact frame delivered, the Julia GPU mode renders the main view again.
+                window.view.setIterations(new IterationSettings(200, 0));
+                return null;
+            });
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.showsJuliaGpuFrame()));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aPaletteChangeAfterClosingTheMapReachesTheExactFrame(boolean custom) throws Exception {
+        try (var window = new MainWindow(); var reference = new Fixture()) {
+            var map = openExplorer(window);
+            var gate = settleWithGatedExactFrame(window, map, true, 143, 90);
+            int gpuCalls = window.runtime.calls();
+            fx(() -> {
+                map.close();
+                if (custom) window.view.setPaletteStops(PalettePreset.FIRE.stops());
+                else window.view.setPalette(PalettePreset.FIRE);
+                return null;
+            });
+            gate.countDown();
+            awaitExactFrame(window);
+            assertEquals(gpuCalls, window.runtime.calls(), "The interrupted exact frame is not replaced by a GPU frame");
+
+            var scene = fx(window.view::sceneSnapshot);
+            assertEquals(JuliaExplorer.point(143, 90), scene.juliaParameters());
+            assertEquals(PalettePreset.FIRE.stops(), scene.coloring().paletteStops());
+            int width = fx(() -> surface(window).renderWidth());
+            int height = fx(() -> surface(window).renderHeight());
+            fx(() -> {
+                reference.surface.resize(width, height);
+                reference.surface.resizeBuffer(width, height);
+                return null;
+            });
+            reference.startRender(scene, width, height, scene.viewport(), false);
+            awaitCondition(() -> reference.status.get().state() == RenderStatus.State.COMPLETE);
+            assertArrayEquals(reference.displayed(), fx(() -> displayed(surface(window))),
+                    "The exact frame uses the new palette");
+        }
+    }
+
+    @Test
+    void closingTheMapDuringTheExactFrameLetsItFinish() throws Exception {
+        try (var window = new MainWindow()) {
+            var initial = fx(window.view::sceneSnapshot);
+            var map = openExplorer(window);
+            var gate = settleWithGatedExactFrame(window, map, true, 143, 90);
+            int cpuCalls = window.cpu.calls.get();
+            int gpuCalls = window.runtime.calls();
+            fx(() -> { map.close(); return null; });
+            gate.countDown();
+            awaitExactFrame(window);
+            fx(() -> {
+                assertEquals(cpuCalls, window.cpu.calls.get(), "Closing the map does not restart the render");
+                assertEquals(gpuCalls, window.runtime.calls());
+                assertEquals(JuliaExplorer.point(143, 90), window.view.sceneSnapshot().juliaParameters());
+                window.view.undoScene();
+                assertEquals(initial, window.view.sceneSnapshot());
+                return null;
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aLateGpuRefusalOrExceptionDoesNotDisturbTheExactFrame(boolean refusal) throws Exception {
+        try (var window = new MainWindow()) {
+            var initial = fx(window.view::sceneSnapshot);
+            var errors = new AtomicReference<Throwable>();
+            var map = openExplorer(window);
+            awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.showsJuliaGpuFrame()));
+            var marker = fx(() -> (javafx.scene.shape.Circle) map.map().getChildrenUnmodifiable().get(1));
+            double initialX = fx(marker::getCenterX);
+            fx(() -> {
+                window.view.setOnRenderError(errors::set);
+                Pane root = map.map();
+                root.fireEvent(pointer(root, MouseEvent.MOUSE_PRESSED, initialX, 90, true));
+                root.fireEvent(pointer(root, MouseEvent.MOUSE_DRAGGED, 220, 90, true));
+                return null;
+            });
+            awaitCondition(() -> fx(() -> marker.getCenterX() > initialX));
+            window.runtime.setGated(true);
+            int started = window.runtime.started();
+            JuliaParameters visible;
+            try {
+                awaitCondition(() -> window.runtime.started() > started);
+                if (refusal) window.runtime.setEmptyResult(true);
+                else window.runtime.setFailure(new IllegalStateException("injected map failure"));
+                visible = fx(() -> {
+                    var point = window.view.displayedJuliaPoint();
+                    // The close commits the visible point while a GPU frame of the next one still runs.
+                    map.close();
+                    return point;
+                });
+            } finally {
+                window.runtime.setGated(false);
+                window.runtime.release();
+            }
+            awaitExactFrame(window);
+            if (refusal) awaitCondition(() -> fx(() -> !window.view.juliaGpu()));
+            fx(() -> {
+                assertNull(errors.get());
+                assertEquals(visible, window.view.sceneSnapshot().juliaParameters());
+                assertEquals(visible, window.view.displayedJuliaPoint());
+                assertNotEquals(initial.juliaParameters(), visible);
+                window.view.undoScene();
+                assertEquals(initial, window.view.sceneSnapshot());
+                return null;
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void anUnsupportedSceneDuringTheExactFramePausesTheMapAtTheSettledPoint(boolean histogram) throws Exception {
+        try (var window = new MainWindow()) {
+            var map = openExplorer(window);
+            var gate = settleWithGatedExactFrame(window, map, true, 143, 90);
+            var settled = fx(window.view::sceneSnapshot);
+            fx(() -> {
+                if (histogram) window.view.setHistogramColoring(true);
+                else window.view.setOrbitTrap(OrbitTrap.POINT);
+                return null;
+            });
+            gate.countDown();
+            awaitExactFrame(window);
+            fx(() -> {
+                assertTrue(map.isPaused());
+                assertEquals(settled.juliaParameters(), window.view.sceneSnapshot().juliaParameters());
+                window.view.undoScene();
+                assertEquals(settled, window.view.sceneSnapshot());
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void aFailedExactFramePausesTheMapAndRetriesExactly() throws Exception {
+        try (var window = new MainWindow()) {
+            var errors = new AtomicReference<Throwable>();
+            fx(() -> { window.view.setOnRenderError(errors::set); return null; });
+            var map = openExplorer(window);
+            window.cpu.nextFailure.set(new IllegalStateException("injected exact failure"));
+            var gate = settleWithGatedExactFrame(window, map, true, 143, 90);
+            int gpuCalls = window.runtime.calls();
+            gate.countDown();
+            awaitCondition(() -> fx(() -> map.isPaused() && window.view.isLatencyIdle()));
+            assertNotNull(errors.get());
+            assertFalse(fx(window.view::hasExportableFrame));
+            fx(() -> { window.item("Render", JuliaExplorer.TITLE).fire(); return null; });
+            awaitExactFrame(window);
+            fx(() -> {
+                assertFalse(map.isPaused());
+                assertEquals(gpuCalls, window.runtime.calls());
+                assertEquals(JuliaExplorer.point(143, 90), window.view.sceneSnapshot().juliaParameters());
                 return null;
             });
         }
@@ -3506,12 +3836,12 @@ class JuliaGpuModeFxTest {
                 root.fireEvent(pointer(root, MouseEvent.MOUSE_RELEASED, 170, 110, false));
                 return null;
             });
-            awaitCondition(() -> fx(() -> !map.isShowing()));
+            awaitCondition(() -> fx(() -> !map.isShowing() && window.view.isLatencyIdle()));
             fx(() -> {
                 var committed = window.view.sceneSnapshot();
                 assertNotEquals(initial.juliaParameters(), committed.juliaParameters());
-                assertTrue(window.view.showsApproximateJuliaPoint(committed.juliaParameters()));
-                assertTrue(window.view.canExportPng());
+                var surface = (FractalSurface) window.view.getChildrenUnmodifiable().getFirst();
+                assertEquals(committed, surface.completedRender().scene());
                 return null;
             });
         }
@@ -4215,7 +4545,7 @@ class JuliaGpuModeFxTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void escapeBeforeResizeDispatchKeepsTheFilteredFrameAndPng(boolean editing) throws Exception {
+    void escapeBeforeResizeDispatchKeepsThePointAndPng(boolean editing) throws Exception {
         try (var window = new MainWindow()) {
             window.runtime.showIsolatedBrightPixel();
             var initialPoint = fx(() -> window.view.sceneSnapshot().juliaParameters());
@@ -4255,10 +4585,14 @@ class JuliaGpuModeFxTest {
             fx(() -> {
                 var image = ((ImageView) surface.getChildrenUnmodifiable().getFirst()).getImage();
                 assertEquals(surface.renderWidth(), image.getWidth());
-                assertEquals(0xff303030, image.getPixelReader().getArgb(1, 1));
                 assertEquals(!editing, initialPoint.equals(pointOnClose.get()));
                 assertEquals(pointOnClose.get(), window.view.sceneSnapshot().juliaParameters());
-                assertTrue(window.view.showsApproximateJuliaPoint(pointOnClose.get()));
+                if (editing) {
+                    assertEquals(window.view.sceneSnapshot(), surface.completedRender().scene());
+                } else {
+                    assertEquals(0xff303030, image.getPixelReader().getArgb(1, 1));
+                    assertTrue(window.view.showsApproximateJuliaPoint(pointOnClose.get()));
+                }
                 assertTrue(window.view.canExportPng());
                 return null;
             });
@@ -4319,13 +4653,7 @@ class JuliaGpuModeFxTest {
                 assertNotEquals(initial.juliaParameters(), pointOnClose);
                 assertEquals(pointOnClose, rendered.juliaParameters());
                 assertTrue(window.view.canExportPng());
-                if (exceedsGpuLimit) {
-                    assertEquals(rendered, surface.completedRender().scene());
-                } else {
-                    assertTrue(window.view.showsApproximateJuliaPoint(pointOnClose));
-                    var image = ((ImageView) surface.getChildrenUnmodifiable().getFirst()).getImage();
-                    assertEquals(0xff303030, image.getPixelReader().getArgb(1, 1));
-                }
+                assertEquals(rendered, surface.completedRender().scene());
                 return null;
             });
         }

@@ -263,7 +263,9 @@ samples, so it has no antialiasing, is not put into the frame cache and cannot
 be exported: Export PNG is disabled
 while it is shown. Palette changes and Animate Palette render the frame again
 on the GPU. Pan, zoom and resize show the usual transformed preview, then the
-new GPU frame.
+new GPU frame. The exception is a click or drag on the
+[parameter map](#explore-julia-parameters): it settles on an exact CPU frame,
+which stays until the next render.
 
 Scenes the kernel does not support render on CPU as usual even with the mode
 on: deep zoom, views whose neighboring pixels round to one FP32 coordinate,
@@ -1393,6 +1395,7 @@ Growth copies the arrays, so old and new arrays coexist briefly, and a snapshot
 still in use keeps its generation of arrays alive; neither is charged to the
 budget.
 
+<a id="explore-julia-parameters"></a>
 In a Julia view, **Render > Explore Julia Parameters…** opens a non-modal
 Mandelbrot map. When the Julia GPU kernel can render the view, the map renders
 on the GPU and automatically enables **Render > Julia GPU**; otherwise it renders
@@ -1492,18 +1495,34 @@ shader compilation. Opening the map during the view's first render or before
 the kernel is ready waits for the rest of that work.
 The Julia GPU kernel renders at full canvas resolution. A local filter, a
 second GPU pass, dims isolated near-white pixels before publication. Pointer updates coalesce while a
-frame is rendering. The last GPU frame stays on the canvas when the target is
-reached, and the selected point contributes one history entry. Turning off Julia GPU, a kernel refusal or a GPU
+frame is rendering.
+
+When a click or drag reaches its target, the map records the point as one
+history entry and the main view renders the exact CPU frame of that point with
+the selected display quality, although **Render > Julia GPU** stays on. The last
+GPU frame stays on the canvas until exact pixels replace it. PNG export becomes
+available once the exact frame is ready. A new gesture cancels the exact render
+and continues on the GPU. A resize, navigation, palette or iteration change
+that interrupts it renders the changed view exactly, also after the map closed.
+Closing the map does not stop it. If the exact render fails, the map pauses at
+the settled point, and **Render > Explore Julia Parameters…** retries it. After
+the exact frame has completed, the Julia GPU mode applies again: a resize, pan,
+zoom, settings change or Undo/Redo with the map open shows a GPU frame, as does
+opening the map.
+
+Turning off Julia GPU, a kernel refusal or a GPU
 error during exploration stops the gesture at the last published point and
 keeps the same map and path draft. Exploration continues on CPU when supported.
 A transient path preview returns to the committed scene. Fast GPU draft
 exports still report GPU loss as an error. PNG export calculates the committed
 scene on demand. Resizing or editing the main view with the map open keeps the
 visible Julia point and the bright-point filter while the GPU can render.
-Closing the map while a resize, zoom, or pan is queued or rendering keeps that render and the selected point.
+Closing the map during a gesture while a resize, zoom, or pan is queued or
+rendering keeps the changed view and renders the selected point exactly in it.
 Restoring a saved scene or using Undo/Redo cancels any active map gesture.
 Restoring Julia keeps the map open at the saved constant, paused if needed.
-Escape or closing the map during a click or drag commits the last visible point.
+Escape or closing the map during a click or drag commits the last visible point
+and renders its exact frame.
 
 #### Julia parameter video path
 

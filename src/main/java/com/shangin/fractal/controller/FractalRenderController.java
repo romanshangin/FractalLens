@@ -485,8 +485,8 @@ public final class FractalRenderController implements AutoCloseable {
     }
 
     /**
-     * Renders on the CPU even while the Julia GPU mode is on: the main view of a CPU
-     * parameter map, which must settle on an exact frame.
+     * Renders on the CPU even while the Julia GPU mode is on: the settled point of a parameter
+     * map gesture, which must end on an exact frame, and the main view of a CPU parameter map.
      */
     public void renderOnCpu(FractalScene scene, RenderTarget target, Viewport defaultViewport,
                             boolean preserveIterationLimit) {
@@ -631,10 +631,6 @@ public final class FractalRenderController implements AutoCloseable {
 
     public boolean isRenderingExplorerMainView() {
         return gpuInFlight && gpuRender != null && gpuRender.beforeCpuFallback() != null;
-    }
-
-    public boolean isRenderingExplorerMainView(FractalScene scene) {
-        return isRenderingExplorerMainView() && scene.equals(gpuRender.scene());
     }
 
     private void render(FractalScene scene, RenderTarget target, Viewport defaultViewport,

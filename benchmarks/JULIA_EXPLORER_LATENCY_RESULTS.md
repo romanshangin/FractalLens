@@ -812,3 +812,48 @@ unlocked Mac. Use `python3 analyze.py m1*.csv retry*.csv` to validate
 individual runs and `python3 pairs.py` for paired summaries. The driver
 disables the original Robot probe in both arms. The filename's first
 boolean selects GPU and the last selects ScreenCaptureKit.
+
+## Exact frame after GPU motion
+
+2026-12-24 UTC, EXPLORE-SETTLE. Change: the uncommitted
+`feature/explorer-exact-settle` diff on `4dcbc1d`. Control: `4dcbc1d`, which
+keeps the last GPU frame. Apple M3 Pro, macOS 27.2.1 arm64, Java 26.0.1,
+JavaFX 26.0.2, requested Prism order `mtl,es2,sw`, 2x Retina, AC power, 2 GiB
+heap. No thermal or performance warnings before or after. Each run held its
+sleep assertions under a command-scoped `caffeinate -di`, which cleared
+afterwards. Raw traces remain private.
+
+[Standard driver](JULIA_EXPLORER_LATENCY.md), default sizes, `iterations=1000`,
+`gestures=drag`, `noScreen=true`, `fractal.gpu.enabled=true`, one JVM per run in
+the order change, control, control, change, change. Each run and size had two
+warmups and ten measured drags with 480 input events. The table gives the range
+of the per-run values in milliseconds.
+
+| Build | Physical pixels | Drag input → publication, p95 | Publication interval, p95 | Longest interval | Release → commit, median |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Change (3 runs) | 2400×1520 | 24.5–26.0 | 17.1–17.5 | 45.7 | 961–963 |
+| Control (2 runs) | 2400×1520 | 23.4–23.7 | 17.2–17.3 | 28.0 | 960–962 |
+| Change (3 runs) | 3360×2000 | 33.5–34.1 | 18.1–19.6 | 26.8 | 956–960 |
+| Control (2 runs) | 3360×2000 | 34.4–34.5 | 18.3–18.4 | 27.5 | 959–960 |
+
+Every run met the approved GPU limits (p95 input to publication at most 40 ms,
+p95 publication interval at most 25 ms).
+
+Time from release to the exact frame, which the limits do not cover:
+
+| Physical pixels | Exact frame | Release → exact frame (ms) | Commit → exact frame (ms) |
+| --- | --- | ---: | ---: |
+| 2400×1520 | First visit of each endpoint, 6 warmup drags | 1593–1774 | 637–796 |
+| 2400×1520 | Repeated endpoint, median / p95 per run | 1009–1012 / 1039–1042 | 47–50 / 65–70 |
+| 3360×2000 | Measured drags, median / p95 per run | 2101–2111 / 2270–2294 | 1140–1151 / 1303–1320 |
+
+About 0.96 s of each release time is the drag motion finishing. At 2400×1520 the
+completed-frame cache served repeated endpoints; at 3360×2000 every visit took as
+long as the first.
+
+Earlier runs of the same builds on battery power with a video playing were not
+protocol runs and are not used for acceptance. Both builds then exceeded the
+limits, and two of three runs of the change had one gap of 563 and 769 ms early
+in a drag, against none in two control runs. The cause was not identified;
+garbage collection pauses did not exceed 17 ms. No gap above 46 ms occurred in
+the AC-power runs.
