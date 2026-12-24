@@ -3,10 +3,12 @@ package com.shangin.fractal.ui;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.math.PreciseComplex;
 import com.shangin.fractal.math.Viewport;
+import com.shangin.fractal.render.RenderTarget;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Maintains the current viewport and applies bounded, precision-safe pan,
@@ -82,6 +84,43 @@ public final class FractalCamera {
     public boolean canGoTo(Viewport destination, int renderWidth, int renderHeight) {
         validateDimensions(renderWidth, renderHeight);
         return !mustRemainInDirectPrecision(Objects.requireNonNull(destination), renderWidth, renderHeight);
+    }
+
+    private enum Plane {
+        PARAMETER, REFLECTED_PARAMETER, INITIAL_VALUE
+    }
+
+    private Plane plane() {
+        return switch (preset) {
+            case MANDELBROT, MULTIBROT_CUBIC, TRICORN -> Plane.PARAMETER;
+            case BURNING_SHIP -> Plane.REFLECTED_PARAMETER;
+            case JULIA, NEWTON_CUBIC_V1 -> Plane.INITIAL_VALUE;
+        };
+    }
+
+    /**
+     * Preflight a proposed move before either camera or its history is updated.
+     * Both grids use physical render samples. The source proposal may also be
+     * its current viewport when first linking the views.
+     */
+    Optional<Viewport> linkedDestinationFrom(
+            FractalCamera source, Viewport proposal, RenderTarget sourceGrid, RenderTarget targetGrid
+    ) {
+        if (plane() != source.plane()
+                || !source.canGoTo(proposal, sourceGrid.width(), sourceGrid.height())) {
+            return Optional.empty();
+        }
+
+        Viewport mapped = proposal;
+        if (sourceGrid.height() != targetGrid.height()) {
+            // Scale spans the outer sample centers. Round only the final quotient.
+            BigDecimal scale = proposal.scaleExact()
+                    .multiply(BigDecimal.valueOf(targetGrid.height() - 1L))
+                    .divide(BigDecimal.valueOf(sourceGrid.height() - 1L), proposal.mathContext());
+            mapped = proposal.withCalculatedValues(proposal.center(), scale);
+        }
+        return canGoTo(mapped, targetGrid.width(), targetGrid.height())
+                ? Optional.of(mapped) : Optional.empty();
     }
 
     /** Installs an already validated scene snapshot without coordinate rounding. */

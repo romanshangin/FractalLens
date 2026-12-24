@@ -74,7 +74,7 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| COMPARE-LINK | M3 | Normal | Planned | - | [Navigation](#linked-navigation) — define compatible cameras and test linking and unlinking. |
+| COMPARE-LINK | M3 | Normal | In progress | - | [Navigation](#linked-navigation) — connect the camera model to gestures, history and explicit link controls. |
 | COMPARE-CHECK | M3 | Normal | Planned | COMPARE-LINK | [Comparison acceptance](#comparison-acceptance) — verify both canvases under concurrent load. |
 | FRACTALS-2D | M4 | Later | Planned | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — start with Burning Ship Julia, then Nova and Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
 | PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
@@ -139,6 +139,24 @@ the [UI contract](docs/platform/MACOS_UI.md#second-view) and the
 [pending hardware checks](docs/roadmap/ACCEPTANCE.md#comparison-view-pausing).
 
 #### Linked navigation
+
+The camera model supports pairs within each group, including the same preset.
+The views still navigate independently until the UI is connected.
+
+| Pixel represents | Compatible presets |
+| --- | --- |
+| Parameter `c` | Mandelbrot, cubic Multibrot, Tricorn |
+| Parameter with reflected imaginary input | Burning Ship only |
+| Initial value `z0` | Julia (any fixed constant), cubic Newton |
+
+Use the proposed source center unchanged. For physical render heights
+`Hs` and `Ht`, the target scale is `sourceScale × (Ht − 1) / (Hs − 1)`.
+Round once in the source viewport's decimal context. Output scaling is
+already included in the render dimensions. Width changes horizontal
+coverage, and even dimensions place the center between samples.
+Preflight both grids with the camera precision rules before changing
+either view or recording history. Refuse cross-group moves and unreachable
+destinations without clamping. Only the viewport transfers.
 
 - [ ] Document supported pairs and map center and pixel spacing across
   unequal sizes and scales. Test decimal coordinates at deep zoom.
