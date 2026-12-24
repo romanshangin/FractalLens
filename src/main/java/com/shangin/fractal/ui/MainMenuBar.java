@@ -34,6 +34,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /** Native macOS menus, with an in-window fallback on other desktop platforms. */
 final class MainMenuBar extends MenuBar {
@@ -66,6 +67,9 @@ final class MainMenuBar extends MenuBar {
     private Runnable closeActiveView = () -> {};
     private final MenuItem openSecond = command("Open Second View", null, () -> openSecondView.run());
     private final MenuItem closeActive = command("Close Active View", null, () -> closeActiveView.run());
+    private Predicate<Boolean> linkRequested = linked -> false;
+    static final String LINK_NAVIGATION = "Link Navigation";
+    private final CheckMenuItem linkNavigation = new CheckMenuItem(LINK_NAVIGATION);
     private final MenuItem export;
     private final Menu goTo = new Menu("Go to");
     private final Menu color = new Menu("Color");
@@ -138,7 +142,9 @@ final class MainMenuBar extends MenuBar {
         stage.fullScreenProperty().addListener((observable, oldValue, active) ->
                 fullScreen.setText(active ? "Exit Full Screen" : "Enter Full Screen"));
         closeActive.setDisable(true);
-        view.getItems().addAll(new SeparatorMenuItem(), openSecond, closeActive, new SeparatorMenuItem(), fullScreen);
+        linkNavigation.setOnAction(event ->
+                linkNavigation.setSelected(linkRequested.test(linkNavigation.isSelected())));
+        view.getItems().addAll(new SeparatorMenuItem(), openSecond, closeActive, linkNavigation, new SeparatorMenuItem(), fullScreen);
         Menu fractal = choices("Fractal", FractalPreset.values(), initialFractal, fractals, preset -> {
             currentFractal = preset;
             fractalView.setFractal(preset);
@@ -313,6 +319,17 @@ final class MainMenuBar extends MenuBar {
     private void updateViewCommands() {
         openSecond.setDisable(viewStates.size() > 1);
         closeActive.setDisable(viewStates.size() < 2);
+        linkNavigation.setDisable(viewStates.size() < 2);
+    }
+
+    /** {@code onRequested} receives the chosen state and returns the one that applies. */
+    void configureLinkedNavigation(Predicate<Boolean> onRequested) {
+        linkRequested = java.util.Objects.requireNonNull(onRequested);
+    }
+
+    /** Shows that linking ended without the command, for example with a closed view. */
+    void showNavigationUnlinked() {
+        linkNavigation.setSelected(false);
     }
 
     /** {@code onRequested} receives the view whose parameter map takes focus. */

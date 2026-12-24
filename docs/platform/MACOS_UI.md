@@ -168,7 +168,7 @@ The native JavaFX regression checks can be run with
 | FractalLens | Settings… (⌘,), before the system Hide and Quit commands |
 | File | Export PNG… (⌘⇧E), Journey Video…; on Windows/Linux, or without the AppKit bridge, also Settings… (Ctrl+, / ⌘,); on Windows/Linux also Quit (Ctrl+Q) |
 | Edit | Standard text editing commands for focused text fields |
-| View | Zoom In (⌘+, also ⌘=), Zoom Out (⌘−), Reset View (⌘0), Go to Coordinates… (⌘L), Open Second View, Close Active View, Copy Scene Preset (⌘⇧C), Apply Scene Preset from Clipboard (⌘⇧V), Enter/Exit Full Screen (⌃⌘F) |
+| View | Zoom In (⌘+, also ⌘=), Zoom Out (⌘−), Reset View (⌘0), Go to Coordinates… (⌘L), Open Second View, Close Active View, Link Navigation, Copy Scene Preset (⌘⇧C), Apply Scene Preset from Clipboard (⌘⇧V), Enter/Exit Full Screen (⌃⌘F) |
 | Fractal | Mandelbrot, Julia, Multibrot, Burning Ship, Tricorn, Newton (z³ − 1) |
 | Go to | Interesting Places… (⌘⇧G), then the curated views of the current fractal |
 | Color | Palette presets, Edit Palette… (⌘⇧P), Orbit Trap, Histogram Coloring, Animate Palette, Reset Colors to Defaults |
@@ -253,6 +253,37 @@ The wide navigation preview is an application preference and applies to both.
   its completed frames on disk, so after it is closed new frames stay in memory.
 - The native loading material covers a whole window. Beside another view the loading screen
   uses its JavaFX background instead.
+
+### Linked navigation
+
+**View > Link Navigation** is a check item, available with two views and off whenever a second
+view opens. Turning it on moves the inactive view to the center and pixel spacing of the active
+one. Pan and zoom in either view then move both, during the gesture too. Only the location is
+shared: fractal, Julia constant, palette, iterations and quality stay separate.
+
+- Mandelbrot, Multibrot (z³) and Tricorn can be linked with each other, and Julia with Newton.
+  Burning Ship links only with itself. For another pair, or a place that the other view cannot
+  show, a message explains it and nothing changes.
+- A move happens in both views or in neither. A gesture stops at the precision limit of either
+  view, or where its coloring cannot be rendered: deep Mandelbrot zoom has no orbit traps. A Go to destination beyond it is refused with a message, and Go to Coordinates marks
+  the zoom field.
+- A linked move is one step in the history of each view. Undo and Redo act on the active view,
+  and the other one follows. When its adjacent step is the same move, it steps through its own
+  history as well. Otherwise, for example after a palette change there, the move is added as a
+  new step, which clears its Redo. Undoing a change that did not move the view leaves the other
+  view alone. The alignment made by turning linking on is a step of the view that moved.
+  A command that interrupts a gesture first records the place it reached, in both histories.
+- Another fractal, a bookmark, a preset, an orbit trap, Undo or Redo is never blocked. If the other view cannot
+  follow the resulting scene, linking turns off and the other view stays where it is.
+- Scroll momentum left in the inactive view stops instead of moving both.
+- A paused view keeps following without rendering, and resumes at the shared location.
+- After a resize the inactive view is aligned with the active one again, without a history step.
+- Turning linking off, or closing either view, completes the current move in both views. Later
+  navigation affects one view only. Linking is not saved between launches.
+
+A view whose center lies outside the usual pan range of its fractal, which linking can cause,
+pans back gradually instead of jumping. At or beyond its home scale, pinching out does nothing,
+as with the scroll wheel. Both also apply without linking.
 
 ### Julia GPU
 

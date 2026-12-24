@@ -1,6 +1,7 @@
 package com.shangin.fractal.ui;
 
 import com.shangin.fractal.app.LastSessionStore;
+import com.shangin.fractal.coloring.OrbitTrap;
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.math.Viewport;
@@ -22,6 +23,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
+import javafx.scene.input.ZoomEvent;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -49,7 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Opt-in integration checks of two independent views in the main window. */
+/** Opt-in integration checks of two independent or linked views in the main window. */
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
 class ComparisonViewsFxTest {
     /** Every pixel stays inside the set, so the frame cannot finish before the test cancels it. */
@@ -539,6 +541,616 @@ class ComparisonViewsFxTest {
         assertFalse(fx(map::isShowing));
         assertSame(left, active());
         assertEquals(scene, fx(right::sceneSnapshot));
+    }
+
+    @Test
+    void linkingMovesOnlyTheInactiveViewAndCanBeUndone() throws Exception {
+        FractalView left = views().getFirst();
+        assertTrue(fx(() -> link().isDisable()), "Linking needs two views");
+        FractalView right = open();
+        assertFalse(fx(() -> link().isDisable()));
+        assertFalse(fx(() -> link().isSelected()), "Linking is explicit");
+        fx(() -> { right.setFractal(FractalPreset.TRICORN); return null; });
+        awaitIdle(right);
+        zoomIn(right);
+        FractalScene leftBefore = fx(left::sceneSnapshot);
+        FractalScene rightBefore = fx(right::sceneSnapshot);
+        setLinked(true);
+        assertEquals(leftBefore.withViewport(rightBefore.viewport()), fx(left::sceneSnapshot),
+                "Only the viewport is transferred");
+        assertEquals(rightBefore, fx(right::sceneSnapshot));
+        awaitLinked(left, right);
+        fx(() -> { left.undoScene(); return null; });
+        assertEquals(leftBefore, fx(left::sceneSnapshot), "The alignment is one step of the moved view");
+    }
+
+    @Test
+    void panAndZoomFromEitherSideMoveBothViewsByOneStep() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        fx(() -> { right.setFractal(FractalPreset.TRICORN); return null; });
+        awaitIdle(right);
+        press(left);
+        zoomIn(left);
+        zoomIn(left);
+        setLinked(true);
+        awaitLinked(left, right);
+        for (FractalView source : List.of(left, right)) {
+            FractalView other = source == left ? right : left;
+            press(source);
+            List<Callable<Void>> moves = List.of(
+                    () -> { drag(source, MouseEvent.MOUSE_PRESSED, 0); drag(source, MouseEvent.MOUSE_DRAGGED, 9);
+                        drag(source, MouseEvent.MOUSE_RELEASED, 9); return null; },
+                    () -> { wheel(source, 5); wheel(source, 5); return null; },
+                    () -> { pinch(source, 1.3); return null; },
+                    () -> { trackpadPan(source); return null; },
+                    () -> { key(KeyCode.PAGE_DOWN); return null; },
+                    () -> { key(KeyCode.LEFT); return null; },
+                    () -> { source.setCenter(-0.51, 0.02); return null; });
+            for (int move = 0; move < moves.size(); move++) {
+                String name = (source == left ? "left" : "right") + " move " + move;
+                FractalScene sourceBefore = fx(source::sceneSnapshot);
+                FractalScene otherBefore = fx(other::sceneSnapshot);
+                fx(moves.get(move));
+                awaitLinked(source, other);
+                FractalScene sourceAfter = fx(source::sceneSnapshot);
+                FractalScene otherAfter = fx(other::sceneSnapshot);
+                assertNotEquals(sourceBefore.viewport(), sourceAfter.viewport(), name);
+                assertSame(source, active(), "Following does not change the active view");
+                // One step in each history, whichever view undoes it.
+                FractalView undoing = move % 2 == 0 ? source : other;
+                press(undoing);
+                fx(() -> { item("Edit", "Undo").fire(); return null; });
+                awaitLinked(source, other);
+                assertEquals(sourceBefore, fx(source::sceneSnapshot), name);
+                assertEquals(otherBefore, fx(other::sceneSnapshot), name);
+                press(undoing == source ? other : source);
+                fx(() -> { item("Edit", "Redo").fire(); return null; });
+                awaitLinked(source, other);
+                assertEquals(sourceAfter, fx(source::sceneSnapshot), name);
+                assertEquals(otherAfter, fx(other::sceneSnapshot), name);
+                assertFalse(fx(source::canRedo), name);
+                assertFalse(fx(other::canRedo), name);
+                press(source);
+            }
+        }
+    }
+
+    @Test
+    void pinchingOutBeyondTheHomeScaleOfAFollowerMovesNeitherView() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        fx(() -> { right.setFractal(FractalPreset.MULTIBROT_CUBIC); return null; });
+        awaitIdle(right);
+        press(left);
+        setLinked(true);
+        awaitLinked(left, right);
+        assertTrue(fx(left::showsDefaultView));
+        press(right);
+        FractalScene leftScene = fx(left::sceneSnapshot);
+        FractalScene rightScene = fx(right::sceneSnapshot);
+        fx(() -> { pinch(right, 0.99); return null; });
+        awaitLinked(left, right);
+        assertEquals(leftScene, fx(left::sceneSnapshot));
+        assertEquals(rightScene, fx(right::sceneSnapshot));
+    }
+
+    @Test
+    void replacingThePlaceDuringAGestureKeepsTheSameStepsInBothHistories() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        press(left);
+        setLinked(true);
+        zoomIn(left);
+        awaitLinked(left, right);
+        FractalScene bookmark = fx(left::sceneSnapshot).withViewport(new Viewport("-0.4", "0.2", "0.7"));
+        List<Runnable> replacements = List.of(
+                left::resetView,
+                () -> left.goTo(new Viewport("-0.5", "0.1", "0.5")),
+                () -> left.setFractal(FractalPreset.TRICORN),
+                () -> left.applyScene(bookmark),
+                // The gesture goes on after this change, which does not move the view.
+                () -> { left.setPalette(PalettePreset.FIRE); wheel(left, 5); });
+        for (int index = 0; index < replacements.size(); index++) {
+            String name = "replacement " + index;
+            Runnable replacement = replacements.get(index);
+            press(left);
+            Viewport start = fx(left::sceneSnapshot).viewport();
+            Viewport between = fx(() -> {
+                wheel(left, 5);
+                Viewport shown = left.sceneSnapshot().viewport();
+                replacement.run();
+                return shown;
+            });
+            awaitLinked(left, right);
+            FractalScene leftEnd = fx(left::sceneSnapshot);
+            FractalScene rightEnd = fx(right::sceneSnapshot);
+            // The history of the view that followed has the intermediate place too.
+            press(right);
+            for (Viewport expected : List.of(between, start)) {
+                fx(() -> { right.undoScene(); return null; });
+                awaitLinked(left, right);
+                assertEquals(expected, fx(right::sceneSnapshot).viewport(), name);
+            }
+            for (int step = 0; step < 2; step++) {
+                assertTrue(fx(right::canRedo), name);
+                fx(() -> { right.redoScene(); return null; });
+                awaitLinked(left, right);
+            }
+            assertEquals(rightEnd, fx(right::sceneSnapshot), name);
+            assertFalse(fx(right::canRedo), name);
+            assertEquals(leftEnd.viewport(), fx(left::sceneSnapshot).viewport(), name);
+            if (index < replacements.size() - 1) {
+                assertEquals(leftEnd, fx(left::sceneSnapshot), name);
+                assertFalse(fx(left::canRedo), name);
+            }
+        }
+    }
+
+    @Test
+    void theOtherViewFollowsADragBeforeItEnds() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        press(left);
+        zoomIn(left);
+        setLinked(true);
+        awaitLinked(left, right);
+        Viewport start = fx(left::sceneSnapshot).viewport();
+        fx(() -> {
+            drag(left, MouseEvent.MOUSE_PRESSED, 0);
+            for (int x : new int[] {3, 8}) {
+                drag(left, MouseEvent.MOUSE_DRAGGED, x);
+                assertNotEquals(start, left.sceneSnapshot().viewport());
+                assertEquals(left.sceneSnapshot().viewport(), right.sceneSnapshot().viewport());
+                assertFalse(right.isLatencyIdle(), "The render waits for the end of the drag");
+            }
+            drag(left, MouseEvent.MOUSE_RELEASED, 8);
+            return null;
+        });
+        awaitLinked(left, right);
+        fx(() -> { right.undoScene(); return null; });
+        assertEquals(start, fx(right::sceneSnapshot).viewport());
+    }
+
+    @Test
+    void undoKeepsALaterChangeOfTheOtherView() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        press(left);
+        setLinked(true);
+        Viewport start = fx(left::sceneSnapshot).viewport();
+        zoomIn(left);
+        press(right);
+        fx(() -> { item("Color", "Palette", PalettePreset.FIRE.toString()).fire(); return null; });
+        awaitIdle(right);
+        FractalScene recolored = fx(right::sceneSnapshot);
+        press(left);
+        fx(() -> { item("Edit", "Undo").fire(); return null; });
+        awaitLinked(left, right);
+        assertEquals(start, fx(left::sceneSnapshot).viewport());
+        assertEquals(recolored.withViewport(start), fx(right::sceneSnapshot), "The palette stays");
+        // Following was a step of its own here, so nothing of the right history is lost.
+        press(right);
+        fx(() -> { item("Edit", "Undo").fire(); return null; });
+        awaitLinked(left, right);
+        assertEquals(recolored, fx(right::sceneSnapshot));
+        // Undo of a change that did not move the view leaves the other one alone.
+        FractalScene leftScene = fx(left::sceneSnapshot);
+        fx(() -> { item("Edit", "Undo").fire(); return null; });
+        awaitLinked(left, right);
+        assertEquals(PalettePreset.ICE, fx(right::sceneSnapshot).coloring().palette());
+        assertEquals(leftScene, fx(left::sceneSnapshot));
+        assertTrue(fx(() -> link().isSelected()));
+    }
+
+    @Test
+    void aSceneTheOtherViewCannotFollowEndsLinking() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        fx(() -> { right.setFractal(FractalPreset.JULIA); return null; });
+        awaitIdle(right);
+        fx(() -> { right.setFractal(FractalPreset.TRICORN); return null; });
+        awaitIdle(right);
+        setLinked(true);
+        awaitLinked(left, right);
+        fx(() -> { item("Fractal", FractalPreset.MULTIBROT_CUBIC.toString()).fire(); return null; });
+        awaitLinked(left, right);
+        assertTrue(fx(() -> link().isSelected()), "The fractals share the parameter plane");
+        fx(() -> { right.undoScene(); return null; });
+        awaitLinked(left, right);
+        FractalScene kept = fx(left::sceneSnapshot);
+        fx(() -> { right.undoScene(); return null; });
+        awaitIdle(right);
+        assertEquals(FractalPreset.JULIA, fx(right::sceneSnapshot).fractal(), "Undo is never blocked");
+        assertFalse(fx(() -> link().isSelected()));
+        assertEquals(kept, fx(left::sceneSnapshot));
+    }
+
+    @Test
+    void incompatibleViewsAreNotLinkedOrChanged() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        fx(() -> { right.setFractal(FractalPreset.BURNING_SHIP); return null; });
+        awaitIdle(right);
+        zoomIn(right);
+        FractalScene leftScene = fx(left::sceneSnapshot);
+        FractalScene rightScene = fx(right::sceneSnapshot);
+        boolean undo = fx(left::canUndo);
+        fx(() -> { chooseLink(); return null; });
+        assertFalse(fx(() -> link().isSelected()));
+        assertEquals(leftScene, fx(left::sceneSnapshot));
+        assertEquals(rightScene, fx(right::sceneSnapshot));
+        assertEquals(undo, fx(left::canUndo));
+    }
+
+    @Test
+    void aMoveBeyondTheOtherViewsPrecisionChangesNeitherView() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        fx(() -> { right.setFractal(FractalPreset.TRICORN); return null; });
+        awaitIdle(right);
+        press(left);
+        setLinked(true);
+        awaitLinked(left, right);
+        fx(() -> {
+            for (int step = 0; step < 300; step++) left.zoom(true);
+            return null;
+        });
+        awaitLinked(left, right);
+        FractalScene leftScene = fx(left::sceneSnapshot);
+        FractalScene rightScene = fx(right::sceneSnapshot);
+        fx(() -> {
+            left.zoom(true);
+            assertTrue(left.isLatencyIdle(), "The refused zoom starts nothing");
+            return null;
+        });
+        assertEquals(leftScene, fx(left::sceneSnapshot));
+        assertEquals(rightScene, fx(right::sceneSnapshot));
+        assertFalse(fx(left::canRedo));
+        setLinked(false);
+        fx(() -> { left.zoom(true); return null; });
+        assertNotEquals(leftScene, fx(left::sceneSnapshot), "Mandelbrot alone zooms deeper");
+        assertEquals(rightScene, fx(right::sceneSnapshot));
+    }
+
+    @Test
+    void aDestinationTheOtherViewCannotShowIsRefusedWithAnExplanation() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        fx(() -> { right.setFractal(FractalPreset.TRICORN); return null; });
+        awaitIdle(right);
+        press(left);
+        setLinked(true);
+        awaitLinked(left, right);
+        FractalScene leftScene = fx(left::sceneSnapshot);
+        FractalScene rightScene = fx(right::sceneSnapshot);
+        boolean undo = fx(left::canUndo);
+        var shown = fx(left::coordinateText);
+        assertEquals(3, fx(() -> left.coordinateEditor().submit(shown, "-0.75", "0.1", "1e40")));
+        fx(() -> { left.goTo(new Viewport("-0.75", "0.1", "1e-40")); return null; });
+        await("The refusal must be explained", () -> ((MainMenuBar) main.getTop()).parameterSheetOpen()
+                || windowsTitled("Location unavailable") == 1);
+        assertEquals(leftScene, fx(left::sceneSnapshot));
+        assertEquals(rightScene, fx(right::sceneSnapshot));
+        assertEquals(undo, fx(left::canUndo));
+        assertTrue(fx(left::isLatencyIdle));
+        assertTrue(fx(() -> link().isSelected()));
+    }
+
+    @Test
+    void aDepthTheOtherViewsColoringCannotRenderIsRefused() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        // Both cameras allow deep Mandelbrot zoom, but it renders without orbit traps only.
+        fx(() -> { right.setOrbitTrap(OrbitTrap.POINT); return null; });
+        awaitIdle(right);
+        for (FractalView source : List.of(left, right)) {
+            press(source);
+            setLinked(true);
+            awaitLinked(left, right);
+            FractalScene leftScene = fx(left::sceneSnapshot);
+            FractalScene rightScene = fx(right::sceneSnapshot);
+            boolean leftUndo = fx(left::canUndo);
+            boolean rightUndo = fx(right::canUndo);
+            var shown = fx(source::coordinateText);
+            assertEquals(3, fx(() -> source.coordinateEditor().submit(shown, "-0.75", "0.1", "1e40")));
+            assertEquals(leftScene, fx(left::sceneSnapshot));
+            assertEquals(rightScene, fx(right::sceneSnapshot));
+            assertEquals(leftUndo, fx(left::canUndo));
+            assertEquals(rightUndo, fx(right::canUndo));
+            assertTrue(fx(() -> left.isLatencyIdle() && right.isLatencyIdle()));
+            setLinked(false);
+        }
+        // The same check applies when linking would move the other view there.
+        press(left);
+        fx(() -> { left.goTo(new Viewport("-0.75", "0.1", "1e-40")); return null; });
+        awaitIdle(left);
+        FractalScene rightScene = fx(right::sceneSnapshot);
+        fx(() -> { chooseLink(); return null; });
+        assertFalse(fx(() -> link().isSelected()));
+        assertEquals(rightScene, fx(right::sceneSnapshot));
+    }
+
+    @Test
+    void resettingAnUnrenderedZoomFromHomeKeepsTheZoomInBothHistories() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        press(left);
+        setLinked(true);
+        awaitLinked(left, right);
+        Viewport home = fx(left::sceneSnapshot).viewport();
+        Viewport zoomed = fx(() -> {
+            left.zoom(true);
+            Viewport shown = left.sceneSnapshot().viewport();
+            left.resetView();
+            return shown;
+        });
+        awaitLinked(left, right);
+        assertEquals(home, fx(right::sceneSnapshot).viewport());
+        press(right);
+        for (Viewport expected : List.of(zoomed, home)) {
+            fx(() -> { item("Edit", "Undo").fire(); return null; });
+            awaitLinked(left, right);
+            assertEquals(expected, fx(right::sceneSnapshot).viewport());
+        }
+        for (Viewport expected : List.of(zoomed, home)) {
+            fx(() -> { item("Edit", "Redo").fire(); return null; });
+            awaitLinked(left, right);
+            assertEquals(expected, fx(right::sceneSnapshot).viewport());
+        }
+        assertFalse(fx(left::canRedo));
+        assertFalse(fx(right::canRedo));
+    }
+
+    @Test
+    void unlinkedViewsNavigateIndependently() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        setLinked(true);
+        fx(() -> {
+            // Unlink before the zoom has rendered: both views still complete it.
+            right.zoom(true);
+            chooseLink();
+            return null;
+        });
+        assertFalse(fx(() -> link().isSelected()));
+        awaitLinked(left, right);
+        for (FractalView source : List.of(left, right)) {
+            FractalView other = source == left ? right : left;
+            press(source);
+            FractalScene kept = fx(other::sceneSnapshot);
+            zoomIn(source);
+            fx(() -> { key(KeyCode.LEFT); return null; });
+            awaitIdle(source);
+            assertNotEquals(kept.viewport(), fx(source::sceneSnapshot).viewport());
+            assertEquals(kept, fx(other::sceneSnapshot));
+            fx(() -> { source.undoScene(); return null; });
+            awaitIdle(source);
+            assertEquals(kept, fx(other::sceneSnapshot));
+        }
+    }
+
+    @Test
+    void aPausedViewFollowsWithoutRendering() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        setLinked(true);
+        Viewport start = fx(right::sceneSnapshot).viewport();
+        fx(() -> {
+            // The left view pauses while it follows an unfinished zoom.
+            right.zoom(true);
+            main.setAdmission(new ViewAdmission(0, 1024, 4));
+            return null;
+        });
+        assertTrue(fx(left::isPaused));
+        zoomIn(right);
+        fx(() -> { key(KeyCode.LEFT); return null; });
+        awaitIdle(right);
+        assertTrue(fx(() -> link().isSelected()));
+        assertTrue(fx(left::isLatencyIdle));
+        assertFalse(fx(left::hasCompletedFrame), "A paused view renders nothing");
+        assertEquals(fx(right::sceneSnapshot).viewport(), fx(left::sceneSnapshot).viewport());
+
+        // Choosing the paused view swaps the roles; its history has the same moves.
+        press(left);
+        awaitIdle(left);
+        assertTrue(fx(right::isPaused));
+        for (int step = 0; step < 3; step++) {
+            fx(() -> { if (!left.sceneSnapshot().viewport().equals(start)) left.undoScene(); return null; });
+            awaitIdle(left);
+        }
+        assertEquals(start, fx(left::sceneSnapshot).viewport());
+        assertEquals(start, fx(right::sceneSnapshot).viewport());
+        setOnlyOneFits(false);
+        awaitLinked(left, right);
+    }
+
+    @Test
+    void closingEitherViewEndsLinkingAndCompletesTheMove() throws Exception {
+        for (boolean closeLeft : new boolean[] {true, false}) {
+            FractalView left = views().getFirst();
+            FractalView right = open();
+            FractalView closing = closeLeft ? left : right;
+            FractalView remaining = closeLeft ? right : left;
+            press(closing);
+            assertFalse(fx(() -> link().isSelected()), "A new second view starts unlinked");
+            setLinked(true);
+            awaitLinked(left, right);
+            Viewport moved = fx(() -> {
+                drag(closing, MouseEvent.MOUSE_PRESSED, 0);
+                closing.zoom(true);
+                drag(closing, MouseEvent.MOUSE_DRAGGED, 4);
+                Viewport shown = remaining.sceneSnapshot().viewport();
+                assertEquals(closing.sceneSnapshot().viewport(), shown);
+                item("View", "Close Active View").fire();
+                assertEquals(shown.center(), remaining.sceneSnapshot().viewport().center());
+                return shown;
+            });
+            assertFalse(fx(() -> link().isSelected()));
+            assertTrue(fx(() -> link().isDisable()));
+            await("The remaining view takes the whole area", () -> remaining.getWidth() == main.getWidth());
+            awaitIdle(remaining);
+            assertEquals(moved.center(), shownViewport(remaining).center());
+            zoomIn(remaining);
+        }
+    }
+
+    @Test
+    void momentumOfTheOtherViewDoesNotMoveLinkedViews() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        zoomIn(right);
+        setLinked(true);
+        awaitLinked(left, right);
+        FractalScene leftScene = fx(left::sceneSnapshot);
+        FractalScene rightScene = fx(right::sceneSnapshot);
+        scroll(left, true);
+        awaitLinked(left, right);
+        assertEquals(leftScene, fx(left::sceneSnapshot));
+        assertEquals(rightScene, fx(right::sceneSnapshot));
+    }
+
+    @Test
+    void takingOverAnUnfinishedMoveKeepsBothSteps() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        press(left);
+        setLinked(true);
+        awaitLinked(left, right);
+        Viewport start = fx(left::sceneSnapshot).viewport();
+        Viewport between = fx(() -> {
+            wheel(left, 5);
+            Viewport shown = left.sceneSnapshot().viewport();
+            wheel(right, 5);
+            return shown;
+        });
+        assertSame(right, active());
+        awaitLinked(left, right);
+        assertNotEquals(between, fx(left::sceneSnapshot).viewport());
+        for (Viewport expected : List.of(between, start)) {
+            fx(() -> { right.undoScene(); return null; });
+            awaitLinked(left, right);
+            assertEquals(expected, fx(left::sceneSnapshot).viewport());
+        }
+    }
+
+    @Test
+    void resizingKeepsLinkedViewsAlignedWithoutAStep() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        fx(() -> { right.setFractal(FractalPreset.TRICORN); return null; });
+        awaitIdle(right);
+        press(left);
+        // At its home view the left fractal fits every new size; Tricorn alone would not.
+        fx(() -> { left.resetView(); return null; });
+        awaitIdle(left);
+        setLinked(true);
+        awaitLinked(left, right);
+        double width = fx(stage::getWidth);
+        for (double change : new double[] {1, 160, 0}) {
+            resizeWindow(width + change);
+            awaitLinked(left, right);
+            assertTrue(fx(left::showsDefaultView));
+        }
+        fx(() -> { right.undoScene(); return null; });
+        awaitIdle(right);
+        assertEquals(FractalPreset.TRICORN, fx(right::sceneSnapshot).fractal());
+        assertNotEquals(fx(left::sceneSnapshot).viewport().center(),
+                new Viewport("-0.75", "0", "1").center(), "Undo of the alignment moves both views");
+    }
+
+    @Test
+    void linkedJuliaViewsKeepTheirConstants() throws Exception {
+        FractalView left = views().getFirst();
+        fx(() -> { left.setFractal(FractalPreset.JULIA); return null; });
+        awaitIdle(left);
+        FractalView right = openJuliaMap();
+        fx(() -> { right.setJuliaParameters(new JuliaParameters(0.285, 0.01)); return null; });
+        awaitIdle(right);
+        JuliaParameters constant = fx(left::sceneSnapshot).juliaParameters();
+        press(left);
+        setLinked(true);
+        zoomIn(left);
+        awaitLinked(left, right);
+        assertTrue(fx(map()::isShowing), "The parameter map of the following view stays open");
+        assertEquals(constant, fx(left::sceneSnapshot).juliaParameters());
+        assertEquals(new JuliaParameters(0.285, 0.01), fx(right::sceneSnapshot).juliaParameters());
+    }
+
+    private javafx.scene.control.CheckMenuItem link() {
+        return (javafx.scene.control.CheckMenuItem) item("View", MainMenuBar.LINK_NAVIGATION);
+    }
+
+    /** A real menu toggles the check mark before it runs the command. */
+    private void chooseLink() {
+        link().setSelected(!link().isSelected());
+        link().fire();
+    }
+
+    private void setLinked(boolean linked) throws Exception {
+        fx(() -> { if (link().isSelected() != linked) chooseLink(); return null; });
+        assertEquals(linked, fx(() -> link().isSelected()));
+    }
+
+    /** Waits for both renders and checks that both canvases show the same place at the same spacing. */
+    private static void awaitLinked(FractalView first, FractalView second) throws Exception {
+        awaitIdle(first);
+        awaitIdle(second);
+        Viewport place = fx(first::sceneSnapshot).viewport();
+        assertEquals(place, fx(second::sceneSnapshot).viewport());
+        assertEquals(fx(() -> surface(first).renderHeight()), fx(() -> surface(second).renderHeight()));
+        for (FractalView view : List.of(first, second)) {
+            if (!fx(view::isPaused)) assertEquals(place, shownViewport(view));
+        }
+    }
+
+    private static Viewport shownViewport(FractalView view) throws Exception {
+        await("An exact frame must be shown", view::hasExportableFrame);
+        return fx(() -> surface(view).completedRender().scene().viewport());
+    }
+
+    private static void zoomIn(FractalView view) throws Exception {
+        fx(() -> { view.zoom(true); return null; });
+        awaitIdle(view);
+    }
+
+    private void key(KeyCode key) {
+        Event.fireEvent(stage.getScene().getFocusOwner(), new KeyEvent(KeyEvent.KEY_PRESSED,
+                KeyEvent.CHAR_UNDEFINED, key.getName(), key, false, false, false, false));
+    }
+
+    private static void drag(FractalView view, javafx.event.EventType<MouseEvent> type, double offset) {
+        var at = view.localToScene(view.getWidth() / 2 + offset, view.getHeight() / 2 + offset / 2);
+        Event.fireEvent(view, new MouseEvent(type, at.getX(), at.getY(), 0, 0, MouseButton.PRIMARY, 1,
+                false, false, false, false, type != MouseEvent.MOUSE_RELEASED,
+                false, false, false, false, offset == 0, null));
+    }
+
+    private static void wheel(FractalView view, double deltaY) {
+        scrollEvent(view, ScrollEvent.SCROLL, 0, deltaY);
+    }
+
+    private static void trackpadPan(FractalView view) {
+        scrollEvent(view, ScrollEvent.SCROLL_STARTED, 0, 0);
+        scrollEvent(view, ScrollEvent.SCROLL, 7, 3);
+        scrollEvent(view, ScrollEvent.SCROLL, 4, 0);
+        scrollEvent(view, ScrollEvent.SCROLL_FINISHED, 0, 0);
+    }
+
+    private static void scrollEvent(FractalView view, javafx.event.EventType<ScrollEvent> type,
+                                    double deltaX, double deltaY) {
+        var at = view.localToScene(view.getWidth() / 3, view.getHeight() / 3);
+        Event.fireEvent(view, new ScrollEvent(type, at.getX(), at.getY(), 0, 0,
+                false, false, false, false, false, false, deltaX, deltaY, deltaX, deltaY,
+                ScrollEvent.HorizontalTextScrollUnits.NONE, 0, ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null));
+    }
+
+    private static void pinch(FractalView view, double factor) {
+        var at = view.localToScene(view.getWidth() / 3, view.getHeight() / 3);
+        for (var type : List.of(ZoomEvent.ZOOM_STARTED, ZoomEvent.ZOOM, ZoomEvent.ZOOM_FINISHED)) {
+            Event.fireEvent(view, new ZoomEvent(type, at.getX(), at.getY(), 0, 0, false, false, false, false,
+                    false, false, type == ZoomEvent.ZOOM ? factor : 1, factor, null));
+        }
     }
 
     private static WeakReference<Object> completedFrame(FractalView view) throws Exception {

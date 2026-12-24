@@ -123,6 +123,12 @@ public final class FractalCamera {
                 ? Optional.of(mapped) : Optional.empty();
     }
 
+    /** Installs a viewport already checked for this preset, or returns to an earlier one. */
+    void moveTo(Viewport destination) {
+        viewport = Objects.requireNonNull(destination);
+        if (viewportWidth < 2 || viewportHeight < 2) preserveViewportAtInitialSize = true;
+    }
+
     /** Installs an already validated scene snapshot without coordinate rounding. */
     void restore(FractalPreset preset, Viewport viewport, int width, int height) {
         this.preset = Objects.requireNonNull(preset);
@@ -220,15 +226,16 @@ public final class FractalCamera {
         }
 
         Viewport defaultViewport = defaultViewport(logicalWidth, logicalHeight);
+        // As in zoomOut: a view that followed another fractal can already be beyond its home scale.
+        if (scaleFactor > 1.0 && viewport.scaleExact().compareTo(defaultViewport.scaleExact()) >= 0) {
+            return false;
+        }
         BigDecimal exactFactor = BigDecimal.valueOf(scaleFactor);
         BigDecimal requestedScale = viewport.scaleExact().multiply(
                 exactFactor, viewport.mathContext());
 
         if (scaleFactor > 1.0
                 && requestedScale.compareTo(defaultViewport.scaleExact()) >= 0) {
-            if (viewport.equals(defaultViewport)) {
-                return false;
-            }
             viewport = defaultViewport;
             return true;
         }
@@ -348,7 +355,10 @@ public final class FractalCamera {
         viewportHeight = height;
     }
 
-    /** Pans in screen pixels while keeping the viewport within preset bounds. */
+    /**
+     * Pans in screen pixels while keeping the viewport within preset bounds. A center that is
+     * already outside, as after following another fractal, pans back gradually without a jump.
+     */
     public boolean pan(
             double deltaX,
             double deltaY,
@@ -378,8 +388,11 @@ public final class FractalCamera {
         BigDecimal minCenterImaginary = defaultViewport.minImaginaryExact().add(halfHeight, context);
         BigDecimal maxCenterImaginary = defaultViewport.maxImaginaryExact().subtract(halfHeight, context);
 
-        BigDecimal newCenterReal = requestedCenterReal.max(minCenterReal).min(maxCenterReal);
-        BigDecimal newCenterImaginary = requestedCenterImaginary.max(minCenterImaginary).min(maxCenterImaginary);
+        PreciseComplex center = viewport.center();
+        BigDecimal newCenterReal = requestedCenterReal.max(minCenterReal.min(center.real()))
+                .min(maxCenterReal.max(center.real()));
+        BigDecimal newCenterImaginary = requestedCenterImaginary.max(minCenterImaginary.min(center.imaginary()))
+                .min(maxCenterImaginary.max(center.imaginary()));
 
         PreciseComplex newCenter = new PreciseComplex(newCenterReal, newCenterImaginary);
         if (newCenter.equals(viewport.center())) {

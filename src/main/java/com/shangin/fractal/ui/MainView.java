@@ -47,6 +47,7 @@ public class MainView extends BorderPane {
     };
     private final EventHandler<WindowEvent> shownHandler;
     private final ComparisonPane comparison;
+    private final LinkedNavigation linkedNavigation;
     private final RenderBudget budget;
     private ViewAdmission admission;
     private boolean admissionQueued;
@@ -112,6 +113,7 @@ public class MainView extends BorderPane {
                 ? new FractalView(initialScene, initial.restored(), renderService)
                 : new FractalView(initialScene, initial.restored(), renderService, recolorOperation);
         comparison = new ComparisonPane(fractalView);
+        linkedNavigation = new LinkedNavigation(comparison, this::navigationUnlinked, this::linkedMoveRefused);
         exportView = fractalView;
         configureView(fractalView);
         preferences = PreferencesStore.besides(sessionStore);
@@ -120,6 +122,7 @@ public class MainView extends BorderPane {
         restoreFractalViews();
         menuBar = new MainMenuBar(stage, fractalView, initialScene, this::exportPng);
         menuBar.configureViews(this::openSecondView, this::closeActiveView, this::activate);
+        menuBar.configureLinkedNavigation(this::setNavigationLinked);
         menuBar.setOnWidePreviewChanged(settings -> {
             // An application preference, unlike the settings of a scene.
             comparison.views().forEach(view -> view.setWidePreviewSettings(settings));
@@ -156,6 +159,7 @@ public class MainView extends BorderPane {
         view.juliaProjects.setRecoveryFile(sessionStore.path().resolveSibling("last-julia.fljp"));
         view.setJuliaVideoJobs(juliaVideoJobs);
         view.setOnRenderSizeChanged(this::queueAdmission);
+        view.setLinkedNavigation(linkedNavigation);
         view.focusedProperty().addListener((observable, before, focused) -> {
             if (focused) activate(view);
         });
@@ -173,8 +177,31 @@ public class MainView extends BorderPane {
      */
     private void activate(FractalView view) {
         if (closed || view == activeView() || !comparison.views().contains(view)) return;
+        linkedNavigation.settle();
         select(view);
         admitViews();
+    }
+
+    /** Turns linking on or off on request; returns whether the views are linked afterwards. */
+    private boolean setNavigationLinked(boolean linked) {
+        if (closed || comparison.views().size() < 2 || menuBar.parameterSheetOpen()) return linkedNavigation.isLinked();
+        if (!linked) linkedNavigation.unlink();
+        else if (!linkedNavigation.link()) {
+            showError("Views cannot be linked", "The other view cannot show the location of the active view. "
+                    + "Mandelbrot, Multibrot and Tricorn can be linked with each other, as can Julia and Newton. "
+                    + "Burning Ship links only with itself. Only Mandelbrot and Julia support deep zoom, "
+                    + "Mandelbrot without an orbit trap.");
+        }
+        return linkedNavigation.isLinked();
+    }
+
+    private void navigationUnlinked() {
+        menuBar.showNavigationUnlinked();
+    }
+
+    private void linkedMoveRefused() {
+        showError("Location unavailable", "The linked view cannot show this location. "
+                + "Turn off View > " + MainMenuBar.LINK_NAVIGATION + " to go there.");
     }
 
     private void select(FractalView view) {
@@ -286,6 +313,8 @@ public class MainView extends BorderPane {
 
     /** Closes one view, if it is shown, and leaves {@code remaining} active. */
     private void discard(FractalView closing, FractalView remaining) {
+        // The remaining view completes a linked gesture that the closing one started.
+        linkedNavigation.unlink();
         // Not activate(): it could pause the view that is about to close.
         if (remaining != activeView()) select(remaining);
         menuBar.removeView(closing);

@@ -476,6 +476,7 @@ final class FractalDialogs {
                 + "On a trackpad, pinch to zoom and scroll with two fingers to pan.\n\n"
                 + "Use View to zoom, reset the view, enter coordinates and zoom, or go full screen.\n"
                 + "View → Open Second View shows a second, independent view beside the first. "
+                + "View → Link Navigation pans and zooms both views together. "
                 + "The outlined view is active: menus, keyboard and Undo act on it. "
                 + "When the window becomes too large to render both, the other view pauses until both fit again "
                 + "or you click it.\n"
