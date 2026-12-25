@@ -17,6 +17,7 @@
   "benchmarks/BENCHMARK.md",
   "benchmarks/BENCHMARK_RESULTS.md",
   "benchmarks/COMPARISON_BUDGET.md",
+  "benchmarks/COMPARISON_CHECK_RESULTS.md",
   "benchmarks/CPU_AA_OPTIMIZATION_RESULTS.md",
   "benchmarks/CPU_GPU_OPTIMIZATION_ANALYSIS.md",
   "benchmarks/DEEP_BASE_DETERMINISM_RESULTS.md",

@@ -32,6 +32,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.lang.ref.WeakReference;
 import java.nio.file.Files;
@@ -223,8 +225,7 @@ class ComparisonViewsFxTest {
         FractalView right = open();
         FractalScene leftScene = FractalScene.create(FractalPreset.TRICORN, PalettePreset.FIRE);
         FractalScene rightScene = FractalScene.create(FractalPreset.JULIA, PalettePreset.ICE);
-        fx(() -> { left.applyScene(ENDLESS); right.applyScene(ENDLESS); return null; });
-        await("Both views must render", () -> !left.isLatencyIdle() && !right.isLatencyIdle());
+        startBoth(left, right);
         assertTrue(liveWorkers() <= budget.workerCount(), "Both views share one set of workers");
         fx(() -> { left.applyScene(leftScene); right.applyScene(rightScene); return null; });
         awaitIdle(left);
@@ -243,6 +244,96 @@ class ComparisonViewsFxTest {
         press(right);
         awaitIdle(right);
         assertArrayEquals(rightShown, shownPixels(right));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, false", "false, true", "true, false", "true, true"})
+    void concurrentResizeAndCloseMatchStandaloneFrames(boolean linked, boolean closeLeft) throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        FractalView closing = closeLeft ? left : right;
+        FractalView survivor = closeLeft ? right : left;
+        startBoth(left, right);
+        setLinked(linked);
+        press(left);
+        resizeWindow(fx(stage::getWidth) + 160);
+        await("Both resized renders must start", () -> left.getWidth() == 399 && right.getWidth() == 399
+                && !left.isResizePending() && !right.isResizePending());
+        press(right);
+        assertSame(right, active());
+        for (var view : List.of(left, right)) {
+            assertFalse(fx(view::isLatencyIdle));
+            assertTrue(fx(() -> view.getChildren().stream().anyMatch(LoadingScreen.class::isInstance)),
+                    "The previous scene must stay covered during replacement");
+        }
+
+        FractalScene fire = FractalScene.create(FractalPreset.JULIA, PalettePreset.FIRE);
+        FractalScene ice = FractalScene.create(FractalPreset.JULIA, PalettePreset.ICE)
+                .withJuliaParameters(new JuliaParameters(0.285, 0.01));
+        fx(() -> {
+            left.applyScene(fire);
+            right.applyScene(ice);
+            right.zoom(true);
+            return null;
+        });
+        awaitIdle(left);
+        awaitIdle(right);
+        assertEquals(linked, fx(() -> link().isSelected()));
+        assertEquals(linked, shownViewport(left).equals(shownViewport(right)));
+        assertEquals(fire.juliaParameters(), fx(left::sceneSnapshot).juliaParameters());
+        assertEquals(ice.juliaParameters(), fx(right::sceneSnapshot).juliaParameters());
+        assertStandaloneFrame(left);
+        assertStandaloneFrame(right);
+
+        startBoth(left, right);
+        press(closing);
+        fx(() -> {
+            assertEquals(linked, link().isSelected());
+            assertFalse(left.isLatencyIdle());
+            assertFalse(right.isLatencyIdle());
+            item("View", "Close Active View").fire();
+            return null;
+        });
+        await("The survivor fills the window", () -> survivor.getWidth() == main.getWidth());
+        assertEquals(List.of(survivor), views());
+        fx(() -> { survivor.applyScene(closeLeft ? ice : fire); return null; });
+        awaitIdle(survivor);
+        assertStandaloneFrame(survivor);
+    }
+
+    private static void startBoth(FractalView left, FractalView right) throws Exception {
+        fx(() -> { left.applyScene(ENDLESS); right.applyScene(ENDLESS); return null; });
+        await("Both views must render", () -> !left.isLatencyIdle() && !right.isLatencyIdle());
+    }
+
+    /** A fresh window has no shared workers, frame history or sample cache from the pair. */
+    private static void assertStandaloneFrame(FractalView actual) throws Exception {
+        FractalScene scene = fx(actual::sceneSnapshot);
+        assertEquals(scene.viewport(), shownViewport(actual));
+        Stage window = fx(Stage::new);
+        FractalView reference = fx(() -> new FractalView(scene));
+        try {
+            fx(() -> {
+                window.setScene(new Scene(reference, actual.getWidth(), actual.getHeight()));
+                window.show();
+                return null;
+            });
+            awaitIdle(reference);
+            assertEquals(fx(reference::latencyFixture), fx(actual::latencyFixture));
+            fx(() -> {
+                var expected = surface(reference).completedRender().frame().samplePlane();
+                var observed = surface(actual).completedRender().frame().samplePlane();
+                for (int i = 0; i < expected.size(); i++) {
+                    assertEquals(expected.escaped(i), observed.escaped(i));
+                    assertEquals(expected.iterations(i), observed.iterations(i));
+                }
+                return null;
+            });
+            assertArrayEquals(colors(reference), colors(actual), "Physical ARGB pixels");
+            assertArrayEquals(shownPixels(reference), shownPixels(actual), "Displayed canvas");
+        } finally {
+            fx(() -> { reference.close(); window.close(); return null; });
+        }
     }
 
     /** The pixels on the canvas itself, without the status badge. */
