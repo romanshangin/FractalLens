@@ -291,8 +291,8 @@ class PersistentFrameStoreTest {
 
     @Test
     void discardsEntriesOfAnotherCalculationVersion() throws Exception {
-        assertTrue(PersistentFrameStore.CALCULATION_VERSION >= 2,
-                "Version 1 frames hold deep Julia samples of order-dependent recovery references");
+        assertTrue(PersistentFrameStore.CALCULATION_VERSION >= 5,
+                "Version 4 frames hold infinite smooth values of orbits whose squared modulus overflows");
         for (int version : new int[]{PersistentFrameStore.CALCULATION_VERSION - 1,
                 PersistentFrameStore.CALCULATION_VERSION + 1}) {
             calculateAndStore(mandelbrot());

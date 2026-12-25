@@ -7,9 +7,8 @@ import java.util.function.Consumer;
 
 /** Native editor using the same finite-double contract as the JavaFX form. */
 final class MacJuliaSheet extends MacParameterSheet<JuliaParameters> {
-    static MacJuliaSheet show(Window owner, JuliaParameters current,
+    static MacJuliaSheet show(Window owner, JuliaParameters current, JuliaParameters defaults,
                               Consumer<JuliaParameters> apply) throws ReflectiveOperationException {
-        var defaults = new JuliaParameters();
         var sheet = new MacJuliaSheet(owner, apply);
         sheet.showNative("Julia Parameters", "Set the real and imaginary components of the Julia constant.",
                 "Real", "Imaginary", "julia-real", "julia-imaginary",

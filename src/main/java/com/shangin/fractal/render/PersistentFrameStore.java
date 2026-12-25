@@ -90,8 +90,9 @@ public final class PersistentFrameStore implements AutoCloseable {
      * continue briefly past their escape, BLA tracks the error bound and skips no escape test
      * near the radius, decisions near the radius use the exact reference margin, and the
      * bound stays tracked up to 1e-6.
+     * Version 5: smooth values stay finite when the squared modulus of the escaped orbit overflows.
      */
-    static final int CALCULATION_VERSION = 4;
+    static final int CALCULATION_VERSION = 5;
 
     private static final byte[] MAGIC = "FLFRAME\0".getBytes(StandardCharsets.US_ASCII);
     static final String SUFFIX = ".frame";

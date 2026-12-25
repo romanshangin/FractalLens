@@ -40,6 +40,24 @@ public final class JourneyExport {
         AdaptivePngExportService.validateTarget(new RenderTarget(video.width(), video.height()), 76);
     }
 
+    /**
+     * Two renderable keyframes can still have an unrenderable camera position between them, for example
+     * at the critical point of Burning Ship Julia, or need a wider frame than the window they came from.
+     */
+    static void validatePrecision(JourneyVideo video, BooleanSupplier cancelled) {
+        for (int index = 0; index < video.frameCount(); index++) {
+            checkCancelled(cancelled);
+            var preset = video.fractalAt(index);
+            if (preset.supportsDeepZoom()) continue;
+            var viewport = video.sceneAt(index, cancelled).viewport();
+            if (!preset.hasSufficientDirectPrecision(viewport, video.width(), video.height())) {
+                throw new IllegalArgumentException("Frame " + (index + 1) + " of " + video.frameCount()
+                        + " exceeds the precision limit of " + preset
+                        + ". Use wider keyframes or a different camera path.");
+            }
+        }
+    }
+
     public static void export(JourneyVideo video, Path path, BooleanSupplier cancelled,
                               Consumer<VideoExportProgress> progress) throws IOException, InterruptedException {
         validateSize(video);
@@ -54,6 +72,7 @@ public final class JourneyExport {
         BooleanSupplier abort = () -> stop.get() || cancelled.getAsBoolean()
                 || coordinator.isInterrupted() || Thread.currentThread().isInterrupted();
         checkCancelled(abort);
+        validatePrecision(video, abort);
         String project = video.write();
         int count = video.frameCount();
         var target = new RenderTarget(video.width(), video.height());

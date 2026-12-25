@@ -5,7 +5,7 @@
 
 FractalLens is a desktop fractal explorer for macOS and Windows, built with
 Java 25 and JavaFX. It supports interactive exploration of Mandelbrot, Julia,
-Burning Ship, Tricorn, Multibrot and Newton basins, with deep zoom for Mandelbrot and
+Burning Ship, Burning Ship Julia, Tricorn, Multibrot and Newton basins, with deep zoom for Mandelbrot and
 Julia, customizable coloring, saved sessions, and PNG export.
 
 Rendering is CPU-based by default. Experimental Vulkan paths are available for
@@ -29,7 +29,7 @@ selected macOS workloads.
 
 ## Features
 
-- Explore Mandelbrot, Julia, cubic Multibrot, Burning Ship, Tricorn and Newton (z³ − 1) presets.
+- Explore Mandelbrot, Julia, cubic Multibrot, Burning Ship, Burning Ship Julia, Tricorn and Newton (z³ − 1) presets.
 - Explore deep Mandelbrot and Julia views.
 - Change palette presets, edit gradient stops, animate smooth coloring, and use
   histogram coloring or orbit traps. Choose render quality and antialiasing

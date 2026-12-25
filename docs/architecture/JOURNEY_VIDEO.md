@@ -13,7 +13,9 @@ Open replaces the draft after parsing. Save As writes a versioned JSON project
 * 2–256 full scenes, positive decimal seconds up to 3600 (9 fractional digits),
   1–50 fps, 16–8192 pixels per side subject to the CPU memory budget. Base and
   Antialiased use the standalone CPU PNG passes. Histogram normalization is
-  rejected. Unsupported precision fails the job.
+  rejected. Export checks every frame of a fractal without deep zoom against
+  its precision limit before writing anything: the camera path between two
+  valid keyframes can still cross it. Other unsupported precision fails the job.
 * Frame count N is seconds times fps rounded half up, minimum two. Require
   N at least the number of scenes K. Anchor i is round-half-up of
   i × (N − 1) / (K − 1). Every anchor uses the original scene verbatim.
@@ -46,6 +48,8 @@ finished. Reopen the same project and export to the same folder to resume.
 The GIF is always encoded from frame zero. The locked cache header holds the
 CPU journey algorithm version, adaptive AA revision and canonical project.
 Bump the algorithm version on any incompatible renderer or timeline change.
+Version 2 keeps smooth values finite when the squared modulus of an escaped
+orbit overflows; frames of version 1 are not reused and can be deleted.
 The filename hashes the header. Each record stores big-endian ARGB followed
 by SHA-256 over header, big-endian frame index and pixels. Missing, partial
 or corrupt records render again. Move an invalid header aside before retrying.

@@ -182,6 +182,33 @@
       "fractal": "NEWTON_CUBIC_V1",
       "viewport": {"centerReal": "0.3968502629920499", "centerImaginary": "0.6873648184993013", "scale": "0.08"},
       "coloring": {"palette": "ICE"}
+    },
+    {
+      "id": "burning-ship-julia-overview",
+      "name": "Folded Lace",
+      "description": "The whole Burning Ship Julia set, mirrored across both axes by the folding.",
+      "fractal": "BURNING_SHIP_JULIA",
+      "juliaParameters": {"real": -0.75, "imaginary": -1.1},
+      "viewport": {"centerReal": "0", "centerImaginary": "0", "scale": "2.6"},
+      "coloring": {"palette": "ICE"}
+    },
+    {
+      "id": "burning-ship-julia-upper-wreath",
+      "name": "Upper Wreath",
+      "description": "Rings of rings along the upper edge.",
+      "fractal": "BURNING_SHIP_JULIA",
+      "juliaParameters": {"real": -0.75, "imaginary": -1.1},
+      "viewport": {"centerReal": "0.8", "centerImaginary": "1", "scale": "0.4"},
+      "coloring": {"palette": "FIRE"}
+    },
+    {
+      "id": "burning-ship-julia-diamond-window",
+      "name": "Diamond Window",
+      "description": "An opening whose escape bands keep the straight creases of the folding.",
+      "fractal": "BURNING_SHIP_JULIA",
+      "juliaParameters": {"real": -0.75, "imaginary": -1.1},
+      "viewport": {"centerReal": "0.45", "centerImaginary": "0.35", "scale": "0.3"},
+      "coloring": {"palette": "COPPER"}
     }
   ]
 }

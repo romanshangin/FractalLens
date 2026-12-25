@@ -103,6 +103,15 @@ Decimal viewport values are strings so parsing never passes through binary
 floating point. Enum values use stable Java enum identifiers rather than
 display labels. Colors use `#AARRGGBB` strings.
 
+Version 2 also added the `BURNING_SHIP_JULIA` fractal and its own binary64
+constant, `burningShipJuliaParameters` (`real` and `imaginary`, default
+−0.75 − 1.1i), without schema change. It is independent of `juliaParameters`.
+The field is written for that fractal, or when the constant differs from the
+default, so other scenes keep their exact text. It is required to read a
+Burning Ship Julia scene. Elsewhere, missing → default. Earlier readers reject
+the fractal, and ignore the field in scenes of other fractals. The
+[formula contract](FRACTAL_DESTINATIONS.md#burning-ship-julia) defines the samples.
+
 The fixed Newton preset uses the versioned name `NEWTON_CUBIC_V1` in
 schema 2, bookmarks, remembered views and the formula cache key. No new
 mutable fields are needed. Older readers reject the unknown preset. Keep this
@@ -343,6 +352,10 @@ that session file; Surefire also points `XDG_CACHE_HOME` and `LOCALAPPDATA` into
   own histogram instead of keeping the source frame's mapping, so version 4 AA
   colors can differ from a recalculation; version 4 AA is discarded and
   recalculated while its frames stay valid.
+  `CALCULATION_VERSION` became 5 on 2026-12-24: smooth values stay finite when
+  the squared modulus of an escaped orbit overflows, for example with a Julia
+  constant of 1e200. Version 4 frames and their AA are discarded and
+  recalculated.
   `REFINEMENT_FORMAT_VERSION` became 2 on 2026-11-16, when the AA header gained
   its samples flag; version 1 AA files are discarded and their AA recalculated
   on the next visit, while their frames stay valid.

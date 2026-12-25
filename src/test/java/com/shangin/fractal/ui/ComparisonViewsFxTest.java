@@ -1199,6 +1199,38 @@ class ComparisonViewsFxTest {
         assertEquals(new JuliaParameters(0.285, 0.01), fx(right::sceneSnapshot).juliaParameters());
     }
 
+    @Test
+    void zoomingOutContinuesToAScaleThatTheLinkedViewCanRender() throws Exception {
+        FractalView left = views().getFirst();
+        FractalView right = open();
+        fx(() -> {
+            left.setFractal(FractalPreset.JULIA);
+            right.setFractal(FractalPreset.BURNING_SHIP_JULIA);
+            return null;
+        });
+        awaitIdle(left);
+        awaitIdle(right);
+        press(left);
+        setLinked(true);
+        awaitLinked(left, right);
+        int width = fx(() -> surface(right).renderWidth());
+        int height = fx(() -> surface(right).renderHeight());
+        // The widest view beside z = 0 that the direct-only follower can still render.
+        Viewport edge = java.util.stream.IntStream.range(0, 400)
+                .mapToObj(i -> new Viewport("0.00002", "0", Double.toString(1e-7 * Math.pow(1.05, i))))
+                .filter(view -> FractalPreset.BURNING_SHIP_JULIA.hasSufficientDirectPrecision(view, width, height)
+                        && !FractalPreset.BURNING_SHIP_JULIA.hasSufficientDirectPrecision(
+                                view.zoom(1.25), width, height))
+                .findFirst().orElseThrow();
+        fx(() -> { left.goTo(edge); return null; });
+        awaitLinked(left, right);
+        assertEquals(edge, fx(left::sceneSnapshot).viewport());
+        fx(() -> { left.zoom(false); return null; });
+        awaitLinked(left, right);
+        assertTrue(fx(() -> link().isSelected()));
+        assertTrue(fx(left::sceneSnapshot).viewport().scaleExact().compareTo(edge.scaleExact()) > 0);
+    }
+
     private javafx.scene.control.CheckMenuItem link() {
         return (javafx.scene.control.CheckMenuItem) item("View", MainMenuBar.LINK_NAVIGATION);
     }

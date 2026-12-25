@@ -86,6 +86,30 @@ public final class FractalCamera {
         return !mustRemainInDirectPrecision(Objects.requireNonNull(destination), renderWidth, renderHeight);
     }
 
+    /**
+     * Replaces a view that the direct backend cannot render. It zooms out around the center just
+     * enough, at most to the home scale; if the center itself is too far away for that scale, it
+     * returns to the home view, which is always renderable. A wider render grid can include
+     * coordinates that need more precision than the same view needed before, as can a scene
+     * restored in a wider window. Returns whether the view changed.
+     */
+    boolean moveToRenderable(int width, int height, int renderWidth, int renderHeight) {
+        if (canGoTo(viewport, renderWidth, renderHeight)) return false;
+        Viewport home = defaultViewport(width, height);
+        // Doubles cannot separate pixels below this scale, so the search never starts deeper.
+        BigDecimal scale = viewport.scaleExact().max(home.scaleExact().movePointLeft(18));
+        while (scale.compareTo(home.scaleExact()) < 0) {
+            scale = scale.multiply(ZOOM_OUT_FACTOR, viewport.mathContext()).min(home.scaleExact());
+            Viewport candidate = viewport.withCalculatedValues(viewport.center(), scale);
+            if (canGoTo(candidate, renderWidth, renderHeight)) {
+                viewport = candidate;
+                return true;
+            }
+        }
+        viewport = home;
+        return true;
+    }
+
     private enum Plane {
         PARAMETER, REFLECTED_PARAMETER, INITIAL_VALUE
     }
@@ -94,7 +118,7 @@ public final class FractalCamera {
         return switch (preset) {
             case MANDELBROT, MULTIBROT_CUBIC, TRICORN -> Plane.PARAMETER;
             case BURNING_SHIP -> Plane.REFLECTED_PARAMETER;
-            case JULIA, NEWTON_CUBIC_V1 -> Plane.INITIAL_VALUE;
+            case JULIA, NEWTON_CUBIC_V1, BURNING_SHIP_JULIA -> Plane.INITIAL_VALUE;
         };
     }
 
@@ -298,10 +322,7 @@ public final class FractalCamera {
             int renderHeight
     ) {
         return !preset.supportsDeepZoom()
-                && !candidate.hasSufficientPrecision(
-                renderWidth,
-                renderHeight,
-                preset.minimumUlpsPerPixel());
+                && !preset.hasSufficientDirectPrecision(candidate, renderWidth, renderHeight);
     }
 
     private void validateDimensions(

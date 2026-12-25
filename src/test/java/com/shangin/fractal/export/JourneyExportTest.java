@@ -83,6 +83,60 @@ class JourneyExportTest {
     }
 
     @Test
+    void interpolatesOnlyTheActiveBurningShipJuliaConstant() {
+        var a = FractalScene.create(FractalPreset.BURNING_SHIP_JULIA, PalettePreset.ICE)
+                .withActiveJuliaParameters(new JuliaParameters(0, 0));
+        var b = a.withActiveJuliaParameters(new JuliaParameters(1, -1));
+        var video = journey(a, b);
+        assertEquals(new JuliaParameters(0.5, -0.5), video.sceneAt(1).burningShipJuliaParameters());
+        assertEquals(a.juliaParameters(), video.sceneAt(1).juliaParameters());
+        assertEquals(video, JourneyVideo.read(video.write()));
+    }
+
+    @Test
+    void rejectsAnUnrenderableCameraPathBeforeWritingAnything() throws Exception {
+        var scene = FractalScene.create(FractalPreset.BURNING_SHIP_JULIA, PalettePreset.ICE);
+        var a = scene.withViewport(new Viewport("-0.0003", "0", "0.00012"));
+        var b = scene.withViewport(new Viewport("0.0003", "0", "0.00012"));
+        for (var end : List.of(a, b)) {
+            assertTrue(end.fractal().hasSufficientDirectPrecision(end.viewport(), 800, 600));
+        }
+        var video = new JourneyVideo(List.of(a, b), BigDecimal.ONE, 20, 800, 600, VideoRenderQuality.BASE);
+        var output = Files.writeString(folder.resolve("path.gif"), "old");
+        var failure = assertThrows(IllegalArgumentException.class,
+                () -> JourneyExport.export(video, output, () -> false, ignored -> fail("No frame may be rendered")));
+        assertTrue(failure.getMessage().matches("Frame \\d+ of 20 exceeds the precision limit of Burning Ship Julia\\..*"),
+                failure.getMessage());
+        assertEquals("old", Files.readString(output));
+        try (var files = Files.list(folder)) {
+            assertEquals(List.of(output), files.toList());
+        }
+        assertThrows(CancellationException.class,
+                () -> JourneyExport.export(video, output, () -> true, ignored -> {}));
+    }
+
+    @Test
+    void precisionCheckSkipsTheCameraOfDeepZoomFractals() {
+        var deep = first.withViewport(new Viewport("-0.75", "0", "1e-400"));
+        var direct = FractalScene.create(FractalPreset.BURNING_SHIP_JULIA, PalettePreset.ICE);
+        var mixed = new JourneyVideo(List.of(first, deep, direct, direct, last), BigDecimal.ONE,
+                20, 16, 16, VideoRenderQuality.BASE);
+        for (int i = 0; i < mixed.frameCount(); i++) {
+            assertEquals(mixed.sceneAt(i).fractal(), mixed.fractalAt(i), "Frame " + i);
+        }
+        assertThrows(IndexOutOfBoundsException.class, () -> mixed.fractalAt(20));
+
+        // Camera interpolation polls for cancellation too, so one poll per frame means it never ran.
+        var video = new JourneyVideo(List.of(first, deep), BigDecimal.ONE, 20, 16, 16, VideoRenderQuality.BASE);
+        var polls = new java.util.concurrent.atomic.AtomicInteger();
+        JourneyExport.validatePrecision(video, () -> { polls.incrementAndGet(); return false; });
+        assertEquals(video.frameCount(), polls.get());
+        polls.set(0);
+        video.sceneAt(1, () -> { polls.incrementAndGet(); return false; });
+        assertTrue(polls.get() > 0);
+    }
+
+    @Test
     void rejectsBadTimingDimensionsAndVersions() {
         assertThrows(IllegalArgumentException.class, () -> journey(first));
         assertThrows(IllegalArgumentException.class, () -> journey(first, last, first, last));
@@ -142,6 +196,19 @@ class JourneyExportTest {
         var path = Files.writeString(folder.resolve("existing.flj"), "original");
         assertThrows(IllegalArgumentException.class, () -> JourneyExport.save(video, path));
         assertEquals("original", Files.readString(path));
+    }
+
+    @Test
+    void framesOfTheFirstAlgorithmVersionAreNotReused() throws IOException {
+        var project = journey(first, last).write();
+        try (var cache = new JourneyFrames(folder.resolve("versioned.gif"), project, 256, 3, 0)) {
+            assertNull(cache.load(0));
+        }
+        // The header is hashed into the file name and every record checksum.
+        try (var files = Files.list(folder)) {
+            assertTrue(Files.readString(files.findFirst().orElseThrow()).startsWith("FractalLens CPU journey v2 "),
+                    "Version 1 frames can hold wrong colors of orbits whose squared modulus overflows");
+        }
     }
 
     @Test

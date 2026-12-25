@@ -41,6 +41,38 @@ class FractalCameraTest {
     }
 
     @Test
+    void anUnrenderableViewAlwaysMovesToARenderableOne() {
+        for (FractalPreset preset : FractalPreset.values()) {
+            if (preset.supportsDeepZoom()) continue;
+            for (String center : new String[]{"0", "0.00002", "-0.75", "185362", "1e12", "1e300"}) {
+                for (String scale : new String[]{"1e-300", "1e-14", "0.000025", "0.00012", "2.2", "2.6", "1e6"}) {
+                    for (int[] size : new int[][]{{1400, 1000}, {2000, 1000}, {300, 1600}, {5120, 2880}}) {
+                        var before = new Viewport(center, "0", scale);
+                        var camera = new FractalCamera(preset, before);
+                        camera.resize(size[0], size[1]);
+                        boolean renderable = camera.canGoTo(before, size[0], size[1]);
+                        String view = preset + " " + before + " " + size[0] + "x" + size[1];
+                        assertEquals(!renderable, camera.moveToRenderable(size[0], size[1], size[0], size[1]), view);
+                        if (renderable) assertEquals(before, camera.viewport(), view);
+                        assertTrue(camera.canGoTo(camera.viewport(), size[0], size[1]), view);
+                        assertFalse(camera.moveToRenderable(size[0], size[1], size[0], size[1]), view);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void aCenterTooFarForItsHomeScaleReturnsToTheHomeView() {
+        var camera = new FractalCamera(FractalPreset.BURNING_SHIP_JULIA, new Viewport("185362", "0", "2.2"));
+        camera.resize(1400, 1000);
+        assertFalse(camera.moveToRenderable(1400, 1000, 1400, 1000));
+        camera.resize(2000, 1000, 1000, 1000);
+        assertTrue(camera.moveToRenderable(2000, 1000, 2000, 1000));
+        assertTrue(camera.isDefaultView());
+    }
+
+    @Test
     void firstResizeShouldPreserveRestoredViewportExactly() {
         Viewport restored = new Viewport(
                 "-0.743643887037151000000000000000000000000000000000000000000001",

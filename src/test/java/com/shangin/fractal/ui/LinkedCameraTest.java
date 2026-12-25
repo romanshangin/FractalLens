@@ -22,7 +22,7 @@ class LinkedCameraTest {
     @EnumSource(FractalPreset.class)
     void onlyMatchingCoordinatePlanesCanLink(FractalPreset from) {
         var groups = Set.of(Set.of(MANDELBROT, MULTIBROT_CUBIC, TRICORN),
-                Set.of(BURNING_SHIP), Set.of(JULIA, NEWTON_CUBIC_V1));
+                Set.of(BURNING_SHIP), Set.of(JULIA, NEWTON_CUBIC_V1, BURNING_SHIP_JULIA));
         var source = new FractalCamera(from);
         var before = source.viewport();
         var proposed = before.zoom(new BigDecimal("0.25"));

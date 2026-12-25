@@ -19,6 +19,7 @@ import java.util.Set;
 public final class FractalSceneJson {
 
     public static final int CURRENT_SCHEMA_VERSION = 2;
+    private static final String BURNING_SHIP_JULIA_FIELD = "burningShipJuliaParameters";
     private static final int MAX_JSON_LENGTH = 1_048_576;
     private static final int MAX_PALETTE_STOPS = 4_096;
     /**
@@ -40,8 +41,16 @@ public final class FractalSceneJson {
                 .append("  \"juliaParameters\": {\"real\": ")
                 .append(number(scene.juliaParameters().real()))
                 .append(", \"imaginary\": ")
-                .append(number(scene.juliaParameters().imaginary())).append("},\n")
-                .append("  \"viewport\": {\n")
+                .append(number(scene.juliaParameters().imaginary())).append("},\n");
+        // Written only when it carries information, so other scenes keep their exact text.
+        if (scene.fractal() == FractalPreset.BURNING_SHIP_JULIA
+                || !scene.burningShipJuliaParameters().equals(JuliaParameters.BURNING_SHIP_DEFAULT)) {
+            json.append("  \"").append(BURNING_SHIP_JULIA_FIELD).append("\": {\"real\": ")
+                    .append(number(scene.burningShipJuliaParameters().real()))
+                    .append(", \"imaginary\": ")
+                    .append(number(scene.burningShipJuliaParameters().imaginary())).append("},\n");
+        }
+        json.append("  \"viewport\": {\n")
                 .append("    \"centerReal\": ").append(decimal(scene.viewport().center().real())).append(",\n")
                 .append("    \"centerImaginary\": ").append(decimal(scene.viewport().center().imaginary())).append(",\n")
                 .append("    \"scale\": ").append(decimal(scene.viewport().scaleExact())).append("\n")
@@ -130,7 +139,8 @@ public final class FractalSceneJson {
                 decimalNumber(required(coloringObject, "offset"), "offset"),
                 false,
                 OrbitTrap.NONE);
-        return new FractalScene(fractal, viewport, iterations, coloring, new AntialiasSettings());
+        return new FractalScene(fractal, viewport, iterations, coloring, new AntialiasSettings(),
+                new JuliaParameters(), burningShipJuliaParameters(root, fractal));
     }
 
     private static FractalScene readVersion2(Map<String, Object> root) {
@@ -189,12 +199,19 @@ public final class FractalSceneJson {
                         string(required(antialiasingObject, "renderMode"), "renderMode"), "renderMode"),
                 deepZoomRenderMode);
         JuliaParameters julia = root.containsKey("juliaParameters")
-                ? juliaParameters(root) : new JuliaParameters();
-        return new FractalScene(fractal, viewport, iterations, coloring, antialiasing, julia);
+                ? juliaParameters(root, "juliaParameters") : new JuliaParameters();
+        return new FractalScene(fractal, viewport, iterations, coloring, antialiasing, julia,
+                burningShipJuliaParameters(root, fractal));
     }
 
-    private static JuliaParameters juliaParameters(Map<String, Object> root) {
-        Map<String, Object> object = object(required(root, "juliaParameters"), "juliaParameters");
+    /** The constant may be absent only from scenes that do not show it. */
+    private static JuliaParameters burningShipJuliaParameters(Map<String, Object> root, FractalPreset fractal) {
+        return fractal == FractalPreset.BURNING_SHIP_JULIA || root.containsKey(BURNING_SHIP_JULIA_FIELD)
+                ? juliaParameters(root, BURNING_SHIP_JULIA_FIELD) : JuliaParameters.BURNING_SHIP_DEFAULT;
+    }
+
+    private static JuliaParameters juliaParameters(Map<String, Object> root, String field) {
+        Map<String, Object> object = object(required(root, field), field);
         return new JuliaParameters(
                 decimalNumber(required(object, "real"), "julia real"),
                 decimalNumber(required(object, "imaginary"), "julia imaginary"));

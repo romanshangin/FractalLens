@@ -66,6 +66,21 @@ The separate [comparison workload](../../benchmarks/COMPARISON_CHECK_RESULTS.md)
 measured memory, worker counts and gesture latency under load on the
 development Mac. [COMPARE-CHECK](COMPLETED.md#comparison-acceptance-on-macos) is complete there.
 
+## Burning Ship Julia
+
+Direct CPU preset with its own editable constant. See the
+[formula and navigation contract](../architecture/FRACTAL_DESTINATIONS.md#burning-ship-julia)
+and the [shared 2D criteria](BACKLOG.md#61-additional-2d-fractals).
+
+- [ ] **Development Mac.** At a realistic window size check the home view and
+  the three destinations, pan, zoom to the precision limit and Reset View.
+  Edit the constant, including invalid input, Reset to Defaults, Escape and
+  Cancel, then Undo, save and restore the scene. Check palettes, histogram,
+  orbit traps, antialiasing modes and PNG output, and that Explore Julia
+  Parameters and Julia GPU stay disabled.
+- [ ] **Windows.** Repeat the checks with JavaFX controls.
+- [ ] **Linux.** Repeat the checks in a graphical desktop session.
+
 ## Journey video export
 
 **JOURNEY.** [Mac results and reproduction steps](COMPLETED.md#journey-video-on-macos)

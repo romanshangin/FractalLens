@@ -1,6 +1,8 @@
 package com.shangin.fractal.render;
 
 import com.shangin.fractal.coloring.OrbitTrap;
+import com.shangin.fractal.formula.BurningShipJuliaFormula;
+import com.shangin.fractal.formula.JuliaFormula;
 import com.shangin.fractal.formula.FractalFormula;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.formula.NewtonFormula;
@@ -47,6 +49,8 @@ public final class FormulaDefinition {
         Objects.requireNonNull(preset);
         Map<String, Double> parameters = switch (preset) {
             case JULIA -> Map.of("cReal", -0.8, "cImaginary", 0.156);
+            case BURNING_SHIP_JULIA -> Map.of("cReal", BurningShipJuliaFormula.DEFAULT_REAL,
+                    "cImaginary", BurningShipJuliaFormula.DEFAULT_IMAGINARY);
             case MULTIBROT_CUBIC -> Map.of("power", 3.0);
             case NEWTON_CUBIC_V1 -> switch (orbitTrap) {
                 case CROSS, UNIT_CIRCLE -> Map.of("trapRootRadius", NewtonFormula.TRAP_ROOT_RADIUS);
@@ -61,15 +65,16 @@ public final class FormulaDefinition {
 
     public static FormulaDefinition forScene(FractalScene scene) {
         Objects.requireNonNull(scene);
-        if (scene.fractal() != FractalPreset.JULIA) {
+        if (!scene.fractal().usesJuliaParameters()) {
             return forPreset(scene.fractal(), scene.coloring().orbitTrap());
         }
-        double real = scene.juliaParameters().real();
-        double imaginary = scene.juliaParameters().imaginary();
+        double real = scene.activeJuliaParameters().real();
+        double imaginary = scene.activeJuliaParameters().imaginary();
         return new FormulaDefinition(
                 scene.fractal().name(), scene.fractal(), scene.coloring().orbitTrap(),
                 Map.of("cReal", real, "cImaginary", imaginary),
-                () -> new com.shangin.fractal.formula.JuliaFormula(real, imaginary),
+                () -> scene.fractal() == FractalPreset.BURNING_SHIP_JULIA
+                        ? new BurningShipJuliaFormula(real, imaginary) : new JuliaFormula(real, imaginary),
                 scene.fractal());
     }
 

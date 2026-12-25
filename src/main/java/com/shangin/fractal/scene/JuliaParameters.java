@@ -1,11 +1,16 @@
 package com.shangin.fractal.scene;
 
+import com.shangin.fractal.formula.BurningShipJuliaFormula;
+import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.math.PreciseComplex;
 
 import java.util.Objects;
 
 /** Immutable Julia constant edited as part of a reproducible scene. */
 public record JuliaParameters(double real, double imaginary) {
+    public static final JuliaParameters BURNING_SHIP_DEFAULT = new JuliaParameters(
+            BurningShipJuliaFormula.DEFAULT_REAL, BurningShipJuliaFormula.DEFAULT_IMAGINARY);
+
     public JuliaParameters {
         if (!Double.isFinite(real) || !Double.isFinite(imaginary)) {
             throw new IllegalArgumentException("Julia parameters must be finite");
@@ -14,6 +19,11 @@ public record JuliaParameters(double real, double imaginary) {
 
     public JuliaParameters() {
         this(-0.8, 0.156);
+    }
+
+    /** The constant that a Julia-family preset starts with and resets to. */
+    public static JuliaParameters defaultFor(FractalPreset preset) {
+        return preset == FractalPreset.BURNING_SHIP_JULIA ? BURNING_SHIP_DEFAULT : new JuliaParameters();
     }
 
     /**

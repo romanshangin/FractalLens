@@ -172,7 +172,7 @@ The native JavaFX regression checks can be run with
 | File | Export PNG… (⌘⇧E), Journey Video…; on Windows/Linux, or without the AppKit bridge, also Settings… (Ctrl+, / ⌘,); on Windows/Linux also Quit (Ctrl+Q) |
 | Edit | Standard text editing commands for focused text fields |
 | View | Zoom In (⌘+, also ⌘=), Zoom Out (⌘−), Reset View (⌘0), Go to Coordinates… (⌘L), Open Second View, Close Active View, Link Navigation, Copy Scene Preset (⌘⇧C), Apply Scene Preset from Clipboard (⌘⇧V), Enter/Exit Full Screen (⌃⌘F) |
-| Fractal | Mandelbrot, Julia, Multibrot, Burning Ship, Tricorn, Newton (z³ − 1) |
+| Fractal | Mandelbrot, Julia, Multibrot, Burning Ship, Tricorn, Newton (z³ − 1), Burning Ship Julia |
 | Go to | Interesting Places… (⌘⇧G), then the curated views of the current fractal |
 | Color | Palette presets, Edit Palette… (⌘⇧P), Orbit Trap, Histogram Coloring, Animate Palette, Reset Colors to Defaults |
 | Render | Edit Julia Parameters…, Julia GPU |
@@ -213,7 +213,8 @@ the frame under the new one either. Rendered frames are not saved across launche
 Settings… is available at any time, including while a frame renders; applying
 changed iterations or a changed render mode restarts the render, while the
 Navigation choice never does. Iteration settings are edited in Settings… for every
-fractal. Edit Julia Parameters is enabled only for Julia when rendering is idle. See
+fractal. Edit Julia Parameters is enabled for Julia and Burning Ship Julia when rendering
+is idle. Each keeps its own constant. See
 [Render settings (P2.6)](#render-settings-p26).
 
 ### Second view
@@ -264,8 +265,8 @@ view opens. Turning it on moves the inactive view to the center and pixel spacin
 one. Pan and zoom in either view then move both, during the gesture too. Only the location is
 shared: fractal, Julia constant, palette, iterations and quality stay separate.
 
-- Mandelbrot, Multibrot (z³) and Tricorn can be linked with each other, and Julia with Newton.
-  Burning Ship links only with itself. For another pair, or a place that the other view cannot
+- Mandelbrot, Multibrot (z³) and Tricorn can be linked with each other, as can Julia, Newton and
+  Burning Ship Julia. Burning Ship links only with itself. For another pair, or a place that the other view cannot
   show, a message explains it and nothing changes.
 - A move happens in both views or in neither. A gesture stops at the precision limit of either
   view, or where its coloring cannot be rendered: deep Mandelbrot zoom has no orbit traps. A Go to destination beyond it is refused with a message, and Go to Coordinates marks
@@ -1177,8 +1178,8 @@ semantic colors, asynchronous completion and owner-closure disposal. The
 editors retain separate value types, defaults and validation rules.
 
 Julia's Real and Imaginary fields start with the current scene constant.
-Reset to Defaults changes both drafts to `-0.8` and `0.156` without applying
-or closing. The AppKit sheet and JavaFX fallback use the same finite-double
+Reset to Defaults changes both drafts to `-0.8` and `0.156`, or to `-0.75` and
+`-1.1` for Burning Ship Julia, without applying or closing. The AppKit sheet and JavaFX fallback use the same finite-double
 input rules. Apply validates both components before atomically updating the
 scene on the JavaFX thread. Empty,
 malformed, NaN, infinite and overflowing values keep the sheet open with an

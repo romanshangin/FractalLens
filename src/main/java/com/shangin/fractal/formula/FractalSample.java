@@ -45,9 +45,18 @@ public record FractalSample(
         if (!escaped) {
             return iterations;
         }
-        double modulus = Math.sqrt(zr * zr + zi * zi);
+        double squaredModulus = zr * zr + zi * zi;
+        double logModulus = Double.isInfinite(squaredModulus)
+                ? logLargeModulus() : Math.log(Math.sqrt(squaredModulus));
 
         return iterations + 1.0
-                - Math.log(Math.log(modulus)) / Math.log(smoothingPower);
+                - Math.log(logModulus) / Math.log(smoothingPower);
+    }
+
+    /** Finite even when the squared modulus, or the orbit itself, leaves the binary64 range. */
+    private double logLargeModulus() {
+        double real = Math.min(Math.abs(zr), Double.MAX_VALUE);
+        double imaginary = Math.min(Math.abs(zi), Double.MAX_VALUE);
+        return Math.log(Math.hypot(real * 0.5, imaginary * 0.5)) + Math.log(2.0);
     }
 }

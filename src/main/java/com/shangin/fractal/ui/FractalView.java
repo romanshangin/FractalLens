@@ -583,9 +583,10 @@ public class FractalView extends StackPane {
         }
         double centerX = (width - 1) / 2.0;
         double centerY = (height - 1) / 2.0;
-        boolean changed = moveCamera(() -> in
-                ? camera.zoomIn(centerX, centerY, width, height, renderWidth, renderHeight)
-                : camera.zoomOut(centerX, centerY, width, height));
+        boolean changed = in
+                ? moveCamera(() -> camera.zoomIn(centerX, centerY, width, height, renderWidth, renderHeight))
+                : zoomOutCamera(() -> camera.zoomOut(centerX, centerY, width, height),
+                        centerX, centerY, width, height);
         if (changed) {
             resetPriority();
             cameraChanged();
@@ -841,8 +842,8 @@ public class FractalView extends StackPane {
 
     void setJuliaParameters(JuliaParameters parameters) {
         dismissContextMenu();
-        changeScene(scene.withJuliaParameters(parameters));
-        if (scene.fractal() == FractalPreset.JULIA) {
+        changeScene(scene.withActiveJuliaParameters(parameters));
+        if (scene.fractal().usesJuliaParameters()) {
             renderController.cancelCurrent();
             fractalSurface.invalidateRefinement();
             recalculate();
@@ -1167,9 +1168,10 @@ public class FractalView extends StackPane {
                 return;
             }
 
-            boolean changed = moveCamera(() -> deltaY > 0
-                    ? camera.zoomIn(x, y, logicalWidth, logicalHeight, renderWidth, renderHeight)
-                    : camera.zoomOut(x, y, logicalWidth, logicalHeight));
+            boolean changed = deltaY > 0
+                    ? moveCamera(() -> camera.zoomIn(x, y, logicalWidth, logicalHeight, renderWidth, renderHeight))
+                    : zoomOutCamera(() -> camera.zoomOut(x, y, logicalWidth, logicalHeight),
+                            x, y, logicalWidth, logicalHeight);
 
             if (!changed) {
                 event.consume();
@@ -1262,7 +1264,7 @@ public class FractalView extends StackPane {
                 return;
             }
 
-            boolean changed = moveCamera(() -> camera.zoomBy(
+            BooleanSupplier pinch = () -> camera.zoomBy(
                     event.getX(),
                     event.getY(),
                     1.0 / zoomFactor,
@@ -1270,7 +1272,9 @@ public class FractalView extends StackPane {
                     logicalHeight,
                     renderWidth,
                     renderHeight
-            ));
+            );
+            boolean changed = zoomFactor >= 1.0 ? moveCamera(pinch)
+                    : zoomOutCamera(pinch, event.getX(), event.getY(), logicalWidth, logicalHeight);
 
             if (changed) {
                 renderPriority = new RenderPriority(
@@ -1431,6 +1435,10 @@ public class FractalView extends StackPane {
             return;
         }
 
+        boolean adjusted = camera.moveToRenderable(logicalWidth, logicalHeight, renderWidth, renderHeight);
+        // The preview on screen may still show the view that cannot be rendered.
+        if (adjusted) fractalSurface.showPreview(camera.viewport());
+
         Viewport defaultViewport =
                 camera.defaultViewport(
                         logicalWidth,
@@ -1449,7 +1457,7 @@ public class FractalView extends StackPane {
             // Replacing a failed preview with its exact frame is not a retry of playback.
             if (!settlingExplorer || !juliaExplorer.isPaused()) juliaExplorer.setPreviewSupported(supported);
         }
-        if (resizingScene) history.replaceCurrent(scene);
+        if (resizingScene || restoringScene && adjusted) history.replaceCurrent(scene);
         else if (!restoringScene && !continuousGesture) history.record(scene);
         sceneChangedHandler.accept(scene);
         viewportChangedHandler.accept(scene.viewport());
@@ -1523,13 +1531,44 @@ public class FractalView extends StackPane {
         return false;
     }
 
-    /** Applies a camera change unless a linked view cannot follow it; then nothing changes. */
+    /** Applies a camera change unless this or a linked view cannot show it; then nothing changes. */
     private boolean moveCamera(BooleanSupplier change) {
         Viewport before = camera.viewport();
         if (!change.getAsBoolean()) return false;
-        if (linkAccepts(camera.viewport())) return true;
+        if (staysRenderable(before, camera.viewport()) && linkAccepts(camera.viewport())) return true;
         camera.moveTo(before);
         return false;
+    }
+
+    /**
+     * Zooming out can bring in coordinates that need more precision, for example the critical point
+     * of Burning Ship Julia. Refusing that step would trap the view, so it continues around the same
+     * point to the first scale that this and a linked view can render.
+     */
+    private boolean zoomOutCamera(BooleanSupplier step, double x, double y, int width, int height) {
+        // Only the active linked view navigates; another scale would not make the other one eligible.
+        boolean canContinue = linkAccepts(camera.viewport());
+        return moveCamera(() -> {
+            if (!step.getAsBoolean()) return false;
+            while (canContinue && !canShow(camera.viewport()) && camera.zoomOut(x, y, width, height)) {
+                // Each step ends at a wider view, at most the home view.
+            }
+            return true;
+        });
+    }
+
+    private boolean canShow(Viewport viewport) {
+        return camera.canGoTo(viewport, renderGridWidth(), renderGridHeight()) && linkAccepts(viewport);
+    }
+
+    /**
+     * A pan keeps the scale but can still leave the direct precision range, for example toward
+     * the critical point of Burning Ship Julia. A view already outside it may still move.
+     */
+    private boolean staysRenderable(Viewport before, Viewport after) {
+        int width = renderGridWidth();
+        int height = renderGridHeight();
+        return camera.canGoTo(after, width, height) || !camera.canGoTo(before, width, height);
     }
 
     private void snapToRenderGrid(Viewport reference) {

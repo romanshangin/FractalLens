@@ -15,6 +15,7 @@ import com.shangin.fractal.scene.IterationSettings;
 import com.shangin.fractal.scene.JuliaParameters;
 import com.shangin.fractal.scene.WidePreviewSettings;
 import com.shangin.fractal.formula.JuliaFormula;
+import com.shangin.fractal.formula.BurningShipJuliaFormula;
 import com.shangin.fractal.render.FractalCalculator;
 import com.shangin.fractal.math.PreciseComplex;
 import com.shangin.fractal.math.Viewport;
@@ -1539,9 +1540,10 @@ class MainMenuBarFxTest {
         });
     }
 
-    @Test
-    void juliaMenuAppliesBothParametersToTheCompletedFrame() throws Exception {
-        fx(() -> { command("Fractal", "Julia").fire(); return null; });
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = FractalPreset.class, names = {"JULIA", "BURNING_SHIP_JULIA"})
+    void juliaMenuAppliesBothParametersToTheCompletedFrame(FractalPreset preset) throws Exception {
+        fx(() -> { command("Fractal", preset.toString()).fire(); return null; });
         await(() -> !command("Render", "Edit Julia Parameters…").isDisable());
         FractalScene initial = fx(view::sceneSnapshot);
         CompletableFuture<Void> action = openEditor("Edit Julia Parameters…");
@@ -1556,8 +1558,8 @@ class MainMenuBarFxTest {
                 settingsCommand().fire();
                 assertNull(AppKitParameterProbe.settingsSheet(menuBar));
                 assertTrue(sheet.isOpen());
-                assertEquals(Double.toString(initial.juliaParameters().real()), AppKitParameterProbe.text(sheet, "first"));
-                assertEquals(Double.toString(initial.juliaParameters().imaginary()), AppKitParameterProbe.text(sheet, "second"));
+                assertEquals(Double.toString(initial.activeJuliaParameters().real()), AppKitParameterProbe.text(sheet, "first"));
+                assertEquals(Double.toString(initial.activeJuliaParameters().imaginary()), AppKitParameterProbe.text(sheet, "second"));
                 AppKitParameterProbe.text(sheet, "first", "-0.4");
                 AppKitParameterProbe.text(sheet, "second", "0.6");
                 assertEquals(initial, view.sceneSnapshot());
@@ -1576,12 +1578,14 @@ class MainMenuBarFxTest {
             action.get(10, TimeUnit.SECONDS);
         }
         await(() -> surface().completedRender() != null
-                && surface().completedRender().scene().juliaParameters().equals(expected)
+                && surface().completedRender().scene().activeJuliaParameters().equals(expected)
                 && !command("Render", "Edit Julia Parameters…").isDisable());
         var completed = fx(() -> surface().completedRender());
-        assertEquals(initial.withJuliaParameters(expected), fx(view::sceneSnapshot));
+        assertEquals(initial.withActiveJuliaParameters(expected), fx(view::sceneSnapshot));
         var frame = completed.frame();
-        var reference = new FractalCalculator(new JuliaFormula(expected.real(), expected.imaginary()))
+        var reference = new FractalCalculator(preset == FractalPreset.JULIA
+                ? new JuliaFormula(expected.real(), expected.imaginary())
+                : new BurningShipJuliaFormula(expected.real(), expected.imaginary()))
                 .calculate(frame.request().width(), frame.request().height(),
                         frame.renderGrid(), frame.request().maxIterations());
         for (int index = 0; index < reference.size(); index++) {
