@@ -41,8 +41,10 @@ open. Release CI and packaging apply to the reviewed release candidate.
   [UX-16](docs/roadmap/COMPLETED.md#julia-export-estimates-on-macos)
   and [editor integration](docs/roadmap/COMPLETED.md#julia-editor-integration-on-macos)
   passed. No mismatched reference frames or overwritten files on cancellation.
-- [ ] **M3.** All [comparison stages](#comparison-mode) passed within the
-  recorded resource and latency limits.
+- [x] **M3 on the development Mac.** All [comparison stages](#comparison-mode)
+  passed within the [recorded limits](benchmarks/COMPARISON_CHECK_RESULTS.md)
+  on one display. Closed on 2026-12-24. Latency and memory runs preceded the
+  resize fix in `af51144` and were not repeated.
 - [ ] **M4.** Record a decision for each [2D family](docs/roadmap/BACKLOG.md#61-additional-2d-fractals).
   Every included family passes its sample, frame, persistence and UI checks.
   Keep deferred families open.
@@ -74,8 +76,6 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| COMPARE-LINK | M3 | Normal | Implemented | - | [Navigation](#linked-navigation) — review and accept View > Link Navigation on the development Mac. |
-| COMPARE-CHECK | M3 | Normal | Planned | COMPARE-LINK | [Comparison acceptance](#comparison-acceptance) — verify both canvases under concurrent load. |
 | FRACTALS-2D | M4 | Later | Planned | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — start with Burning Ship Julia, then Nova and Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
 | PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
 | FRACTALS-3D | M6 | Later | Planned | - | [3D families](docs/roadmap/BACKLOG.md#62-3d-fractals) — define the camera and rendering contract before Mandelbulb or Mandelbox. |
@@ -124,55 +124,10 @@ baseline for each experiment. P0.3 needs no repeat. Keep GPU research in order
 
 ### Comparison mode
 
-#### Comparison budget
-
-The [workload, control and limits](benchmarks/COMPARISON_BUDGET.md) are set for the
-development Mac. The stages below must meet its [limits](benchmarks/COMPARISON_BUDGET.md#limits)
-and [admission and refusal rules](benchmarks/COMPARISON_BUDGET.md#admission).
-See the [completed checks](docs/roadmap/COMPLETED.md#comparison-budget-on-macos).
-
-#### Independent views
-
-Accepted on the development Mac with one display. See the
-[completed checks](docs/roadmap/COMPLETED.md#independent-views-on-macos),
-the [UI contract](docs/platform/MACOS_UI.md#second-view) and the
-[pending hardware checks](docs/roadmap/ACCEPTANCE.md#comparison-view-pausing).
-
-#### Linked navigation
-
-**View > Link Navigation** is implemented and awaits acceptance. The
-[UI contract](docs/platform/MACOS_UI.md#linked-navigation) defines gestures,
-Undo/Redo, pausing, closing and when linking ends.
-The camera model supports pairs within each group, including the same preset.
-
-| Pixel represents | Compatible presets |
-| --- | --- |
-| Parameter `c` | Mandelbrot, cubic Multibrot, Tricorn |
-| Parameter with reflected imaginary input | Burning Ship only |
-| Initial value `z0` | Julia (any fixed constant), cubic Newton |
-
-Use the proposed source center unchanged. For physical render heights
-`Hs` and `Ht`, the target scale is `sourceScale × (Ht − 1) / (Hs − 1)`.
-Round once in the source viewport's decimal context. Output scaling is
-already included in the render dimensions. Width changes horizontal
-coverage, and even dimensions place the center between samples.
-Preflight both grids with the camera precision rules before changing
-either view or recording history. Refuse cross-group moves and unreachable
-destinations without clamping. Only the viewport transfers.
-
-- [ ] Document supported pairs and map center and pixel spacing across
-  unequal sizes and scales. Test decimal coordinates at deep zoom.
-  Reject incompatible pairs without changing either camera or history.
-- [ ] Make linking explicit. Pan and zoom from either side without feedback
-  loops. Check mapped coordinates and define undo/redo for linked moves.
-  Unlink and verify that subsequent navigation affects one view only.
-
-#### Comparison acceptance
-
-- [ ] In independent and linked modes, resize, switch active views and
-  close either side mid-render. Inspect both canvases for stale or mixed
-  pixels and compare completed CPU frames with standalone renders.
-- [ ] Repeat the control workload with both sides rendering. Report p95
-  gesture-to-visible latency per view and combined peak workers and memory.
-  Require all recorded limits to hold and workers to drain after close.
-  Resize while both render and check the memory allowance per pixel.
+Accepted on the development Mac with one display. See the completed
+[budget](docs/roadmap/COMPLETED.md#comparison-budget-on-macos),
+[independent views](docs/roadmap/COMPLETED.md#independent-views-on-macos),
+[linked navigation](docs/roadmap/COMPLETED.md#linked-navigation-on-macos) and
+[acceptance under load](docs/roadmap/COMPLETED.md#comparison-acceptance-on-macos).
+Mixed-scale displays, Windows and Linux
+[stay open](docs/roadmap/ACCEPTANCE.md#comparison-view-pausing).

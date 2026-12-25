@@ -49,10 +49,22 @@ tests ran in both configurations.
 - [ ] **Windows.** Repeat the single-display scenario in a graphical session
   with JavaFX controls and check the pause screen at fractional scale.
 - [ ] **Linux.** Repeat the same scenario in a graphical desktop session.
+- [ ] **Linked navigation elsewhere.** On mixed-scale Mac displays, Windows
+  and Linux, pan and zoom [linked views](COMPLETED.md#linked-navigation-on-macos)
+  from either side with physical input. Check that both show the same place.
+- [ ] **COMPARE-CHECK elsewhere.** On mixed-scale Mac displays, Windows and
+  Linux, repeat the [comparison workload](../../benchmarks/COMPARISON_BUDGET.md#workload)
+  with both sides rendering. Measure a single-view control on the same machine
+  in the same campaign. Record latency per view, peak workers and memory
+  against [limits](../../benchmarks/COMPARISON_BUDGET.md#limits) set for that
+  machine. Check that workers drain after close and measure memory per pixel
+  during resize. In independent and linked modes, resize, switch and close
+  either side mid-render. Compare completed CPU frames with standalone
+  renders and inspect both canvases for transient stale or mixed pixels.
 
-The [comparison workload](../../ROADMAP.md#comparison-acceptance) remains
-open under **COMPARE-CHECK** after **COMPARE-LINK**. The pause checks do
-not measure peak memory, worker counts or gesture latency under load.
+The separate [comparison workload](../../benchmarks/COMPARISON_CHECK_RESULTS.md)
+measured memory, worker counts and gesture latency under load on the
+development Mac. [COMPARE-CHECK](COMPLETED.md#comparison-acceptance-on-macos) is complete there.
 
 ## Journey video export
 

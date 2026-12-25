@@ -3,8 +3,8 @@
 Protocol, single-view control and numeric limits for the
 [comparison mode](../ROADMAP.md#comparison-mode). The main window can show a
 [second independent view](../docs/platform/MACOS_UI.md#second-view) on the
-[shared worker and cache budget](#shared-budget). Its acceptance against the limits
-and linked navigation are open.
+[shared worker and cache budget](#shared-budget). The [concurrent workload results](COMPARISON_CHECK_RESULTS.md) cover the development
+Mac. Checks on [other displays and hosts](../docs/roadmap/ACCEPTANCE.md#comparison-view-pausing) remain open.
 
 ## Workload
 
@@ -179,7 +179,7 @@ before and after each process, in one campaign with its own controls. The build 
 with the shared budget added, before review changed how caches shrink and how finished
 coloring leaves the queue. This is a short check: only 860×960, one timing process of
 seven trials per configuration, so p95 is the slowest trial. It does not replace the
-[comparison acceptance](../ROADMAP.md#comparison-acceptance).
+[comparison acceptance](../docs/roadmap/COMPLETED.md#comparison-acceptance-on-macos).
 
 | Pair | View | Step | Target alone | Target together | Complete alone | Complete together |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
@@ -242,7 +242,7 @@ configuration, only at 860×960, so each value is the p95 (slowest) of 14 trials
   memory. First visible change stayed below 9.8 ms. Workers exited within 16 ms of close.
 
 This is a short check and does not replace the
-[comparison acceptance](../ROADMAP.md#comparison-acceptance).
+[comparison acceptance](../docs/roadmap/COMPLETED.md#comparison-acceptance-on-macos).
 
 ## Limits
 

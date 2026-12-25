@@ -405,7 +405,60 @@ In the running app with the AppKit menu bar, opening the second view, switching 
 active view, Page Up, palette, Undo and closing a view affected only the active view.
 This check preceded the history fix, which only the automated tests cover.
 Dark appearance only. Peak memory, worker counts and gesture latency with both views
-rendering belong to [comparison acceptance](../../ROADMAP.md#comparison-acceptance).
+rendering belong to [comparison acceptance](#comparison-acceptance-on-macos).
+
+### Linked navigation on macOS
+
+**COMPARE-LINK.** Accepted on the development Mac on 2026-12-24 with one display.
+The [UI contract](../platform/MACOS_UI.md#linked-navigation) defines gestures,
+Undo/Redo, pausing, closing and when linking ends.
+The camera model supports pairs within each group, including the same preset.
+
+| Pixel represents | Compatible presets |
+| --- | --- |
+| Parameter `c` | Mandelbrot, cubic Multibrot, Tricorn |
+| Parameter with reflected imaginary input | Burning Ship only |
+| Initial value `z0` | Julia (any fixed constant), cubic Newton |
+
+Use the proposed source center unchanged. For physical render heights
+`Hs` and `Ht`, the target scale is `sourceScale × (Ht − 1) / (Hs − 1)`.
+Round once in the source viewport's decimal context. Output scaling is
+already included in the render dimensions. Width changes horizontal
+coverage, and even dimensions place the center between samples.
+Preflight both grids with the camera precision rules before changing
+either view or recording history. Refuse cross-group moves and unreachable
+destinations without clamping. Only the viewport transfers.
+
+- [x] Document supported pairs and map center and pixel spacing across
+  unequal sizes and scales. Test decimal coordinates at deep zoom.
+  Reject incompatible pairs without changing either camera or history.
+- [x] Make linking explicit. Pan and zoom from either side without feedback
+  loops. Check mapped coordinates and define undo/redo for linked moves.
+  Unlink and verify that subsequent navigation affects one view only.
+- [x] Pan and zoom linked views from either side with a real trackpad and
+  mouse wheel, including scroll momentum.
+
+`LinkedCameraTest` and `ComparisonViewsFxTest` cover the first two items.
+The third is an owner check in the running app on 2026-12-24: both views moved
+together without stutter, and leftover momentum in one view did not move them
+after the other took over. The owner reported no problems. This is an
+observation, not a controlled trial.
+[Other displays and hosts](ACCEPTANCE.md#comparison-view-pausing) stay open.
+
+### Comparison acceptance on macOS
+
+**COMPARE-CHECK.** Accepted on the development Mac on 2026-12-24 for CPU
+rendering on one display. [Results and scope](../../benchmarks/COMPARISON_CHECK_RESULTS.md).
+
+- [x] In independent and linked modes, resize, switch active views and
+  close either side mid-render. Compare completed CPU frames with
+  standalone renders.
+- [x] Inspect both canvases visually for transient stale or mixed pixels
+  during the same operations in both modes.
+- [x] Repeat the control workload with both sides rendering. Report p95
+  gesture-to-visible latency per view and combined peak workers and memory.
+  Require all recorded limits to hold and workers to drain after close.
+  Resize while both render and check the memory allowance per pixel.
 
 ### Implemented exploration features and evidence
 
