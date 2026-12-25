@@ -1550,8 +1550,10 @@ public class FractalView extends StackPane {
         boolean canContinue = linkAccepts(camera.viewport());
         return moveCamera(() -> {
             if (!step.getAsBoolean()) return false;
-            while (canContinue && !canShow(camera.viewport()) && camera.zoomOut(x, y, width, height)) {
-                // Each step ends at a wider view, at most the home view.
+            // Each step ends at a wider view, at most the home view.
+            boolean widened = true;
+            while (widened && canContinue && !canShow(camera.viewport())) {
+                widened = camera.zoomOut(x, y, width, height);
             }
             return true;
         });
