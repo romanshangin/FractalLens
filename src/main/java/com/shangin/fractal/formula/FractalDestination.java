@@ -32,6 +32,10 @@ public record FractalDestination(String name, Viewport viewport) {
                     point("Central Junction", "0", "0", "0.8"),
                     point("Western Junction", "-0.7937005259840997", "0", "0.25"),
                     point("Upper Junction", "0.3968502629920499", "0.6873648184993013", "0.08"));
+            case BURNING_SHIP_JULIA -> List.of(
+                    point("Central Cross", "0", "0", "0.6"),
+                    point("Upper Wreath", "0.8", "1", "0.4"),
+                    point("Diamond Window", "0.45", "0.35", "0.3"));
             case TRICORN -> List.of(
                     point("Western Branch", "-1.25", "0", "0.625"),
                     point("Western Miniature", "-1.756", "0", "0.1"),

@@ -135,7 +135,7 @@ class SceneGalleryTest {
         assertEquals(12, catalog.problems().size(), catalog.problems().toString());
         assertTrue(catalog.problems().getFirst().startsWith("Entry 2: Duplicate id"), catalog.problems().getFirst());
         assertTrue(catalog.problems().stream().anyMatch(problem -> problem.contains("Unknown entry field: zoom")));
-        assertTrue(catalog.problems().stream().anyMatch(problem -> problem.contains("only to JULIA")));
+        assertTrue(catalog.problems().stream().anyMatch(problem -> problem.contains("only to Julia-family")));
     }
 
     @Test

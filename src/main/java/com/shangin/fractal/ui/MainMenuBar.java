@@ -8,6 +8,7 @@ import com.shangin.fractal.config.JuliaClickSpeed;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.formula.FractalDestination;
 import com.shangin.fractal.scene.FractalScene;
+import com.shangin.fractal.scene.JuliaParameters;
 import com.shangin.fractal.scene.WidePreviewSettings;
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
@@ -387,8 +388,11 @@ final class MainMenuBar extends MenuBar {
         export.setDisable(!exporting && !fractalView.canExportPng());
         animation.setDisable(rendering || histogram.isSelected() || orbitTrap != OrbitTrap.NONE);
         render.getItems().stream()
-                .filter(item -> "Edit Julia Parameters…".equals(item.getText()) || JuliaExplorer.TITLE.equals(item.getText()))
+                .filter(item -> JuliaExplorer.TITLE.equals(item.getText()))
                 .forEach(item -> item.setDisable(rendering || currentFractal != FractalPreset.JULIA));
+        render.getItems().stream()
+                .filter(item -> "Edit Julia Parameters…".equals(item.getText()))
+                .forEach(item -> item.setDisable(rendering || !currentFractal.usesJuliaParameters()));
         // A mode switch, not a scene edit: available whenever Julia is shown and the GPU works.
         juliaGpu.setDisable(currentFractal != FractalPreset.JULIA
                 || !juliaGpu.isSelected() && !fractalView.isJuliaGpuAvailable());
@@ -441,19 +445,20 @@ final class MainMenuBar extends MenuBar {
     }
 
     private void showJuliaParameters() {
-        if (currentFractal != FractalPreset.JULIA) return;
+        if (!currentFractal.usesJuliaParameters()) return;
         if (parameterSheetOpen()) return;
+        JuliaParameters current = fractalView.sceneSnapshot().activeJuliaParameters();
+        JuliaParameters defaults = JuliaParameters.defaultFor(currentFractal);
         if (MacJuliaSheet.isAvailable()) {
             try {
-                juliaSheet = MacJuliaSheet.show(stage, fractalView.sceneSnapshot().juliaParameters(),
-                        fractalView::setJuliaParameters);
+                juliaSheet = MacJuliaSheet.show(stage, current, defaults, fractalView::setJuliaParameters);
                 return;
             } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
                 System.getLogger(MainMenuBar.class.getName()).log(System.Logger.Level.WARNING,
                         "Native Julia sheet unavailable; using JavaFX dialog", error);
             }
         }
-        FractalDialogs.juliaParameters(stage, fractalView.sceneSnapshot().juliaParameters())
+        FractalDialogs.juliaParameters(stage, current, defaults)
                 .ifPresent(fractalView::setJuliaParameters);
     }
 

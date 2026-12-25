@@ -52,7 +52,16 @@ public enum FractalPreset {
             new Viewport("0", "0", "3"),
             3.0,
             3.0,
-            16.0);
+            16.0),
+
+    BURNING_SHIP_JULIA(
+            "Burning Ship Julia",
+            () -> new BurningShipJuliaFormula(BurningShipJuliaFormula.DEFAULT_REAL,
+                    BurningShipJuliaFormula.DEFAULT_IMAGINARY),
+            new Viewport("0", "0", "2.6"),
+            3.5,
+            2.6,
+            256.0);
 
     private final String displayName;
     private final Supplier<FractalFormula> formulaSupplier;
@@ -93,14 +102,19 @@ public enum FractalPreset {
         return defaultHeight;
     }
 
+    /** Whether the formula iterates from the pixel with an editable fixed constant. */
+    public boolean usesJuliaParameters() {
+        return this == JULIA || this == BURNING_SHIP_JULIA;
+    }
+
     public boolean supportsDeepZoom() {
         return this == MANDELBROT || this == JULIA;
     }
 
-    /** Includes the first Julia orbit step, whose derivative vanishes near z0 = 0. */
+    /** Includes the first Julia-family orbit step, whose derivative vanishes near z0 = 0. */
     public boolean hasSufficientDirectPrecision(Viewport viewport, int width, int height) {
         if (!viewport.hasSufficientPrecision(width, height, minimumUlpsPerPixel)) return false;
-        if (this != JULIA) return true;
+        if (!usesJuliaParameters()) return true;
         double step = Math.min(viewport.realUnitsPerPixel(width, height), viewport.imaginaryUnitsPerPixel(height));
         double nearestReal = Math.max(0.0, Math.abs(viewport.centerReal())
                 - viewport.visibleWidth(width, height) * 0.5);

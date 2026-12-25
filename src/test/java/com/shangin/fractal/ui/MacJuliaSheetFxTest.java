@@ -66,7 +66,7 @@ class MacJuliaSheetFxTest {
 
     @Test void appliesBothFiniteComponentsOnTheFxThread() throws Exception {
         var result = new CompletableFuture<JuliaParameters>();
-        sheet = fx(() -> MacJuliaSheet.show(owner, new JuliaParameters(), value -> {
+        sheet = fx(() -> MacJuliaSheet.show(owner, new JuliaParameters(), new JuliaParameters(), value -> {
             assertTrue(Platform.isFxApplicationThread());
             result.complete(value);
         }));
@@ -83,7 +83,7 @@ class MacJuliaSheetFxTest {
 
     @Test void invalidDraftsSurviveAppearanceChangesUntilCorrected() throws Exception {
         var result = new CompletableFuture<JuliaParameters>();
-        sheet = fx(() -> MacJuliaSheet.show(owner, new JuliaParameters(), result::complete));
+        sheet = fx(() -> MacJuliaSheet.show(owner, new JuliaParameters(), new JuliaParameters(), result::complete));
         for (String appearance : List.of("NSAppearanceNameAqua", "NSAppearanceNameDarkAqua")) {
             fx(() -> {
                 AppKitParameterProbe.appearance(sheet, appearance);
@@ -107,7 +107,7 @@ class MacJuliaSheetFxTest {
 
     @Test void resetChangesDraftsAndCancelNeverAppliesThem() throws Exception {
         var applied = new AtomicInteger();
-        sheet = fx(() -> MacJuliaSheet.show(owner, new JuliaParameters(-0.4, 0.6), ignored -> applied.incrementAndGet()));
+        sheet = fx(() -> MacJuliaSheet.show(owner, new JuliaParameters(-0.4, 0.6), new JuliaParameters(), ignored -> applied.incrementAndGet()));
         fx(() -> {
             AppKitParameterProbe.text(sheet, "first", "NaN");
             AppKitParameterProbe.action(sheet, "apply");
@@ -126,7 +126,7 @@ class MacJuliaSheetFxTest {
     @Test void ownerClosureAndIdempotentDisposalSuppressPendingApply() throws Exception {
         var applied = new AtomicInteger();
         fx(() -> {
-            sheet = MacJuliaSheet.show(owner, new JuliaParameters(), ignored -> applied.incrementAndGet());
+            sheet = MacJuliaSheet.show(owner, new JuliaParameters(), new JuliaParameters(), ignored -> applied.incrementAndGet());
             AppKitParameterProbe.action(sheet, "apply");
             sheet.close();
             sheet.close();
@@ -135,7 +135,7 @@ class MacJuliaSheetFxTest {
         });
         fx(() -> {
             assertEquals(0, applied.get());
-            sheet = MacJuliaSheet.show(owner, new JuliaParameters(), ignored -> applied.incrementAndGet());
+            sheet = MacJuliaSheet.show(owner, new JuliaParameters(), new JuliaParameters(), ignored -> applied.incrementAndGet());
             AppKitParameterProbe.action(sheet, "apply");
             owner.close();
             assertFalse(sheet.isOpen());

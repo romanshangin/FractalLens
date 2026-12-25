@@ -23,7 +23,8 @@ final class JourneyFrames implements AutoCloseable {
 
     JourneyFrames(Path destination, String project, int pixels, int count, long gifBudget) throws IOException {
         this.pixels = pixels;
-        header = ("FractalLens CPU journey v1 " + AdaptivePngExportService.ALGORITHM_VERSION
+        // Version 2: smooth values stay finite when the squared modulus of the escaped orbit overflows.
+        header = ("FractalLens CPU journey v2 " + AdaptivePngExportService.ALGORITHM_VERSION
                 + "\n" + project + "\n").getBytes(StandardCharsets.UTF_8);
         String id = HexFormat.of().formatHex(sha().digest(header));
         Path file = destination.resolveSibling("Journey-" + id + ".frames");

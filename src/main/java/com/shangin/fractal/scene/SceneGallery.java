@@ -159,14 +159,14 @@ public final class SceneGallery {
         rejectUnknown(object(required(value, "viewport"), "viewport"), VIEWPORT_FIELDS, "viewport");
 
         JuliaParameters julia = new JuliaParameters();
-        if (fractal == FractalPreset.JULIA) {
+        if (fractal.usesJuliaParameters()) {
             Map<String, Object> parameters = object(required(value, "juliaParameters"), "juliaParameters");
             rejectUnknown(parameters, JULIA_FIELDS, "juliaParameters");
             julia = new JuliaParameters(
                     decimalNumber(required(parameters, "real"), "julia real"),
                     decimalNumber(required(parameters, "imaginary"), "julia imaginary"));
         } else if (value.containsKey("juliaParameters")) {
-            throw new IllegalArgumentException("juliaParameters apply only to JULIA entries");
+            throw new IllegalArgumentException("juliaParameters apply only to Julia-family entries");
         }
 
         IterationSettings iterations = new IterationSettings();
@@ -196,7 +196,7 @@ public final class SceneGallery {
                         : OrbitTrap.NONE);
 
         FractalScene scene = new FractalScene(fractal, FractalSceneJson.viewport(value), iterations, colors,
-                new AntialiasSettings(), julia);
+                new AntialiasSettings()).withActiveJuliaParameters(julia);
         return new Entry(id, name, description, scene);
     }
 

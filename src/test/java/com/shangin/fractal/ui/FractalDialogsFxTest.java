@@ -359,7 +359,7 @@ class FractalDialogsFxTest {
 
     @Test void juliaEditorResetsBothFieldsAndAppliesOnlyValidValues() throws Exception {
         JuliaParameters custom = new JuliaParameters(-0.4, 0.6);
-        var dialog = fx(() -> FractalDialogs.juliaParametersDialog(owner, custom));
+        var dialog = fx(() -> FractalDialogs.juliaParametersDialog(owner, custom, new JuliaParameters()));
         try {
             fx(() -> { dialog.show(); return null; });
             fx(() -> {
@@ -401,7 +401,7 @@ class FractalDialogsFxTest {
             });
         } finally { fx(() -> { dialog.close(); return null; }); }
 
-        var cancelled = fx(() -> FractalDialogs.juliaParametersDialog(owner, custom));
+        var cancelled = fx(() -> FractalDialogs.juliaParametersDialog(owner, custom, new JuliaParameters()));
         try {
             fx(() -> { cancelled.show(); return null; });
             fx(() -> {
@@ -415,6 +415,24 @@ class FractalDialogsFxTest {
                 return null;
             });
         } finally { fx(() -> { cancelled.close(); return null; }); }
+    }
+
+    @Test void juliaEditorResetsToTheDefaultsOfItsFamily() throws Exception {
+        var defaults = JuliaParameters.defaultFor(com.shangin.fractal.formula.FractalPreset.BURNING_SHIP_JULIA);
+        var dialog = fx(() -> FractalDialogs.juliaParametersDialog(owner, new JuliaParameters(-0.4, 0.6), defaults));
+        try {
+            fx(() -> { dialog.show(); return null; });
+            fx(() -> {
+                var pane = dialog.getDialogPane();
+                pane.getButtonTypes().stream().filter(type -> "Reset to Defaults".equals(type.getText()))
+                        .map(type -> (Button) pane.lookupButton(type)).findFirst().orElseThrow().fire();
+                assertEquals("-0.75", field(dialog, "julia-real").getText());
+                assertEquals("-1.1", field(dialog, "julia-imaginary").getText());
+                primary(dialog).fire();
+                assertEquals(defaults, dialog.getResult());
+                return null;
+            });
+        } finally { fx(() -> { dialog.close(); return null; }); }
     }
 
     @Test void settingsShowRenderAndNavigationSections() throws Exception {

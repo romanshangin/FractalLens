@@ -43,7 +43,8 @@ Bookmark, which stores an ordinary scene file.
   be empty and must not contain control characters.
 - `fractal` is a `FractalPreset` name. `viewport` uses decimal strings, exactly as
   scene files do, so every published digit is kept; JSON numbers are rejected there.
-- `juliaParameters` is required for `JULIA` and rejected for every other fractal.
+- `juliaParameters` is required for `JULIA` and `BURNING_SHIP_JULIA` and rejected
+  for every other fractal. It sets the constant of the entry's own family.
   Its components are binary64, as in scene files.
 - `iterations` is optional (defaults 300 and 50). In `coloring`, `palette` is
   required and selects the preset stops; `colorScale`, `offset`,
@@ -102,7 +103,8 @@ window also closes the renderer after queued work stops.
 Mandelbrot, Multibrot, Burning Ship and Tricorn views reuse the coordinates and
 framing documented in [Go to destinations](FRACTAL_DESTINATIONS.md), with palettes
 chosen for the gallery. Newton adds its home view and two pole preimages
-from the same destination list. Additional entries:
+from the same destination list. Burning Ship Julia adds its home view and two
+destinations at the default constant. Additional entries:
 
 - **Spiral Zoom Target** (Mandelbrot): the center of the Wikimedia Commons
   animation *Mandelbrot sequence new.gif*,

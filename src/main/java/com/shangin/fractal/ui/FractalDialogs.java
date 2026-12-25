@@ -243,8 +243,9 @@ final class FractalDialogs {
         return dialog;
     }
 
-    static Optional<JuliaParameters> juliaParameters(Window owner, JuliaParameters current) {
-        return juliaParametersDialog(owner, current).showAndWait();
+    static Optional<JuliaParameters> juliaParameters(Window owner, JuliaParameters current,
+                                                     JuliaParameters defaults) {
+        return juliaParametersDialog(owner, current, defaults).showAndWait();
     }
 
     static Optional<SettingsWindow.Values> settings(Window owner, SettingsWindow.Values current) {
@@ -360,7 +361,8 @@ final class FractalDialogs {
         return false;
     }
 
-    static Dialog<JuliaParameters> juliaParametersDialog(Window owner, JuliaParameters current) {
+    static Dialog<JuliaParameters> juliaParametersDialog(Window owner, JuliaParameters current,
+                                                         JuliaParameters defaults) {
         Dialog<JuliaParameters> dialog = new Dialog<>();
         dialog.setTitle("Julia Parameters");
         TextField real = new TextField(Double.toString(current.real()));
@@ -384,7 +386,6 @@ final class FractalDialogs {
         Button resetButton = (Button) dialog.getDialogPane().lookupButton(reset);
         resetButton.addEventFilter(ActionEvent.ACTION, event -> {
             event.consume();
-            JuliaParameters defaults = new JuliaParameters();
             real.setText(Double.toString(defaults.real()));
             imaginary.setText(Double.toString(defaults.imaginary()));
             validateJuliaParameters(dialog, real, imaginary, error, false);

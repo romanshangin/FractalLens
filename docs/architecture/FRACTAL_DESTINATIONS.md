@@ -38,3 +38,32 @@ source magnifications are not universally interchangeable.
 
 Regressions check each bookmark for non-uniform iteration counts against its
 formula and render the catalog as a contact sheet.
+
+## Burning Ship Julia
+
+Each pixel starts at its mathematical coordinate `z₀ = x + iy`. Each step
+computes `zₙ₊₁ = (|Re zₙ| + i |Im zₙ|)² + c`. The imaginary component of
+the constant is entered directly. Render → Edit Julia Parameters changes
+the constant for this family independently of ordinary Julia. Reset View
+restores the fitted home viewport and keeps the edited constant.
+The imaginary axis points up, as for Julia. The parameter plane of the Burning
+Ship preset is reflected, so its point `x + iy` corresponds to `c = x − iy` here.
+
+Folding preserves modulus. For |c| ≤ 2 the escape radius is 2. Larger
+constants use 1 + √|c|, which also guarantees subsequent growth outside
+the radius. The initial point and each completed step are tested for escape.
+Orbit traps measure the iterated points. Direct binary64 CPU rendering
+supports palette, histogram, AA and PNG output. Navigation, including pan,
+stops at the direct precision limit. The limit is stricter near z = 0, where
+the first step no longer separates neighboring pixels. When a wider window or
+a restored scene would cross the limit, the view zooms out around its center
+just enough to render, or returns to the home view when the center is too far
+away for the home scale. Zooming out near z = 0 likewise continues to the first
+scale that can be rendered. Explore Julia Parameters, Julia GPU, Julia video and the Open Julia Set Here actions
+remain specific to ordinary Julia. Deep perturbation and GPU formula rendering are
+unsupported. Frame and AA cache identities include the family and both
+components of its active constant.
+
+Central Cross, Upper Wreath and Diamond Window were framed locally at the
+default c = −0.75 − 1.1i, chosen by eye for detail at the home view. Go to changes the viewport using the current c.
+The gallery shows the home view and the last two, and restores that constant.

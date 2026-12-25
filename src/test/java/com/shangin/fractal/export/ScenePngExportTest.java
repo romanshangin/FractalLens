@@ -76,7 +76,7 @@ class ScenePngExportTest {
         for (FractalPreset preset : FractalPreset.values()) {
             FractalScene scene = FractalScene.create(preset, PalettePreset.ICE)
                     .withIterations(new IterationSettings(60, 0))
-                    .withJuliaParameters(new JuliaParameters(-0.4, 0.6));
+                    .withActiveJuliaParameters(new JuliaParameters(-0.4, 0.6));
             verifyReference(scene, new RenderTarget(67, 41));
         }
     }

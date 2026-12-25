@@ -31,6 +31,7 @@ import javafx.stage.Window;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.concurrent.*;
@@ -683,6 +684,109 @@ class FractalResizeFxTest {
             java.nio.file.Files.copy(output, java.nio.file.Path.of("target/newton-export-" + name + ".png"),
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
+    }
+
+    @Test
+    void burningShipJuliaPanStopsAtTheDirectPrecisionLimit() throws Exception {
+        var view = fx(() -> new FractalView(FractalPreset.BURNING_SHIP_JULIA, PalettePreset.ICE, true));
+        var surface = fx(() -> (FractalSurface) view.getChildrenUnmodifiable().getFirst());
+        try {
+            changeView(view, surface, () -> { view.resize(800, 600); view.layout(); });
+            int[] home = pixels(surface);
+            var edge = new Viewport("0.0001", "0", "0.00012");
+            changeView(view, surface, () -> view.goTo(edge));
+            // Toward z = 0 the first orbit step no longer separates neighboring pixels.
+            fx(() -> { drag(view, 300, 300, 400, 300); return null; });
+            assertEquals(edge, fx(view::sceneSnapshot).viewport());
+            changeView(view, surface, () -> drag(view, 400, 300, 300, 300));
+            assertTrue(fx(view::sceneSnapshot).viewport().centerReal() > edge.centerReal());
+            changeView(view, surface, view::resetView);
+            assertArrayEquals(home, pixels(surface));
+        } finally {
+            fx(() -> { view.close(); return null; });
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"menu", "wheel", "pinch"})
+    void zoomingOutNearTheCriticalPointContinuesToARenderableView(String input) throws Exception {
+        var view = fx(() -> new FractalView(FractalPreset.BURNING_SHIP_JULIA, PalettePreset.ICE, true));
+        var surface = fx(() -> (FractalSurface) view.getChildrenUnmodifiable().getFirst());
+        try {
+            fx(() -> { surface.setOutputScale(1, 1); return null; });
+            changeView(view, surface, () -> { view.resize(800, 600); view.layout(); });
+            var edge = new Viewport("0.00002", "0", "0.000025");
+            assertFalse(FractalPreset.BURNING_SHIP_JULIA.hasSufficientDirectPrecision(
+                    new Viewport("0.00002", "0", "0.00003125"), 800, 600), "One ordinary step is not renderable");
+            changeView(view, surface, () -> view.goTo(edge));
+            changeView(view, surface, () -> {
+                switch (input) {
+                    case "menu" -> view.zoom(false);
+                    case "wheel" -> view.fireEvent(new javafx.scene.input.ScrollEvent(
+                            javafx.scene.input.ScrollEvent.SCROLL, 400, 300, 400, 300,
+                            false, false, false, false, false, false, 0, -40, 0, -40,
+                            javafx.scene.input.ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
+                            javafx.scene.input.ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null));
+                    default -> {
+                        for (var type : java.util.List.of(javafx.scene.input.ZoomEvent.ZOOM_STARTED,
+                                javafx.scene.input.ZoomEvent.ZOOM, javafx.scene.input.ZoomEvent.ZOOM_FINISHED)) {
+                            view.fireEvent(new javafx.scene.input.ZoomEvent(type, 400, 300, 400, 300,
+                                    false, false, false, false, false, false,
+                                    type == javafx.scene.input.ZoomEvent.ZOOM ? 0.8 : 1, 0.8, null));
+                        }
+                    }
+                }
+            });
+            var shown = fx(view::sceneSnapshot).viewport();
+            assertTrue(shown.scaleExact().compareTo(edge.scaleExact()) > 0);
+            assertTrue(shown.scaleExact().compareTo(edge.scaleExact().multiply(new java.math.BigDecimal("8"))) < 0);
+            assertTrue(FractalPreset.BURNING_SHIP_JULIA.hasSufficientDirectPrecision(shown, 800, 600));
+            assertEquals(shown, fx(() -> surface.completedRender().frame()).request().viewport());
+            changeView(view, surface, () -> view.zoom(false));
+            assertTrue(fx(view::sceneSnapshot).viewport().scaleExact().compareTo(shown.scaleExact()) > 0);
+        } finally {
+            fx(() -> { view.close(); return null; });
+        }
+    }
+
+    @Test
+    void wideningAtTheDirectPrecisionLimitZoomsOutToACompleteFrame() throws Exception {
+        var view = fx(() -> new FractalView(FractalPreset.BURNING_SHIP_JULIA, PalettePreset.ICE, true));
+        var surface = fx(() -> (FractalSurface) view.getChildrenUnmodifiable().getFirst());
+        try {
+            fx(() -> { surface.setOutputScale(1, 1); return null; });
+            changeView(view, surface, () -> { view.resize(800, 600); view.layout(); });
+            var edge = new Viewport("0.0001", "0", "0.00012");
+            changeView(view, surface, () -> view.goTo(edge));
+            assertEquals(edge, fx(view::sceneSnapshot).viewport());
+            changeView(view, surface, () -> { view.resize(1000, 600); view.layout(); });
+            assertRenderedAtLimit(view, surface, edge);
+            // The snapshot of the narrow window cannot be rendered in the wide one either.
+            changeView(view, surface, view::resetView);
+            fx(() -> { view.resize(800, 600); view.layout(); return null; });
+            awaitCondition(() -> fx(() -> surface.completedRender() != null
+                    && surface.completedRender().frame().request().width() == 800), 15);
+            changeView(view, surface, () -> view.goTo(edge));
+            changeView(view, surface, view::resetView);
+            changeView(view, surface, () -> { view.resize(1000, 600); view.layout(); });
+            changeView(view, surface, view::undoScene);
+            assertRenderedAtLimit(view, surface, edge);
+            assertTrue(fx(view::canRedo), "Adjusting a restored scene must keep Redo");
+        } finally {
+            fx(() -> { view.close(); return null; });
+        }
+    }
+
+    private static void assertRenderedAtLimit(FractalView view, FractalSurface surface, Viewport edge) throws Exception {
+        var shown = fx(view::sceneSnapshot).viewport();
+        var frame = fx(() -> surface.completedRender().frame());
+        assertEquals(1000, frame.request().width());
+        assertEquals(shown, frame.request().viewport());
+        assertEquals(edge.center(), shown.center());
+        assertTrue(shown.scaleExact().compareTo(edge.scaleExact()) > 0);
+        assertTrue(shown.scaleExact().compareTo(edge.scaleExact().multiply(new java.math.BigDecimal("4"))) < 0);
+        assertTrue(FractalPreset.BURNING_SHIP_JULIA.hasSufficientDirectPrecision(shown, 1000, 600));
+        assertTrue(frame.isComplete());
     }
 
     @Test

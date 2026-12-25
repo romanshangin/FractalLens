@@ -68,6 +68,14 @@ public record JourneyVideo(List<FractalScene> scenes, BigDecimal seconds, int fp
         return (index * (frameCount() - 1) + segments / 2) / segments;
     }
 
+    /** The fractal of {@link #sceneAt(int)} without computing its camera, which is costly in deep zoom. */
+    public FractalPreset fractalAt(int frame) {
+        Objects.checkIndex(frame, frameCount());
+        int right = 1;
+        while (frame > anchor(right)) right++;
+        return scenes.get(frame == anchor(right) ? right : right - 1).fractal();
+    }
+
     public FractalScene sceneAt(int frame) {
         return sceneAt(frame, () -> false);
     }
@@ -86,10 +94,10 @@ public record JourneyVideo(List<FractalScene> scenes, BigDecimal seconds, int fp
         int length = end - start;
         var scene = a.withViewport(camera(a.viewport(), b.viewport(), step, length, cancelled));
         double t = (double) step / length;
-        if (a.fractal() == FractalPreset.JULIA) {
-            var from = a.juliaParameters();
-            var to = b.juliaParameters();
-            scene = scene.withJuliaParameters(new JuliaParameters(mix(from.real(), to.real(), t),
+        if (a.fractal().usesJuliaParameters()) {
+            var from = a.activeJuliaParameters();
+            var to = b.activeJuliaParameters();
+            scene = scene.withActiveJuliaParameters(new JuliaParameters(mix(from.real(), to.real(), t),
                     mix(from.imaginary(), to.imaginary(), t)));
         }
         var color = a.coloring();

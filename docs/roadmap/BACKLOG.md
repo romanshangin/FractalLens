@@ -11,9 +11,8 @@ implementation; do not assume existing escape-time, deep-zoom or cache rules app
 
 ### 6.1. Additional 2D fractals
 
-- [ ] **Burning Ship Julia:** fixed-parameter Julia variant of the Burning Ship
-  map; specify the recurrence, pixel initial value, parameter controls and
-  supported precision separately from Mandelbrot/Julia perturbation.
+- **Burning Ship Julia** is implemented for the CPU. Its remaining checks are in
+  the [acceptance plan](ACCEPTANCE.md#burning-ship-julia).
 - [ ] **Nova:** define the initial variant, recurrence, starting values and
   parameter controls; implement its convergence and coloring rules explicitly.
 - [ ] **Magnet:** select and document the initial variant(s), parameters,
