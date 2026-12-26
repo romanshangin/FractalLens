@@ -76,7 +76,7 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| FRACTALS-2D | M4 | Later | In progress | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — accept [Burning Ship Julia](docs/roadmap/ACCEPTANCE.md#burning-ship-julia) and [Nova](docs/roadmap/ACCEPTANCE.md#nova) on the development Mac, then add Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
+| FRACTALS-2D | M4 | Later | In progress | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — accept [Nova](docs/roadmap/ACCEPTANCE.md#nova) on the development Mac, then add Magnet. Evaluate Lyapunov, IFS and L-systems separately. |
 | PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
 | FRACTALS-3D | M6 | Later | Planned | - | [3D families](docs/roadmap/BACKLOG.md#62-3d-fractals) — define the camera and rendering contract before Mandelbulb or Mandelbox. |
 

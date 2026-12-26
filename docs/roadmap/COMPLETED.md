@@ -20,7 +20,7 @@ Evidence selection and archive limits follow the
   [UX-1–9](#explore-julia-and-animation-export-ux), [UX-10](#julia-projects-on-macos),
   [UX-15](#julia-export-frame-preview-on-macos)
   and [editor integration](#julia-editor-integration-on-macos)
-- [Newton](#newton)
+- [Newton](#newton) and [Burning Ship Julia](#burning-ship-julia-on-macos)
 - [Maintenance](#codebase-maintenance)
 
 ## Build, delivery and reliability (P0, P1.1–P1.6; sections 1–3)
@@ -1437,6 +1437,38 @@ and inspect the resulting local `target/newton-*.png` files before cleaning.
 ```shell
 scripts/ci/run-fx-tests 'FractalResizeFxTest#*Newton*+newton*' -Dfractal.fx.newton=true
 ```
+
+## Burning Ship Julia on macOS
+
+- [x] **FRACTALS-2D, Burning Ship Julia (M4, development Mac, 2026-12-25).** Checked
+  the [direct CPU preset](../architecture/FRACTAL_DESTINATIONS.md#burning-ship-julia)
+  against its acceptance steps and the
+  [shared 2D criteria](BACKLOG.md#61-additional-2d-fractals).
+
+In the running app the home view, Central Cross, Upper Wreath, Diamond Window,
+pan and Reset View rendered completely, with no mixed frames in the screenshots.
+Zoom stopped at the precision limit with a message, at a lower magnification
+near z = 0, and zooming out from there reached the home view. The constant
+editor handled invalid input, Reset to Defaults, Escape, Cancel, Apply and Undo.
+A bookmark and an application restart restored the scene. Histogram coloring,
+the Fire palette, Point, Cross and Unit circle traps and all three antialiasing
+modes worked. Explore Julia Parameters and Julia GPU stayed disabled. The owner
+checked the PNG exported from the application.
+
+An independent double-precision loop matched the formula at 4800 points. The
+portable suite passed 1511 tests (462 skipped), the JavaFX suite 543 (8 skipped),
+the JavaFX fallback suite 126 (4 skipped) and `FractalResizeFxTest` with full
+screen 66 (1 skipped), all without failures.
+
+The app checks, the fallback suite and the full-screen run used commit `149aeab`.
+Commit `a7b5d9e` then moved the zoom-out step into its loop body. Review found
+the behavior unchanged, and the portable and JavaFX suites passed again.
+The app checks were not repeated.
+
+The Journey precision error was not displayed in the running app. Its check is
+covered by [JourneyExportTest](../../src/test/java/com/shangin/fractal/export/JourneyExportTest.java).
+Returning to the home view after a resize is covered by camera tests only.
+[Windows and Linux](ACCEPTANCE.md#burning-ship-julia) remain open.
 
 ## Codebase maintenance
 
