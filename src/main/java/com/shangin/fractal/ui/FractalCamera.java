@@ -70,14 +70,14 @@ public final class FractalCamera {
     public Viewport destination(PreciseComplex center, BigDecimal zoom, int width, int height) {
         validateDimensions(width, height);
         Objects.requireNonNull(center);
-        if (zoom == null) return new Viewport(center, viewport.scaleExact());
+        if (zoom == null) return viewport.withSuppliedValues(center, viewport.scaleExact());
         if (zoom.signum() <= 0) throw new IllegalArgumentException("Zoom must be positive");
         Viewport home = defaultViewport(width, height);
         // Quotient digits are relative, so the home precision already bounds the scale error;
         // keeping at least the zoom's own digits must not add to them on every Go to.
         MathContext context = new MathContext(Math.max(home.mathContext().getPrecision(),
                 zoom.precision()), home.mathContext().getRoundingMode());
-        return new Viewport(center, home.scaleExact().divide(zoom, context));
+        return viewport.withSuppliedZoom(center, home, zoom, context);
     }
 
     /** Whether a destination is renderable by this preset's backends at the given render size. */
@@ -100,7 +100,7 @@ public final class FractalCamera {
         BigDecimal scale = viewport.scaleExact().max(home.scaleExact().movePointLeft(18));
         while (scale.compareTo(home.scaleExact()) < 0) {
             scale = scale.multiply(ZOOM_OUT_FACTOR, viewport.mathContext()).min(home.scaleExact());
-            Viewport candidate = viewport.withCalculatedValues(viewport.center(), scale);
+            Viewport candidate = viewport.withScaleFrom(home, scale);
             if (canGoTo(candidate, renderWidth, renderHeight)) {
                 viewport = candidate;
                 return true;
@@ -116,7 +116,7 @@ public final class FractalCamera {
 
     private Plane plane() {
         return switch (preset) {
-            case MANDELBROT, MULTIBROT_CUBIC, TRICORN -> Plane.PARAMETER;
+            case MANDELBROT, MULTIBROT_CUBIC, TRICORN, NOVA_CUBIC_V1 -> Plane.PARAMETER;
             case BURNING_SHIP -> Plane.REFLECTED_PARAMETER;
             case JULIA, NEWTON_CUBIC_V1, BURNING_SHIP_JULIA -> Plane.INITIAL_VALUE;
         };
@@ -141,7 +141,7 @@ public final class FractalCamera {
             BigDecimal scale = proposal.scaleExact()
                     .multiply(BigDecimal.valueOf(targetGrid.height() - 1L))
                     .divide(BigDecimal.valueOf(sourceGrid.height() - 1L), proposal.mathContext());
-            mapped = proposal.withCalculatedValues(proposal.center(), scale);
+            mapped = proposal.withSameSpacing(sourceGrid.height(), targetGrid.height(), scale);
         }
         return canGoTo(mapped, targetGrid.width(), targetGrid.height())
                 ? Optional.of(mapped) : Optional.empty();
@@ -343,7 +343,8 @@ public final class FractalCamera {
 
     public boolean isDefaultView() {
         return viewportWidth < 2 || viewportHeight < 2
-                || viewport.equals(defaultViewport(viewportWidth, viewportHeight));
+                // Panning back home may leave a rounding error at the same coordinates.
+                || viewport.hasSameCoordinates(defaultViewport(viewportWidth, viewportHeight));
     }
 
     /** Keeps sample spacing in a navigated view; fits the preset only at home. */
@@ -369,7 +370,7 @@ public final class FractalCamera {
             viewport = defaultViewport(width, height);
         } else if (oldRenderHeight >= 2) {
             BigDecimal step = viewport.imaginaryUnitsPerPixelExact(oldRenderHeight);
-            viewport = viewport.withCalculatedValues(viewport.center(), step.multiply(
+            viewport = viewport.withSameSpacing(oldRenderHeight, newRenderHeight, step.multiply(
                     BigDecimal.valueOf(newRenderHeight - 1L), viewport.mathContext()));
         }
         viewportWidth = width;
@@ -420,7 +421,12 @@ public final class FractalCamera {
             return false;
         }
 
-        viewport = viewport.withCalculatedValues(newCenter, viewport.scaleExact());
+        // A coordinate that neither moved as requested nor stayed was held at the home border.
+        viewport = viewport.withHeldCenter(newCenter, defaultViewport,
+                newCenterReal.compareTo(requestedCenterReal) != 0 && newCenterReal.compareTo(center.real()) != 0,
+                newCenterImaginary.compareTo(requestedCenterImaginary) != 0
+                        && newCenterImaginary.compareTo(center.imaginary()) != 0,
+                width, height);
 
         return true;
     }
@@ -452,7 +458,7 @@ public final class FractalCamera {
             return false;
         }
 
-        viewport = new Viewport(center, viewport.scaleExact());
+        viewport = viewport.withSuppliedValues(center, viewport.scaleExact());
         return true;
     }
 

@@ -104,7 +104,8 @@ Mandelbrot, Multibrot, Burning Ship and Tricorn views reuse the coordinates and
 framing documented in [Go to destinations](FRACTAL_DESTINATIONS.md), with palettes
 chosen for the gallery. Newton adds its home view and two pole preimages
 from the same destination list. Burning Ship Julia adds its home view and two
-destinations at the default constant. Additional entries:
+destinations at the default constant. Nova adds its home view and two destinations
+at R = 1; its entries require `novaParameters`. Additional entries:
 
 - **Spiral Zoom Target** (Mandelbrot): the center of the Wikimedia Commons
   animation *Mandelbrot sequence new.gif*,

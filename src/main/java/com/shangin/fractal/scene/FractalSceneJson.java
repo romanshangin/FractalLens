@@ -5,6 +5,7 @@ import com.shangin.fractal.coloring.InteriorColor;
 import com.shangin.fractal.coloring.OrbitTrap;
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.formula.FractalPreset;
+import com.shangin.fractal.math.PreciseComplex;
 import com.shangin.fractal.math.Viewport;
 
 import java.math.BigDecimal;
@@ -20,6 +21,7 @@ public final class FractalSceneJson {
 
     public static final int CURRENT_SCHEMA_VERSION = 2;
     private static final String BURNING_SHIP_JULIA_FIELD = "burningShipJuliaParameters";
+    private static final String NOVA_FIELD = "novaParameters";
     private static final int MAX_JSON_LENGTH = 1_048_576;
     private static final int MAX_PALETTE_STOPS = 4_096;
     /**
@@ -50,10 +52,20 @@ public final class FractalSceneJson {
                     .append(", \"imaginary\": ")
                     .append(number(scene.burningShipJuliaParameters().imaginary())).append("},\n");
         }
+        if (scene.fractal() == FractalPreset.NOVA_CUBIC_V1
+                || !scene.novaParameters().equals(NovaParameters.DEFAULT)) {
+            json.append("  \"").append(NOVA_FIELD).append("\": {\"relaxation\": ")
+                    .append(number(scene.novaParameters().relaxation())).append("},\n");
+        }
         json.append("  \"viewport\": {\n")
                 .append("    \"centerReal\": ").append(decimal(scene.viewport().center().real())).append(",\n")
                 .append("    \"centerImaginary\": ").append(decimal(scene.viewport().center().imaginary())).append(",\n")
-                .append("    \"scale\": ").append(decimal(scene.viewport().scaleExact())).append("\n")
+                .append("    \"scale\": ").append(decimal(scene.viewport().scaleExact()));
+        // Rounding errors of navigation, absent for exact values.
+        appendError(json, "centerRealError", scene.viewport().centerError().real());
+        appendError(json, "centerImaginaryError", scene.viewport().centerError().imaginary());
+        appendError(json, "scaleError", scene.viewport().scaleError());
+        json.append("\n")
                 .append("  },\n")
                 .append("  \"iterations\": {\n")
                 .append("    \"baseIterations\": ").append(scene.iterations().baseIterations()).append(",\n")
@@ -140,7 +152,7 @@ public final class FractalSceneJson {
                 false,
                 OrbitTrap.NONE);
         return new FractalScene(fractal, viewport, iterations, coloring, new AntialiasSettings(),
-                new JuliaParameters(), burningShipJuliaParameters(root, fractal));
+                new JuliaParameters(), burningShipJuliaParameters(root, fractal), novaParameters(root, fractal));
     }
 
     private static FractalScene readVersion2(Map<String, Object> root) {
@@ -201,13 +213,20 @@ public final class FractalSceneJson {
         JuliaParameters julia = root.containsKey("juliaParameters")
                 ? juliaParameters(root, "juliaParameters") : new JuliaParameters();
         return new FractalScene(fractal, viewport, iterations, coloring, antialiasing, julia,
-                burningShipJuliaParameters(root, fractal));
+                burningShipJuliaParameters(root, fractal), novaParameters(root, fractal));
     }
 
     /** The constant may be absent only from scenes that do not show it. */
     private static JuliaParameters burningShipJuliaParameters(Map<String, Object> root, FractalPreset fractal) {
         return fractal == FractalPreset.BURNING_SHIP_JULIA || root.containsKey(BURNING_SHIP_JULIA_FIELD)
                 ? juliaParameters(root, BURNING_SHIP_JULIA_FIELD) : JuliaParameters.BURNING_SHIP_DEFAULT;
+    }
+
+    /** Like the Burning Ship Julia constant, required only in scenes that show it. */
+    private static NovaParameters novaParameters(Map<String, Object> root, FractalPreset fractal) {
+        if (fractal != FractalPreset.NOVA_CUBIC_V1 && !root.containsKey(NOVA_FIELD)) return NovaParameters.DEFAULT;
+        return new NovaParameters(decimalNumber(
+                required(object(required(root, NOVA_FIELD), NOVA_FIELD), "relaxation"), "nova relaxation"));
     }
 
     private static JuliaParameters juliaParameters(Map<String, Object> root, String field) {
@@ -219,10 +238,21 @@ public final class FractalSceneJson {
 
     static Viewport viewport(Map<String, Object> root) {
         Map<String, Object> viewport = object(required(root, "viewport"), "viewport");
-        return new Viewport(
-                decimalString(required(viewport, "centerReal"), "centerReal"),
-                decimalString(required(viewport, "centerImaginary"), "centerImaginary"),
-                decimalString(required(viewport, "scale"), "scale"));
+        return Viewport.restored(
+                new PreciseComplex(
+                        decimalString(required(viewport, "centerReal"), "centerReal"),
+                        decimalString(required(viewport, "centerImaginary"), "centerImaginary")),
+                new BigDecimal(decimalString(required(viewport, "scale"), "scale")),
+                new PreciseComplex(error(viewport, "centerRealError"), error(viewport, "centerImaginaryError")),
+                new BigDecimal(error(viewport, "scaleError")));
+    }
+
+    private static String error(Map<String, Object> viewport, String name) {
+        return viewport.containsKey(name) ? decimalString(viewport.get(name), name) : "0";
+    }
+
+    private static void appendError(StringBuilder json, String name, BigDecimal error) {
+        if (error.signum() != 0) json.append(",\n    \"").append(name).append("\": ").append(decimal(error));
     }
 
     static Object required(Map<String, Object> object, String name) {

@@ -7,6 +7,7 @@ import com.shangin.fractal.coloring.ColorStop;
 import com.shangin.fractal.coloring.InteriorColor;
 import javafx.scene.control.Control;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.NovaParameters;
 import javafx.event.ActionEvent;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBar.ButtonData;
@@ -246,6 +247,60 @@ final class FractalDialogs {
     static Optional<JuliaParameters> juliaParameters(Window owner, JuliaParameters current,
                                                      JuliaParameters defaults) {
         return juliaParametersDialog(owner, current, defaults).showAndWait();
+    }
+
+    static Optional<NovaParameters> novaParameters(Window owner, NovaParameters current) {
+        return novaParametersDialog(owner, current).showAndWait();
+    }
+
+    static Dialog<NovaParameters> novaParametersDialog(Window owner, NovaParameters current) {
+        Dialog<NovaParameters> dialog = new Dialog<>();
+        dialog.setTitle(NovaParameterInput.TITLE);
+        Label hint = new Label(NovaParameterInput.HINT);
+        hint.setWrapText(true);
+        hint.getStyleClass().add("dialog-hint");
+        TextField relaxation = new TextField(Double.toString(current.relaxation()));
+        relaxation.setId(NovaParameterInput.FIELD_ID);
+        GridPane fields = new GridPane(12, 12);
+        fields.addRow(0, label(NovaParameterInput.LABEL, relaxation), relaxation);
+        GridPane.setHgrow(relaxation, Priority.ALWAYS);
+        Label error = errorLabel();
+        VBox content = new VBox(14, hint, fields, error);
+        content.getStyleClass().add("dialog-body");
+        dialog.getDialogPane().setContent(content);
+        dialog.getDialogPane().setPrefWidth(480);
+        ButtonType reset = new ButtonType("Reset to Defaults", ButtonData.OTHER);
+        ButtonType apply = new ButtonType("Apply", ButtonData.OK_DONE);
+        DialogAppearance.install(dialog, owner, () -> relaxation);
+        Button confirm = DialogAppearance.buttons(dialog, apply, reset, ButtonType.CANCEL);
+        dialog.getDialogPane().lookupButton(reset).addEventFilter(ActionEvent.ACTION, event -> {
+            event.consume();
+            relaxation.setText(Double.toString(NovaParameters.DEFAULT.relaxation()));
+            validateNovaParameters(dialog, relaxation, error);
+            relaxation.requestFocus();
+            relaxation.selectAll();
+        });
+        confirm.addEventFilter(ActionEvent.ACTION, event -> {
+            if (validateNovaParameters(dialog, relaxation, error)) return;
+            event.consume();
+            relaxation.requestFocus();
+            relaxation.selectAll();
+        });
+        relaxation.setOnAction(event -> { confirm.fire(); event.consume(); });
+        relaxation.textProperty().addListener(ignored -> {
+            if (error.isVisible()) validateNovaParameters(dialog, relaxation, error);
+        });
+        dialog.setResultConverter(button -> button == apply ? NovaParameterInput.parse(relaxation.getText()) : null);
+        return dialog;
+    }
+
+    private static boolean validateNovaParameters(Dialog<?> dialog, TextField relaxation, Label error) {
+        boolean valid = NovaParameterInput.isValid(relaxation.getText());
+        relaxation.pseudoClassStateChanged(PseudoClass.getPseudoClass("invalid"), !valid);
+        relaxation.setAccessibleHelp(valid ? null : NovaParameterInput.ERROR);
+        if (valid) clearError(dialog, error);
+        else showError(dialog, error, NovaParameterInput.ERROR);
+        return valid;
     }
 
     static Optional<SettingsWindow.Values> settings(Window owner, SettingsWindow.Values current) {
@@ -489,6 +544,7 @@ final class FractalDialogs {
                 + "Choose a palette in Color. Edit Palette also sets the color of points that belong to the set; "
                 + "Orbit Trap coloring keeps its own colors.\n"
                 + "For Julia, edit both constant components in Render; Reset to Defaults restores -0.8 and 0.156 before Apply.\n"
+                + "For Nova, edit the relaxation in Render, from 0.1 to 3.\n"
                 + "Render → Julia GPU renders Julia on the GPU in one fast pass. The image is approximate "
                 + "near the set boundary and cannot be exported; turn it off for the exact image.\n"
                 + "In Mandelbrot, right-click a point and choose Open Julia Set Here to open the Julia set for that point; "

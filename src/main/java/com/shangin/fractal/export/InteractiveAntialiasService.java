@@ -887,6 +887,8 @@ public final class InteractiveAntialiasService implements AutoCloseable {
         if (cachedFrame != source || from.originReal() != to.originReal()
                 || from.originImaginary() != to.originImaginary() || from.realStep() != to.realStep()
                 || from.imaginaryStep() != to.imaginaryStep() || from.conjugateHeight() != to.conjugateHeight()
+                || !from.realAxisColumn().equals(to.realAxisColumn())
+                || !from.imaginaryAxisRow().equals(to.imaginaryAxisRow())
                 || to.offsetX() - from.offsetX() != -shift.dx() || to.offsetY() - from.offsetY() != -shift.dy()) {
             histogramSamples.clear();
         } else {

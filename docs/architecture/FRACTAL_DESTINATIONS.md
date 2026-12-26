@@ -67,3 +67,40 @@ components of its active constant.
 Central Cross, Upper Wreath and Diamond Window were framed locally at the
 default c = −0.75 − 1.1i, chosen by eye for detail at the home view. Go to changes the viewport using the current c.
 The gallery shows the home view and the last two, and restores that constant.
+
+## Nova
+
+The pixel is the parameter c. Every orbit starts at the fixed value `z₀ = 1`
+and follows `zₙ₊₁ = zₙ − R(zₙ³ − 1)/(3zₙ²) + c`. The derivative of the map there
+is 1 − R, so z₀ is a critical point only at the default R = 1. The relaxation R is real,
+1 by default and accepts 0.1 to 3. Render → Edit Nova Parameters changes it.
+Reset View restores the fitted home viewport and keeps R. At R = 3 the map is
+`1/z² + c`. The preset is versioned as `NOVA_CUBIC_V1`.
+
+The fixed points depend on c, so samples have no root identity. After at least
+two steps an orbit is converged when the squared step length divided by
+max(1, |z|²) is at most 1e−16 and does not exceed that of the step before.
+The second condition keeps a short first step near c = 0 from counting as
+convergence where the fixed point repels (R > 2). The stored smooth value is
+n − 1 plus the log-linear position at which the step length crossed the
+tolerance, so colors stay continuous between step counts. Attracting cycles,
+slow convergence beyond the iteration limit and orbits that reach the pole
+(|z|² ≤ 1e−300) use the interior color. Very slow orbits near a parabolic
+boundary may meet the tolerance before they settle.
+
+Within 0.5 of z = 1 the step is computed from z − 1. Elsewhere the new value is
+computed as `(1 − R/3)z + R/(3z²) + c`. The first form keeps short steps exact
+enough to tell attracting from repelling orbits, the second keeps c after an
+orbit passes next to the pole.
+
+Orbit traps measure iterated points without `z₀`, which is the same for every
+pixel and lies on the unit circle. Real R makes the image symmetric about the
+real axis. Direct binary64 CPU rendering supports palette, histogram, AA and
+PNG output. The precision limit also uses the spacing of doubles at 1, because
+the orbit adds c to values near 1. Deep zoom and GPU rendering are unsupported.
+Frame and AA cache identities include R. Journey Video interpolates R between
+Nova scenes. The Julia variant of Nova is not implemented.
+
+Central Disc, Upper Chain and Western Antenna were framed locally at R = 1.
+Go to changes the viewport using the current R. The gallery shows the home view
+and the first two, and restores R = 1.

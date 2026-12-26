@@ -213,10 +213,23 @@ public final class RenderFrameCache {
     public static boolean sameCalculatedFrame(RenderJob cached, RenderJob requested) {
         return cached.formula().equals(requested.formula())
                 && cached.sampleAccuracy() == requested.sampleAccuracy()
-                && cached.viewport().equals(requested.viewport())
                 && cached.width() == requested.width()
                 && cached.height() == requested.height()
-                && cached.maxIterations() == requested.maxIterations();
+                && cached.maxIterations() == requested.maxIterations()
+                && sameCoordinates(cached, requested);
+    }
+
+    /**
+     * Rounding errors grow whenever a view is resized or panned there and back. They change
+     * samples only through the coordinates next to the axes, so those decide.
+     */
+    private static boolean sameCoordinates(RenderJob cached, RenderJob requested) {
+        if (cached.viewport().equals(requested.viewport())) return true;
+        if (!cached.viewport().hasSameCoordinates(requested.viewport())) return false;
+        RenderGrid first = RenderGrid.from(cached.viewport(), cached.width(), cached.height());
+        RenderGrid second = RenderGrid.from(requested.viewport(), requested.width(), requested.height());
+        return first.realAxisColumn().equals(second.realAxisColumn())
+                && first.imaginaryAxisRow().equals(second.imaginaryAxisRow());
     }
 
     private static final class Entry {

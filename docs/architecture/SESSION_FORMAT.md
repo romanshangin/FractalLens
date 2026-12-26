@@ -23,7 +23,8 @@ An absent, malformed or unknown value keeps the application default; see
 The last view of each fractal lives beside it in `fractal-views.properties`
 (Java properties, UTF-8), written atomically on main-view close. Each fractal has
 `<PRESET>.centerReal`, `<PRESET>.centerImaginary` and `<PRESET>.scale` decimal
-strings with every digit kept; `<PRESET>` is the `fractal` enum name. The file is
+strings with every digit kept, and the optional rounding errors described for scenes
+below; `<PRESET>` is the `fractal` enum name. The file is
 not part of any scene, so bookmarks, shared presets, history and export are
 unaffected. At launch the active fractal keeps the restored session's view and the
 others are remembered for the Fractal menu. A missing file, a file over 1 MiB, a
@@ -44,6 +45,12 @@ platform location with both apps closed. Schema is unchanged.
 
 - the fractal preset;
 - viewport center and scale as decimal strings;
+- the rounding error of a panned, zoomed or resized viewport as optional
+  nonnegative decimal strings (`centerRealError`, `centerImaginaryError`, `scaleError`).
+  A missing field means an exact value; negative errors and errors with more
+  than 100,000 digits or decimal places are rejected, and calculated errors
+  are kept within that range. They decide whether a coordinate next
+  to an axis is zero, so a restored scene calculates the same pixels;
 - base and per-zoom iteration settings;
 - Julia constant real and imaginary components (defaulting to -0.8 and 0.156
   when absent from older version 2 sessions); they are binary64, and
@@ -111,6 +118,14 @@ default, so other scenes keep their exact text. It is required to read a
 Burning Ship Julia scene. Elsewhere, missing → default. Earlier readers reject
 the fractal, and ignore the field in scenes of other fractals. The
 [formula contract](FRACTAL_DESTINATIONS.md#burning-ship-julia) defines the samples.
+
+Version 2 also added the `NOVA_CUBIC_V1` fractal and `novaParameters` with one
+number, `relaxation` (0.1 to 3, default 1), without schema change. The field is
+written for that fractal, or when the value differs from the default. It is
+required to read a Nova scene. Elsewhere, missing → default. A value outside the
+range rejects the scene. Earlier readers reject the fractal, and ignore the
+field in scenes of other fractals. The
+[formula contract](FRACTAL_DESTINATIONS.md#nova) defines the samples.
 
 The fixed Newton preset uses the versioned name `NEWTON_CUBIC_V1` in
 schema 2, bookmarks, remembered views and the formula cache key. No new
@@ -356,6 +371,14 @@ that session file; Surefire also points `XDG_CACHE_HOME` and `LOCALAPPDATA` into
   the squared modulus of an escaped orbit overflows, for example with a Julia
   constant of 1e200. Version 4 frames and their AA are discarded and
   recalculated.
+  `CALCULATION_VERSION` became 6 on 2026-12-25: in double-precision
+  grids the column and row next to a coordinate axis get their coordinate from
+  the decimal center and scale. Before, rounding could turn an exact zero into a
+  tiny value, or a tiny value into zero, at some frame sizes. A remainder within
+  the measured rounding error of the view counts as zero if it is also below
+  1e-15 of the view height, so deep views and damaged stored errors cannot move
+  visibly. Exact offsets are kept. These two coordinates are part of the key.
+  Version 5 frames and their AA are discarded and recalculated.
   `REFINEMENT_FORMAT_VERSION` became 2 on 2026-11-16, when the AA header gained
   its samples flag; version 1 AA files are discarded and their AA recalculated
   on the next visit, while their frames stay valid.

@@ -52,6 +52,21 @@ class SceneGalleryTest {
     }
 
     @Test
+    void novaParametersAreRequiredForNovaAndRejectedElsewhere() {
+        String nova = entry("nova", ", \"novaParameters\": {\"relaxation\": 1.5}")
+                .replace("MANDELBROT", "NOVA_CUBIC_V1");
+        var parsed = SceneGallery.read(catalog(nova));
+        assertEquals(List.of(), parsed.problems());
+        assertEquals(new NovaParameters(1.5), parsed.entries().getFirst().scene().novaParameters());
+        for (String invalid : List.of(
+                nova.replace("NOVA_CUBIC_V1", "MANDELBROT"),
+                nova.replace("1.5", "4"),
+                entry("nova", "").replace("MANDELBROT", "NOVA_CUBIC_V1"))) {
+            assertEquals(1, SceneGallery.read(catalog(invalid)).problems().size(), invalid);
+        }
+    }
+
+    @Test
     void bundledEntriesKeepExactCoordinatesAndJuliaConstants() throws IOException {
         var entries = SceneGallery.loadBundled().entries();
         var zoom = entries.stream().filter(entry -> entry.id().equals("mandelbrot-zoom-sequence")).findFirst().orElseThrow();

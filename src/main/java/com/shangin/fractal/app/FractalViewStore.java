@@ -67,6 +67,10 @@ public final class FractalViewStore {
             properties.setProperty(prefix + "centerReal", viewport.center().real().toString());
             properties.setProperty(prefix + "centerImaginary", viewport.center().imaginary().toString());
             properties.setProperty(prefix + "scale", viewport.scaleExact().toString());
+            // Rounding errors of navigation, absent for exact values.
+            setError(properties, prefix + "centerRealError", viewport.centerError().real());
+            setError(properties, prefix + "centerImaginaryError", viewport.centerError().imaginary());
+            setError(properties, prefix + "scaleError", viewport.scaleError());
         });
         StringWriter text = new StringWriter();
         properties.store(text, "FractalLens last view of each fractal");
@@ -79,11 +83,22 @@ public final class FractalViewStore {
             BigDecimal real = new BigDecimal(required(properties, prefix + "centerReal"));
             BigDecimal imaginary = new BigDecimal(required(properties, prefix + "centerImaginary"));
             BigDecimal scale = new BigDecimal(required(properties, prefix + "scale"));
-            return new Viewport(new PreciseComplex(real, imaginary), scale);
+            return Viewport.restored(new PreciseComplex(real, imaginary), scale,
+                    new PreciseComplex(error(properties, prefix + "centerRealError"),
+                            error(properties, prefix + "centerImaginaryError")),
+                    error(properties, prefix + "scaleError"));
         } catch (IllegalArgumentException | ArithmeticException invalid) {
             // NumberFormatException, a non-positive scale or a missing component.
             return null;
         }
+    }
+
+    private static void setError(Properties properties, String key, BigDecimal error) {
+        if (error.signum() != 0) properties.setProperty(key, error.toString());
+    }
+
+    private static BigDecimal error(Properties properties, String key) {
+        return new BigDecimal(properties.getProperty(key, "0").trim());
     }
 
     private static String required(Properties properties, String key) {

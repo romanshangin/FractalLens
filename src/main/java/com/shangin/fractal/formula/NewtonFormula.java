@@ -12,7 +12,7 @@ public final class NewtonFormula implements FractalFormula {
     /** Ignore the final quadratic approach to roots that lie on the selected trap. */
     public static final double TRAP_ROOT_RADIUS = 0.25;
 
-    public enum Root {
+    public enum Root implements Convergence {
         NONE(0), REAL(4), UPPER(48), LOWER(92);
 
         private final int bandStart;
@@ -22,7 +22,8 @@ public final class NewtonFormula implements FractalFormula {
         }
 
         // Disjoint bands in the shared smooth-value plane, independent of the iteration cap.
-        double paletteValue(int steps) {
+        @Override
+        public double paletteValue(int steps) {
             return bandStart + 36.0 * steps / (steps + 8.0);
         }
     }

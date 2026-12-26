@@ -36,6 +36,10 @@ public record FractalDestination(String name, Viewport viewport) {
                     point("Central Cross", "0", "0", "0.6"),
                     point("Upper Wreath", "0.8", "1", "0.4"),
                     point("Diamond Window", "0.45", "0.35", "0.3"));
+            case NOVA_CUBIC_V1 -> List.of(
+                    point("Central Disc", "-0.442", "0", "0.22"),
+                    point("Upper Chain", "-0.4", "0.42", "0.25"),
+                    point("Western Antenna", "-0.65", "0", "0.3"));
             case TRICORN -> List.of(
                     point("Western Branch", "-1.25", "0", "0.625"),
                     point("Western Miniature", "-1.756", "0", "0.1"),

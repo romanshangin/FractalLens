@@ -12,13 +12,13 @@ class NewtonFormulaTest {
     @Test
     void identifiesEachStartingRootAndChecksTheLastAllowedStep() {
         double height = Math.sqrt(3) / 2;
-        assertEquals(UPPER, formula.calculate(-0.5, height, 1).root());
-        assertEquals(LOWER, formula.calculate(-0.5, -height, 1).root());
+        assertEquals(UPPER, formula.calculate(-0.5, height, 1).convergence());
+        assertEquals(LOWER, formula.calculate(-0.5, -height, 1).convergence());
         var start = formula.calculate(1, 0, 1);
-        assertEquals(REAL, start.root());
+        assertEquals(REAL, start.convergence());
         assertEquals(0, start.iterations());
         var last = formula.calculate(-0.5, 0, 1, OrbitTrap.POINT);
-        assertEquals(REAL, last.root());
+        assertEquals(REAL, last.convergence());
         assertEquals(1, last.iterations());
         assertEquals(0.5, last.orbitTrapDistance());
         assertNotEquals(start.smoothIterations(), last.smoothIterations());
@@ -30,7 +30,7 @@ class NewtonFormulaTest {
     void trappedRootsDoNotEraseTheInitialDistanceOrEarlierCloseVisits() {
         // Starting inside the exclusion disk must still give a usable trap value.
         var cross = formula.calculate(1, 0.125, 30, OrbitTrap.CROSS);
-        assertEquals(REAL, cross.root());
+        assertEquals(REAL, cross.convergence());
         assertEquals(0.125, cross.orbitTrapDistance());
         assertEquals(0, formula.calculate(1, 0, 30, OrbitTrap.UNIT_CIRCLE).orbitTrapDistance());
 
@@ -47,12 +47,12 @@ class NewtonFormulaTest {
         assertThrows(IllegalArgumentException.class, () -> formula.calculate(1, 0, 0));
         for (double x : new double[]{0, 1e-160, 1e-149, 2, Double.MAX_VALUE}) {
             var sample = formula.calculate(x, 0, 1);
-            assertEquals(NONE, sample.root());
+            assertEquals(NONE, sample.convergence());
             assertFalse(sample.escaped());
             assertEquals(x <= 1e-150 ? 0 : 1, sample.iterations());
             assertTrue(Double.isFinite(sample.zr()));
             assertTrue(Double.isFinite(sample.smoothIterations()));
         }
-        assertEquals(REAL, formula.calculate(2, 0, 20).root());
+        assertEquals(REAL, formula.calculate(2, 0, 20).convergence());
     }
 }

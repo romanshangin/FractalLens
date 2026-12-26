@@ -27,8 +27,10 @@ class FractalViewStoreTest {
                 "0.131825904205311970493132056385139987654321",
                 "1.5E-38"));
         views.put(FractalPreset.BURNING_SHIP, new Viewport("-1.7615", "-0.0285", "0.012"));
+        views.put(FractalPreset.NOVA_CUBIC_V1, new Viewport("0", "0", "1.8").shiftedByPixels(3, 5, 801, 599));
 
         store.save(views);
+        assertEquals(1, views.get(FractalPreset.NOVA_CUBIC_V1).centerError().real().signum());
 
         assertTrue(Files.isRegularFile(directory.resolve(FractalViewStore.FILE_NAME)));
         Map<FractalPreset, Viewport> loaded = store.load();
@@ -38,7 +40,20 @@ class FractalViewStoreTest {
             assertEquals(0, viewport.center().real().compareTo(restored.center().real()));
             assertEquals(0, viewport.center().imaginary().compareTo(restored.center().imaginary()));
             assertEquals(0, viewport.scaleExact().compareTo(restored.scaleExact()));
+            assertEquals(viewport.centerError(), restored.centerError());
         });
+    }
+
+    @Test
+    void aVeryDeepResizedViewIsReadBack() throws Exception {
+        // After a resize the error is about twice as deep as the scale, here beyond the stored range.
+        var view = new Viewport("-0.75", "0.1", "2.4e-50000");
+        var resized = view.withSameSpacing(598, 641, view.imaginaryUnitsPerPixelExact(598)
+                .multiply(java.math.BigDecimal.valueOf(640), view.mathContext()));
+        assertEquals(1, resized.scaleError().signum());
+        var store = FractalViewStore.besides(new LastSessionStore(directory.resolve("last-session.json")));
+        store.save(Map.of(FractalPreset.MANDELBROT, resized));
+        assertEquals(Map.of(FractalPreset.MANDELBROT, resized), store.load());
     }
 
     @Test
@@ -59,6 +74,10 @@ class FractalViewStoreTest {
                 "TRICORN.centerReal=0",
                 "TRICORN.centerImaginary=0",
                 "TRICORN.scale=0",
+                "NOVA_CUBIC_V1.centerReal=0",
+                "NOVA_CUBIC_V1.centerImaginary=0",
+                "NOVA_CUBIC_V1.scale=1",
+                "NOVA_CUBIC_V1.scaleError=1e20000000",
                 "BURNING_SHIP.centerReal=0",
                 "BURNING_SHIP.scale=1",
                 "UNKNOWN.centerReal=0",

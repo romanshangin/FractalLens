@@ -209,6 +209,33 @@
       "juliaParameters": {"real": -0.75, "imaginary": -1.1},
       "viewport": {"centerReal": "0.45", "centerImaginary": "0.35", "scale": "0.3"},
       "coloring": {"palette": "COPPER"}
+    },
+    {
+      "id": "nova-overview",
+      "name": "Nova",
+      "description": "The relaxed Newton map with an added constant. Black regions never settle.",
+      "fractal": "NOVA_CUBIC_V1",
+      "novaParameters": {"relaxation": 1},
+      "viewport": {"centerReal": "-0.55", "centerImaginary": "0", "scale": "1.8"},
+      "coloring": {"palette": "ICE"}
+    },
+    {
+      "id": "nova-central-disc",
+      "name": "Central Disc",
+      "description": "A Mandelbrot-like disc in a field of convergence cells.",
+      "fractal": "NOVA_CUBIC_V1",
+      "novaParameters": {"relaxation": 1},
+      "viewport": {"centerReal": "-0.442", "centerImaginary": "0", "scale": "0.22"},
+      "coloring": {"palette": "FIRE"}
+    },
+    {
+      "id": "nova-upper-chain",
+      "name": "Upper Chain",
+      "description": "Chains of convergence cells along the upper edge.",
+      "fractal": "NOVA_CUBIC_V1",
+      "novaParameters": {"relaxation": 1},
+      "viewport": {"centerReal": "-0.4", "centerImaginary": "0.42", "scale": "0.25"},
+      "coloring": {"palette": "COPPER"}
     }
   ]
 }
