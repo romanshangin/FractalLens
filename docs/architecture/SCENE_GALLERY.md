@@ -61,9 +61,9 @@ bundled catalog must load with no skipped entries (`SceneGalleryTest`).
 Opening a place applies its scene through `FractalView.applyScene`, the same path
 as restoring a bookmark or applying a shared preset: precision is validated against
 the current window before mutation, the change is one history step, the current
-render is cancelled, the loading screen covers a fractal change and no stale pixels
-are published. The entry fixes fractal, viewport, Julia constant, iterations and
-coloring; the viewer's standard and deep zoom antialiasing modes are kept, because
+render is cancelled, the loading screen covers a change of fractal, Julia constant or
+Nova relaxation and no stale pixels are published. The entry fixes fractal, viewport,
+Julia constant, iterations and coloring; the viewer's standard and deep zoom antialiasing modes are kept, because
 they are a presentation choice rather than part of a place. If a place cannot be
 rendered at the current size, an error is shown, the window stays open and the
 scene and history are unchanged. Two checks run before any mutation: the camera's

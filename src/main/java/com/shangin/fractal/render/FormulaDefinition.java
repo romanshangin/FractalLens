@@ -117,6 +117,16 @@ public final class FormulaDefinition {
         return new FractalCalculator(factory.get(), orbitTrap, this);
     }
 
+    /**
+     * Whether both draw the same set: the same fractal with the same constants. The orbit
+     * trap, including the constants that only shape it, colors that set without changing it.
+     */
+    public boolean drawsSameSetAs(FormulaDefinition other) {
+        return id.equals(other.id)
+                && equalityKey == other.equalityKey
+                && (preset == FractalPreset.NEWTON_CUBIC_V1 || parameters.equals(other.parameters));
+    }
+
     @Override
     public boolean equals(Object other) {
         if (this == other) {

@@ -188,6 +188,16 @@ a bookmark or a shared preset. The Mandelbrot-to-Julia actions open their own
 views. The views are saved on exit beside the last session and restored at the
 next launch; see [Session format](../architecture/SESSION_FORMAT.md#storage-locations).
 
+A frame never combines two fractals, Julia constants or Nova relaxations. When the
+CPU renders another one progressively, the loading screen covers the canvas until
+that frame completes: after Edit Julia Parameters and Edit Nova Parameters, and
+when Undo, Redo, a bookmark, a shared preset, an Interesting Place or leaving a
+transient Julia path frame changes the constant within one fractal. If that render
+fails, the canvas shows only the previous completed frame, and the next render is
+covered again. Julia GPU and parameter map frames replace the old image whole, so
+they need no loading screen. Pan, zoom, palette, orbit-trap and iteration changes
+keep the previous image as a preview.
+
 Within one run, completed base frames of every fractal share a 320 MiB frame
 cache, so returning to a remembered view at the same window
 size, iteration limit and Julia constant shows its retained samples without
@@ -537,7 +547,8 @@ on the focused card, opens the place.
 
 Opening a place closes the window and is one history step with the same behavior
 as restoring a bookmark: the current render is cancelled, the loading screen covers
-a fractal change, Undo returns to the previous scene and Redo reopens the place. A
+a change of fractal, Julia constant or Nova relaxation, Undo returns to the previous
+scene and Redo reopens the place. A
 place that cannot be rendered at the current size shows an error and leaves the
 window open. The place sets the fractal, exact viewport, Julia constant, iterations
 and coloring, so Settings then shows the place's iteration values; the antialiasing
