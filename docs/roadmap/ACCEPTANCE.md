@@ -66,6 +66,20 @@ The separate [comparison workload](../../benchmarks/COMPARISON_CHECK_RESULTS.md)
 measured memory, worker counts and gesture latency under load on the
 development Mac. [COMPARE-CHECK](COMPLETED.md#comparison-acceptance-on-macos) is complete there.
 
+## Mixed frames after parameter edits
+
+Open defect, [observed on the development Mac](COMPLETED.md#nova-on-macos).
+After a new Nova relaxation or Julia constant is applied, finished tiles of the
+new scene appear over the completed image of the old one until the render
+finishes. Completed frames are correct.
+
+- [ ] **No mixed parameter values.** After Apply for the Nova relaxation and the
+  Julia constant, no displayed frame combines two parameter values. Check Undo
+  and bookmarks within one fractal too: `restoreScene` shows the loading screen
+  only when the fractal changes, so they may behave the same. A JavaFX
+  regression test inspects intermediate pixels and fails before the fix. Pan,
+  zoom and palette recoloring keep their previews.
+
 ## Burning Ship Julia
 
 Direct CPU preset with its own editable constant. See the
@@ -89,14 +103,16 @@ Direct CPU preset of the parameter plane with editable relaxation. See the
 [formula and coloring contract](../architecture/FRACTAL_DESTINATIONS.md#nova)
 and the [shared 2D criteria](BACKLOG.md#61-additional-2d-fractals).
 
-- [ ] **Development Mac.** At a realistic window size check the home view and
-  the three destinations, pan, zoom to the precision limit and Reset View.
-  Edit the relaxation, including invalid input, Reset to Defaults, Escape and
-  Cancel, then Undo, save and restore the scene. Check palettes, histogram,
-  orbit traps, antialiasing modes and PNG output, linking with Mandelbrot in
-  comparison mode, and that the Julia commands stay disabled.
-- [ ] **Windows.** Repeat the checks with JavaFX controls.
-- [ ] **Linux.** Repeat the checks in a graphical desktop session.
+[Development Mac checks](COMPLETED.md#nova-on-macos) are complete.
+On other hosts, at a realistic window size check the home view and
+the three destinations, pan, zoom to the precision limit and Reset View.
+Edit the relaxation, including invalid input, Reset to Defaults, Escape and
+Cancel, then Undo, save and restore the scene. Check palettes, histogram,
+orbit traps, antialiasing modes and PNG output, linking with Mandelbrot in
+comparison mode, and that the Julia commands stay disabled.
+
+- [ ] **Windows.** Run the checks with JavaFX controls.
+- [ ] **Linux.** Run the checks in a graphical desktop session.
 
 ## Journey video export
 

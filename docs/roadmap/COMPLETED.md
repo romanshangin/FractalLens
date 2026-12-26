@@ -20,7 +20,8 @@ Evidence selection and archive limits follow the
   [UX-1–9](#explore-julia-and-animation-export-ux), [UX-10](#julia-projects-on-macos),
   [UX-15](#julia-export-frame-preview-on-macos)
   and [editor integration](#julia-editor-integration-on-macos)
-- [Newton](#newton) and [Burning Ship Julia](#burning-ship-julia-on-macos)
+- [Newton](#newton), [Burning Ship Julia](#burning-ship-julia-on-macos)
+  and [Nova](#nova-on-macos)
 - [Maintenance](#codebase-maintenance)
 
 ## Build, delivery and reliability (P0, P1.1–P1.6; sections 1–3)
@@ -1469,6 +1470,46 @@ The Journey precision error was not displayed in the running app. Its check is
 covered by [JourneyExportTest](../../src/test/java/com/shangin/fractal/export/JourneyExportTest.java).
 Returning to the home view after a resize is covered by camera tests only.
 [Windows and Linux](ACCEPTANCE.md#burning-ship-julia) remain open.
+
+## Nova on macOS
+
+Checks of the [direct CPU preset](../architecture/FRACTAL_DESTINATIONS.md#nova)
+on the development Mac, 2026-12-25, at commit `6ccbc0f`, macOS 27.2.1 arm64,
+JDK 26.0.1, JavaFX 26.0.2. [Windows and Linux](ACCEPTANCE.md#nova) remain open.
+
+- [x] **Navigation.** In a 1296 × 869 point window the home view, Central Disc,
+  Upper Chain, Western Antenna, pan and Reset View rendered completely. Detail
+  stayed sharp up to the precision limit, about 2.4e11 times the home view, where
+  Zoom In stopped. Go to Coordinates refused a zoom of 1e20 with a message.
+- [x] **Relaxation.** The editor kept invalid drafts (3.5 and text) with an
+  error. Reset to Defaults changed only the draft. Escape and Cancel kept R = 1,
+  Apply and Return set R = 1.5, and Undo restored R = 1.
+- [x] **Scene.** A bookmark and an application restart restored R, view and palette.
+- [x] **Coloring.** The Fire palette, histogram coloring, and Point, Cross and
+  Unit circle traps rendered symmetric images. Base only showed grainy fine
+  edges. The two antialiased modes looked the same and smooth.
+- [x] **Comparison.** Linked with Mandelbrot, zoom and pan moved both views, with
+  pans started from either one.
+- [x] **Julia commands.** Edit Julia Parameters, Explore Julia Parameters and
+  Julia GPU stayed disabled on a completed frame.
+- [x] **PNG output.** The owner saved a PNG from the application and confirmed that
+  it matches the view. The export service, called directly, also wrote the
+  bookmarked scene at 2592 × 1674 with the same framing, detail and palette.
+
+An independent 60-digit calculation matched convergence and step counts at 4800
+points for R = 0.5, 1, 1.5 and 2.5, with smooth values within 2e-7.
+
+The portable suite passed 1567 tests (464 skipped), the JavaFX fallback suite 128
+(4 skipped) and `FractalResizeFxTest` with full screen 66 (1 skipped), all without
+failures. The JavaFX suite ran 545 tests (8 skipped) with four failures outside
+Nova: three in `MacContextMenuFxTest`, one of which reported missing desktop
+focus, and one in `MacModalWindowsFxTest`. Both classes passed when rerun alone
+(28 tests, 1 skipped). The complete suite was not repeated.
+
+The checks found a defect shared with the Julia constant: while a new value
+renders, finished tiles appear over the previous image until the frame
+completes. The completed frames were correct. The defect remains
+[open](ACCEPTANCE.md#mixed-frames-after-parameter-edits).
 
 ## Codebase maintenance
 
