@@ -68,17 +68,18 @@ development Mac. [COMPARE-CHECK](COMPLETED.md#comparison-acceptance-on-macos) is
 
 ## Mixed frames after parameter edits
 
-Open defect, [observed on the development Mac](COMPLETED.md#nova-on-macos).
-After a new Nova relaxation or Julia constant is applied, finished tiles of the
-new scene appear over the completed image of the old one until the render
-finishes. Completed frames are correct.
+While another Nova relaxation or Julia constant renders on the CPU, the loading
+screen covers the canvas, as described in the
+[UI contract](../platform/MACOS_UI.md#commands).
 
-- [ ] **No mixed parameter values.** After Apply for the Nova relaxation and the
-  Julia constant, no displayed frame combines two parameter values. Check Undo
-  and bookmarks within one fractal too: `restoreScene` shows the loading screen
-  only when the fractal changes, so they may behave the same. A JavaFX
-  regression test inspects intermediate pixels and fails before the fix. Pan,
-  zoom and palette recoloring keep their previews.
+[Development Mac checks](COMPLETED.md#parameter-change-frames-on-macos) are
+complete. On other hosts, run `ParameterChangeFramesFxTest`. In the application,
+apply a Nova relaxation and a Julia constant, then change the value with Undo and
+a bookmark at a window size without a cached frame. No displayed frame may combine
+two values. Pan, zoom and palette recoloring keep their previews.
+
+- [ ] **Windows.** Run the checks with JavaFX controls.
+- [ ] **Linux.** Run the checks in a graphical desktop session.
 
 ## Burning Ship Julia
 
