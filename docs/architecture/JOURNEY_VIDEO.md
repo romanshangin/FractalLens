@@ -24,9 +24,12 @@ Open replaces the draft after parsing. Save As writes a versioned JSON project
   the fraction of span change from the tighter end. Decimal precision and
   absolute scale of each input component are bounded at 8192. Intermediate
   calculations use the larger viewport context plus ten guard digits and
-  extra precision for nearly equal spans. Dimensions change the horizontal
-  field of view using the standalone sample grid.
-* Within one formula, interpolate Julia c and palette scale/offset linearly.
+  extra precision for nearly equal spans. Interpolated coordinates carry the
+  bound of their rounding and of the keyframe errors, like navigated ones in
+  [SESSION_FORMAT.md](SESSION_FORMAT.md), so a center on an axis stays an
+  exact zero; a component that does not move keeps its own error. Dimensions
+  change the horizontal field of view using the standalone sample grid.
+* Within one formula, interpolate Julia c, Nova R and palette scale/offset linearly.
   Palette stops, interior color, orbit trap and iteration policy change at the
   destination anchor. A different formula holds the previous scene until a cut.
   No morph between unrelated formulas is implied.
@@ -49,7 +52,9 @@ The GIF is always encoded from frame zero. The locked cache header holds the
 CPU journey algorithm version, adaptive AA revision and canonical project.
 Bump the algorithm version on any incompatible renderer or timeline change.
 Version 2 keeps smooth values finite when the squared modulus of an escaped
-orbit overflows; frames of version 1 are not reused and can be deleted.
+orbit overflows. Version 3 rounds the coordinates of pixels next to the axes
+correctly, also between keyframes. Frames of earlier versions are not reused
+and can be deleted.
 The filename hashes the header. Each record stores big-endian ARGB followed
 by SHA-256 over header, big-endian frame index and pixels. Missing, partial
 or corrupt records render again. Move an invalid header aside before retrying.

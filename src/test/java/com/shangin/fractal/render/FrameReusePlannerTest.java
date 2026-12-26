@@ -436,4 +436,36 @@ class FrameReusePlannerTest {
         assertEquals(WIDTH * HEIGHT - reusedPixels, formulaCalls.get());
         assertTrue(reuse.frame().isComplete());
     }
+
+    @Test
+    void pannedFramesStayReusableAcrossTheAxes() {
+        // The spacing 2.4 / 69 has no finite decimal, so panned centers are rounded.
+        Viewport view = new Viewport("0", "0", "2.4");
+        var frame = completed(RenderFrame.create(new RenderRequest(calculator, view, WIDTH + 1, HEIGHT + 1, MAX_ITERATIONS)));
+        for (int i = 0; i < 200; i++) {
+            Viewport next = view.shiftedByPixels(i % 7 - 3, i % 5 - 2, WIDTH + 1, HEIGHT + 1);
+            var result = planner.plan(frame, new RenderRequest(calculator, next, WIDTH + 1, HEIGHT + 1, MAX_ITERATIONS));
+            assertTrue(result.reused(), "Pan " + i);
+            frame = completed(result.frame());
+            view = next;
+        }
+    }
+
+    @Test
+    void onlyRoundedNavigationMakesACenterInexact() {
+        var typed = new Viewport("1e-32", "0", "2.4");
+        assertEquals(0, typed.zoom(0.5).centerError().real().signum());
+        // 2.4 / 600 is finite and 2.4 / 598 is not.
+        assertEquals(0, typed.shiftedByPixels(1, 0, 801, 601).centerError().real().signum());
+        var rounded = typed.shiftedByPixels(1, 0, 801, 599);
+        assertEquals(1, rounded.centerError().real().signum());
+        assertTrue(rounded.centerError().real().compareTo(new java.math.BigDecimal("1e-35")) < 0);
+        assertEquals(0, rounded.centerError().imaginary().signum());
+        assertEquals(rounded.centerError(), rounded.zoom(0.5).centerError());
+    }
+
+    private static RenderFrame completed(RenderFrame frame) {
+        frame.validity().markReady(new RenderRegion(0, 0, frame.request().width(), frame.request().height()));
+        return frame;
+    }
 }

@@ -1,11 +1,15 @@
 package com.shangin.fractal.render;
 
+import com.shangin.fractal.coloring.OrbitTrap;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.math.Viewport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -288,5 +292,32 @@ class RenderFrameCacheTest {
         RenderFrame frame = RenderFrame.create(request);
         frame.validity().markReady(new RenderRegion(0, 0, request.width(), request.height()));
         return frame;
+    }
+
+    @Test
+    void roundingErrorsSeparateFramesOnlyWhereTheyChangeCoordinates() {
+        var formula = FormulaDefinition.forPreset(FractalPreset.NOVA_CUBIC_V1,
+                OrbitTrap.NONE);
+        // Resizing there and back leaves the same coordinates with a larger error.
+        var view = new Viewport("-0.55", "0", "0.6");
+        var resized = resize(resize(view, 60, 100), 100, 60);
+        var again = resize(resized, 60, 100);
+        var expanded = resize(view, 60, 100);
+        assertTrue(expanded.hasSameCoordinates(again));
+        assertFalse(expanded.equals(again));
+        assertTrue(RenderFrameCache.sameCalculatedFrame(
+                new RenderJob(formula, expanded, 120, 100, 20), new RenderJob(formula, again, 120, 100, 20)));
+
+        // A panned center puts a column on the axis, but the same text without its error does not.
+        var panned = new Viewport("0", "0", "1.8").shiftedByPixels(1, 0, 801, 599);
+        var typed = new Viewport(panned.center(), panned.scaleExact());
+        assertTrue(panned.hasSameCoordinates(typed));
+        assertFalse(RenderFrameCache.sameCalculatedFrame(
+                new RenderJob(formula, panned, 801, 599, 20), new RenderJob(formula, typed, 801, 599, 20)));
+    }
+
+    private static Viewport resize(Viewport view, int from, int to) {
+        return view.withSameSpacing(from, to, view.imaginaryUnitsPerPixelExact(from)
+                .multiply(BigDecimal.valueOf(to - 1L), view.mathContext()));
     }
 }

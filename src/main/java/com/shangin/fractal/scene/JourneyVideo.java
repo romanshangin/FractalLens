@@ -47,10 +47,12 @@ public record JourneyVideo(List<FractalScene> scenes, BigDecimal seconds, int fp
         scenes = scenes.stream().map(JourneyVideo::canonicalCamera).toList();
     }
 
+    private static final MathContext ERROR_CONTEXT = new MathContext(3, RoundingMode.UP);
+
     // Zooming out can retain a deeper working context. Only serialized values may affect cached pixels.
     private static FractalScene canonicalCamera(FractalScene scene) {
         var view = scene.viewport();
-        var restored = new Viewport(view.center(), view.scaleExact());
+        var restored = view.withSuppliedValues(view.center(), view.scaleExact());
         return restored.mathContext().equals(view.mathContext()) ? scene : scene.withViewport(restored);
     }
 
@@ -99,6 +101,10 @@ public record JourneyVideo(List<FractalScene> scenes, BigDecimal seconds, int fp
             var to = b.activeJuliaParameters();
             scene = scene.withActiveJuliaParameters(new JuliaParameters(mix(from.real(), to.real(), t),
                     mix(from.imaginary(), to.imaginary(), t)));
+        }
+        if (a.fractal() == FractalPreset.NOVA_CUBIC_V1) {
+            scene = scene.withNovaParameters(new NovaParameters(
+                    mix(a.novaParameters().relaxation(), b.novaParameters().relaxation(), t)));
         }
         var color = a.coloring();
         var next = b.coloring();
@@ -150,9 +156,32 @@ public record JourneyVideo(List<FractalScene> scenes, BigDecimal seconds, int fp
         }
         var x = a.center();
         var y = b.center();
-        return new Viewport(new PreciseComplex(
+        var center = new PreciseComplex(
                 x.real().add(y.real().subtract(x.real()).multiply(weight, mc), mc),
-                x.imaginary().add(y.imaginary().subtract(x.imaginary()).multiply(weight, mc), mc)), span);
+                x.imaginary().add(y.imaginary().subtract(x.imaginary()).multiply(weight, mc), mc));
+        // The weight takes a few rounded operations per bit of precision; the guard digits of mc absorb them.
+        var rounding = BigDecimal.ONE.scaleByPowerOfTen(7 - mc.getPrecision());
+        BigDecimal relativeA = a.scaleError().divide(a.scaleExact(), ERROR_CONTEXT);
+        BigDecimal relativeB = b.scaleError().divide(b.scaleExact(), ERROR_CONTEXT);
+        BigDecimal spanError = a.scaleExact().compareTo(b.scaleExact()) == 0
+                ? a.scaleError().max(b.scaleError())
+                : span.multiply(relativeA.max(relativeB).add(rounding, ERROR_CONTEXT), ERROR_CONTEXT);
+        // The weight depends only on the ratio r of the scales and changes by less than the relative
+        // change of r, even for nearly equal scales, where its slope in ln r tends to t(t - 1)/2.
+        BigDecimal weightError = relativeA.add(relativeB, ERROR_CONTEXT);
+        return Viewport.calculated(center, span, new PreciseComplex(
+                mixedError(x.real(), y.real(), a.centerError().real(), b.centerError().real(), rounding, weightError),
+                mixedError(x.imaginary(), y.imaginary(), a.centerError().imaginary(),
+                        b.centerError().imaginary(), rounding, weightError)), spanError);
+    }
+
+    /** A coordinate that does not move keeps its own error, so still frames stay identical. */
+    private static BigDecimal mixedError(BigDecimal from, BigDecimal to, BigDecimal fromError, BigDecimal toError,
+                                         BigDecimal rounding, BigDecimal weightError) {
+        BigDecimal error = fromError.max(toError);
+        return from.compareTo(to) == 0 ? error
+                : error.add(from.abs().add(to.abs()).multiply(rounding), ERROR_CONTEXT)
+                        .add(to.subtract(from).abs().multiply(weightError), ERROR_CONTEXT);
     }
 
     private static int exponent(BigDecimal value) {

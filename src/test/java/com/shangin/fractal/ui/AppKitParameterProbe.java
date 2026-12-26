@@ -97,6 +97,12 @@ final class AppKitParameterProbe {
         return (MacJuliaSheet) field.get(menu);
     }
 
+    static MacNovaSheet novaSheet(MainMenuBar menu) throws Exception {
+        var field = MainMenuBar.class.getDeclaredField("novaSheet");
+        field.setAccessible(true);
+        return (MacNovaSheet) field.get(menu);
+    }
+
     static MacSettingsSheet settingsSheet(MainMenuBar menu) throws Exception {
         var field = MainMenuBar.class.getDeclaredField("settingsSheet");
         field.setAccessible(true);

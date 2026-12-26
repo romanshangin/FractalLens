@@ -161,6 +161,10 @@ public final class FrameReusePlanner {
                                 pixelShift
                         );
 
+        if (!matchesNextToAxes(sourceFrame, targetRequest, targetGrid)) {
+            return Optional.empty();
+        }
+
         RenderFrame targetFrame =
                 frameFactory.apply(
                         targetRequest,
@@ -195,6 +199,25 @@ public final class FrameReusePlanner {
                         reusedPixels
                 )
         );
+    }
+
+    /**
+     * The integer shift tolerates a small fraction of a pixel. Next to the axes that could keep
+     * a zero coordinate for a nonzero one, or the reverse, so there a supplied center must give
+     * equal coordinates. A center calculated by panning may be rounded, so nonzero coordinates
+     * may differ from the source by the measured error of that decimal arithmetic.
+     */
+    private static boolean matchesNextToAxes(RenderFrame sourceFrame, RenderJob target, RenderGrid targetGrid) {
+        Viewport source = sourceFrame.request().viewport();
+        Viewport viewport = target.viewport();
+        if (targetGrid.preciseGrid() == null) return true;
+        double scaleError = (source.scaleError().doubleValue() + viewport.scaleError().doubleValue())
+                * Math.max(target.width(), target.height()) / (target.height() - 1.0);
+        return targetGrid.matchesNextToAxes(
+                RenderGrid.from(viewport, target.width(), target.height()), target.width(), target.height(),
+                source.centerError().real().doubleValue() + viewport.centerError().real().doubleValue() + scaleError,
+                source.centerError().imaginary().doubleValue()
+                        + viewport.centerError().imaginary().doubleValue() + scaleError);
     }
 
     /**

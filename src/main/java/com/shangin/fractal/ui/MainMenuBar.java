@@ -9,6 +9,7 @@ import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.formula.FractalDestination;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.NovaParameters;
 import com.shangin.fractal.scene.WidePreviewSettings;
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
@@ -77,6 +78,7 @@ final class MainMenuBar extends MenuBar {
     private final Menu render = new Menu("Render");
     private final CheckMenuItem animation = new CheckMenuItem("Animate Palette");
     private final CheckMenuItem histogram = new CheckMenuItem("Histogram Coloring");
+    static final String EDIT_NOVA_TITLE = "Edit Nova Parameters…";
     static final String JULIA_GPU_TITLE = "Julia GPU";
     private final CheckMenuItem juliaGpu = new CheckMenuItem(JULIA_GPU_TITLE);
     private final ToggleGroup palettes = new ToggleGroup();
@@ -90,6 +92,7 @@ final class MainMenuBar extends MenuBar {
     private JuliaExplorer explorer;
     private JourneyWindow journey;
     private MacJuliaSheet juliaSheet;
+    private MacNovaSheet novaSheet;
     private MacSettingsSheet settingsSheet;
     private final MenuItem fileSettings;
     private MacApplicationMenuCommand applicationMenuSettings;
@@ -178,6 +181,7 @@ final class MainMenuBar extends MenuBar {
             updateAvailability();
         });
         render.getItems().setAll(command("Edit Julia Parameters…", null, this::showJuliaParameters),
+                command(EDIT_NOVA_TITLE, null, this::showNovaParameters),
                 command(JuliaExplorer.TITLE, null, () -> {
                     if (explorer != null && explorer.isShowing() && explorer.view() == fractalView) {
                         explorer.toFront();
@@ -393,6 +397,9 @@ final class MainMenuBar extends MenuBar {
         render.getItems().stream()
                 .filter(item -> "Edit Julia Parameters…".equals(item.getText()))
                 .forEach(item -> item.setDisable(rendering || !currentFractal.usesJuliaParameters()));
+        render.getItems().stream()
+                .filter(item -> EDIT_NOVA_TITLE.equals(item.getText()))
+                .forEach(item -> item.setDisable(rendering || currentFractal != FractalPreset.NOVA_CUBIC_V1));
         // A mode switch, not a scene edit: available whenever Julia is shown and the GPU works.
         juliaGpu.setDisable(currentFractal != FractalPreset.JULIA
                 || !juliaGpu.isSelected() && !fractalView.isJuliaGpuAvailable());
@@ -462,9 +469,25 @@ final class MainMenuBar extends MenuBar {
                 .ifPresent(fractalView::setJuliaParameters);
     }
 
+    private void showNovaParameters() {
+        if (currentFractal != FractalPreset.NOVA_CUBIC_V1 || parameterSheetOpen()) return;
+        NovaParameters current = fractalView.sceneSnapshot().novaParameters();
+        if (MacNovaSheet.isAvailable()) {
+            try {
+                novaSheet = MacNovaSheet.show(stage, current, fractalView::setNovaParameters);
+                return;
+            } catch (LinkageError | RuntimeException error) {
+                System.getLogger(MainMenuBar.class.getName()).log(System.Logger.Level.WARNING,
+                        "Native Nova sheet unavailable; using JavaFX dialog", error);
+            }
+        }
+        FractalDialogs.novaParameters(stage, current).ifPresent(fractalView::setNovaParameters);
+    }
+
     boolean parameterSheetOpen() {
         return MacParameterSheet.hasOpenSheet(stage)
                 || juliaSheet != null && juliaSheet.isOpen()
+                || novaSheet != null && novaSheet.isOpen()
                 || settingsSheet != null && settingsSheet.isOpen()
                 || sceneActions.hasOpenSheet();
     }
@@ -561,6 +584,7 @@ final class MainMenuBar extends MenuBar {
         if (journey != null) journey.close();
         if (explorer != null) explorer.closeWithoutCommit();
         if (juliaSheet != null) juliaSheet.close();
+        if (novaSheet != null) novaSheet.close();
         if (settingsSheet != null) settingsSheet.close();
         closed = true;
         if (applicationMenuSettings != null) applicationMenuSettings.detach();

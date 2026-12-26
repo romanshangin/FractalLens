@@ -14,8 +14,8 @@ implementation; do not assume existing escape-time, deep-zoom or cache rules app
 - **Burning Ship Julia** is implemented for the CPU and
   [accepted on the development Mac](COMPLETED.md#burning-ship-julia-on-macos).
   [Windows and Linux checks](ACCEPTANCE.md#burning-ship-julia) remain open.
-- [ ] **Nova:** define the initial variant, recurrence, starting values and
-  parameter controls; implement its convergence and coloring rules explicitly.
+- **Nova** is implemented for the CPU as a parameter plane with editable
+  relaxation. Its remaining checks are in the [acceptance plan](ACCEPTANCE.md#nova).
 - [ ] **Magnet:** select and document the initial variant(s), parameters,
   convergence/escape rules and treatment of singularities.
 - [ ] **Lyapunov:** parameter-plane rendering with configurable symbol sequence,

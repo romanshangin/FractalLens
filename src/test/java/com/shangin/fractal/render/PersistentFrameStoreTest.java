@@ -291,8 +291,8 @@ class PersistentFrameStoreTest {
 
     @Test
     void discardsEntriesOfAnotherCalculationVersion() throws Exception {
-        assertTrue(PersistentFrameStore.CALCULATION_VERSION >= 5,
-                "Version 4 frames hold infinite smooth values of orbits whose squared modulus overflows");
+        assertTrue(PersistentFrameStore.CALCULATION_VERSION >= 6,
+                "Version 5 frames hold samples of axis pixels at the rounding error of the grid");
         for (int version : new int[]{PersistentFrameStore.CALCULATION_VERSION - 1,
                 PersistentFrameStore.CALCULATION_VERSION + 1}) {
             calculateAndStore(mandelbrot());

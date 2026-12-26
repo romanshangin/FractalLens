@@ -11,6 +11,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -243,6 +244,43 @@ class FractalSceneJsonTest {
                 () -> FractalSceneJson.read("{\"schemaVersion\":99}"));
         assertThrows(IllegalArgumentException.class,
                 () -> FractalSceneJson.read("{\"schemaVersion\":2,\"fractal\":\"UNKNOWN\"}"));
+    }
+
+    @Test
+    void roundingErrorsOfNavigationAreOptionalAndRoundTrip() {
+        FractalScene exact = FractalScene.create(com.shangin.fractal.formula.FractalPreset.NOVA_CUBIC_V1,
+                com.shangin.fractal.coloring.PalettePreset.ICE);
+        String exactJson = FractalSceneJson.write(exact);
+        assertFalse(exactJson.contains("Error"), exactJson);
+        assertEquals(0, FractalSceneJson.read(exactJson).viewport().centerError().real().signum());
+
+        var view = exact.viewport().withSameSpacing(601, 599, new java.math.BigDecimal("1.794")).shiftedByPixels(1, 2, 801, 598);
+        String json = FractalSceneJson.write(exact.withViewport(view));
+        var restored = FractalSceneJson.read(json).viewport();
+        assertEquals(1, view.centerError().real().signum());
+        assertEquals(view.centerError(), restored.centerError());
+        assertEquals(0, view.scaleError().compareTo(restored.scaleError()));
+        assertEquals(json, FractalSceneJson.write(FractalSceneJson.read(json)));
+
+        String field = "\"centerRealError\": \"";
+        assertThrows(IllegalArgumentException.class, () -> FractalSceneJson.read(json.replace(field, field + "-")));
+        assertThrows(IllegalArgumentException.class, () -> FractalSceneJson.read(json.replace(field, field + "x")));
+
+        // Damaged exponents would make every later addition slow or overflow.
+        String complete = FractalSceneJson.write(exact.withViewport(Viewport.restored(view.center(), view.scaleExact(),
+                new com.shangin.fractal.math.PreciseComplex("1e-34", "1e-34"), new java.math.BigDecimal("1e-34"))));
+        for (String name : new String[] {"centerRealError", "centerImaginaryError", "scaleError"}) {
+            for (String damaged : new String[] {"1e20000000", "1e-20000000", "1e2147483647", "1e-2147483647"}) {
+                String text = complete.replaceFirst("\"" + name + "\": \"[^\"]+\"", "\"" + name + "\": \"" + damaged + "\"");
+                assertNotEquals(complete, text);
+                assertThrows(IllegalArgumentException.class, () -> FractalSceneJson.read(text), name + " " + damaged);
+            }
+        }
+        // The error of a very deep view is smaller than its scale and stays readable.
+        var deep = Viewport.restored(new com.shangin.fractal.math.PreciseComplex("0", "1e-9000"),
+                new java.math.BigDecimal("1e-9000"), new com.shangin.fractal.math.PreciseComplex("0", "1e-9040"),
+                new java.math.BigDecimal("1e-9040"));
+        assertEquals(deep, FractalSceneJson.read(FractalSceneJson.write(exact.withViewport(deep))).viewport());
     }
 
     @Test

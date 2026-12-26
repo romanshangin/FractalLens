@@ -44,9 +44,11 @@ public final class SceneGallery {
     private static final Pattern ID = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
     private static final int MAX_ID_LENGTH = 64;
     private static final Set<String> ENTRY_FIELDS = Set.of(
-            "id", "name", "description", "fractal", "viewport", "juliaParameters", "iterations", "coloring");
+            "id", "name", "description", "fractal", "viewport", "juliaParameters",
+            "novaParameters", "iterations", "coloring");
     private static final Set<String> VIEWPORT_FIELDS = Set.of("centerReal", "centerImaginary", "scale");
     private static final Set<String> JULIA_FIELDS = Set.of("real", "imaginary");
+    private static final Set<String> NOVA_FIELDS = Set.of("relaxation");
     private static final Set<String> ITERATION_FIELDS = Set.of("baseIterations", "iterationsPerZoomLevel");
     private static final Set<String> COLORING_FIELDS = Set.of(
             "palette", "colorScale", "offset", "histogramColoring", "orbitTrap");
@@ -169,6 +171,15 @@ public final class SceneGallery {
             throw new IllegalArgumentException("juliaParameters apply only to Julia-family entries");
         }
 
+        NovaParameters nova = NovaParameters.DEFAULT;
+        if (fractal == FractalPreset.NOVA_CUBIC_V1) {
+            Map<String, Object> parameters = object(required(value, "novaParameters"), "novaParameters");
+            rejectUnknown(parameters, NOVA_FIELDS, "novaParameters");
+            nova = new NovaParameters(decimalNumber(required(parameters, "relaxation"), "nova relaxation"));
+        } else if (value.containsKey("novaParameters")) {
+            throw new IllegalArgumentException("novaParameters apply only to Nova entries");
+        }
+
         IterationSettings iterations = new IterationSettings();
         if (value.containsKey("iterations")) {
             Map<String, Object> object = object(value.get("iterations"), "iterations");
@@ -196,7 +207,7 @@ public final class SceneGallery {
                         : OrbitTrap.NONE);
 
         FractalScene scene = new FractalScene(fractal, FractalSceneJson.viewport(value), iterations, colors,
-                new AntialiasSettings()).withActiveJuliaParameters(julia);
+                new AntialiasSettings()).withActiveJuliaParameters(julia).withNovaParameters(nova);
         return new Entry(id, name, description, scene);
     }
 

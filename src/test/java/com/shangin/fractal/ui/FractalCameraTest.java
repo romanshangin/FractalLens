@@ -12,6 +12,7 @@ import com.shangin.fractal.render.PixelShift;
 import com.shangin.fractal.render.RenderFrame;
 import com.shangin.fractal.render.RenderRegion;
 import com.shangin.fractal.render.RenderRequest;
+import com.shangin.fractal.render.RenderGrid;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -632,6 +633,40 @@ class FractalCameraTest {
             assertFalse(camera.zoomOut(100, 100, 319, 359));
             assertEquals(beyond, camera.viewport());
             assertTrue(camera.zoomBy(100, 100, 0.9, 319, 359, 638, 718), "Zooming in still works");
+        }
+    }
+
+    @Test
+    void roundingErrorAtHomeCoordinatesIsStillTheHomeView() {
+        // The home spacing 2.4 / 598 has no finite decimal, so shifting there and back is rounded.
+        FractalCamera camera = new FractalCamera(FractalPreset.MANDELBROT);
+        camera.reset(801, 599);
+        Viewport home = camera.viewport();
+        Viewport shifted = home.shiftedByPixels(1, 0, 801, 599);
+        camera.goTo(shifted, 801, 599, 801, 599);
+        assertFalse(camera.isDefaultView());
+        Viewport back = shifted.shiftedByPixels(-1, 0, 801, 599);
+        camera.goTo(back, 801, 599, 801, 599);
+        assertFalse(home.equals(back));
+        assertTrue(back.hasSameCoordinates(home), back.toString());
+        assertTrue(camera.isDefaultView());
+    }
+
+    @Test
+    void repeatedResizeKeepsTheAxisCoordinateOfAZoomedView() {
+        // Zooming rounds the scale as well as the center, and both leave a residue on the axis row.
+        FractalCamera camera = new FractalCamera(FractalPreset.MANDELBROT);
+        camera.resize(80, 60);
+        camera.zoomBy(40, 30, 0.25, 80, 60, 80, 60);
+        assertEquals(0.0, RenderGrid.from(camera.viewport(), 80, 60)
+                .imaginaryAxisRow().coordinate());
+        for (int i = 0; i < 20; i++) {
+            camera.resize(120, 100, 60, 100);
+            assertEquals(0.0, RenderGrid.from(camera.viewport(), 120, 100)
+                    .imaginaryAxisRow().coordinate(), "Expansion " + i);
+            camera.resize(80, 60, 100, 60);
+            assertEquals(0.0, RenderGrid.from(camera.viewport(), 80, 60)
+                    .imaginaryAxisRow().coordinate(), "Crop " + i);
         }
     }
 }

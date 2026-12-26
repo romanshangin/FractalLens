@@ -91,8 +91,9 @@ public final class PersistentFrameStore implements AutoCloseable {
      * near the radius, decisions near the radius use the exact reference margin, and the
      * bound stays tracked up to 1e-6.
      * Version 5: smooth values stay finite when the squared modulus of the escaped orbit overflows.
+     * Version 6: pixels next to the axes have correctly rounded coordinates in double-precision grids.
      */
-    static final int CALCULATION_VERSION = 5;
+    static final int CALCULATION_VERSION = 6;
 
     private static final byte[] MAGIC = "FLFRAME\0".getBytes(StandardCharsets.US_ASCII);
     static final String SUFFIX = ".frame";
@@ -1338,7 +1339,11 @@ public final class PersistentFrameStore implements AutoCloseable {
                 .append(bits(grid.imaginaryStep())).append(',')
                 .append(grid.offsetX()).append(',')
                 .append(grid.offsetY()).append(',')
-                .append(grid.conjugateHeight());
+                .append(grid.conjugateHeight()).append(',')
+                .append(grid.realAxisColumn().index()).append(',')
+                .append(bits(grid.realAxisColumn().coordinate())).append(',')
+                .append(grid.imaginaryAxisRow().index()).append(',')
+                .append(bits(grid.imaginaryAxisRow().coordinate()));
         PreciseRenderGrid precise = grid.preciseGrid();
         if (precise != null) {
             text.append(';').append(decimal(precise.originReal()))
