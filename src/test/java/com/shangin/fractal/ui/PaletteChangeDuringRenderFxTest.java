@@ -142,20 +142,16 @@ class PaletteChangeDuringRenderFxTest {
                 return null;
             });
             window.awaitComplete();
-            JuliaExplorer map = mapOpen ? fx(() -> {
+            JuliaExplorer map = fx(() -> {
                 var explorer = new JuliaExplorer(window.stage, window.view);
                 explorer.show();
                 window.view.startJuliaExplorerRender();
                 assertTrue(window.view.explorerOnCpu());
                 return explorer;
-            }) : null;
+            });
             try {
                 var point = JuliaExplorer.point(143, 90);
                 fx(() -> {
-                    if (map == null) {
-                        window.view.settleExplorerPoint(point);
-                        return null;
-                    }
                     var root = map.map();
                     root.fireEvent(JuliaGpuModeFxTest.pointer(root, MouseEvent.MOUSE_PRESSED, 100, 90, true, false, false));
                     root.fireEvent(JuliaGpuModeFxTest.pointer(root, MouseEvent.MOUSE_DRAGGED, 163, 90, true, false, false));
@@ -167,6 +163,7 @@ class PaletteChangeDuringRenderFxTest {
                     return completed != null && completed.scene().juliaParameters().equals(point);
                 }));
                 window.startHeldRender(() -> {
+                    if (!mapOpen) map.close();
                     try {
                         assertNotNull(field(window.view, "pendingExactPoint"), "The point must still be antialiased");
                     } catch (Exception error) {
@@ -185,7 +182,7 @@ class PaletteChangeDuringRenderFxTest {
                 window.awaitCompleteWithoutIce();
                 window.assertShowsStandaloneRender();
             } finally {
-                if (map != null) fx(() -> { map.close(); return null; });
+                fx(() -> { map.close(); return null; });
             }
         }
     }

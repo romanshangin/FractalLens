@@ -39,6 +39,7 @@ public final class FractalSurface extends Region {
     private final InteractionLatency latency = new InteractionLatency();
     /** Receives the scene of every frame that becomes the displayed image, exact or approximate. */
     private Consumer<FractalScene> framePublished = ignored -> {};
+    private Runnable setReplaced = () -> {};
 
     public InteractionLatency latency() { return latency; }
 
@@ -152,6 +153,45 @@ public final class FractalSurface extends Region {
                 source.width(), source.height(), width, height, getWidth(), getHeight());
     }
 
+    /**
+     * Runs before a progressive frame of another fractal, Julia constant or Nova relaxation
+     * than an image on this surface is prepared, so the owner can cover the old image.
+     */
+    void setOnSetReplaced(Runnable listener) {
+        setReplaced = Objects.requireNonNull(listener);
+    }
+
+    private boolean showsAnotherSet(FormulaDefinition formula) {
+        return displayedFrame != null && !FormulaDefinition.forScene(displayedScene).drawsSameSetAs(formula)
+                || drawsAnotherSet(stagingRenderFrame, formula)
+                || drawsAnotherSet(retainedProgressRenderFrame, formula);
+    }
+
+    private static boolean drawsAnotherSet(RenderFrame frame, FormulaDefinition formula) {
+        return frame != null && !frame.request().formula().drawsSameSetAs(formula);
+    }
+
+    /**
+     * After a failed render, drops unfinished images of another set than the completed frame,
+     * or than the latest unfinished one when no frame has completed, so revealing the surface
+     * never shows two sets at once.
+     */
+    void dropUnfinishedFramesOfAnotherSet() {
+        FormulaDefinition kept = displayedFrame != null ? FormulaDefinition.forScene(displayedScene)
+                : stagingRenderFrame != null ? stagingRenderFrame.request().formula() : null;
+        if (kept == null) return;
+        if (drawsAnotherSet(stagingRenderFrame, kept)) {
+            progressiveImageView.setImage(null);
+            stagingRenderFrame = null;
+        }
+        if (drawsAnotherSet(retainedProgressRenderFrame, kept)) {
+            retainedImageView.setImage(null);
+            retainedProgressFrame = null;
+            retainedProgressRenderFrame = null;
+            retainedProgressRefinementValidity = null;
+        }
+    }
+
     /** Prepares the staging buffer for a new progressive frame. */
     public void beginProgressiveRender(
             RenderFrame renderFrame,
@@ -163,6 +203,8 @@ public final class FractalSurface extends Region {
         if (renderWidth < 2 || renderHeight < 2) {
             return;
         }
+
+        if (showsAnotherSet(renderFrame.request().formula())) setReplaced.run();
 
         if (ProgressiveFrameRetention.shouldReplaceRetained(
                 stagingRenderFrame,

@@ -251,9 +251,13 @@ public class FractalView extends StackPane {
             if (loadingScreen != null && (status.state() == RenderStatus.State.COMPLETE
                     || status.state() == RenderStatus.State.FAILED)) {
                 // On failure expose the existing error indicator instead of leaving a stuck splash.
+                if (status.state() == RenderStatus.State.FAILED) fractalSurface.dropUnfinishedFramesOfAnotherSet();
                 closeLoadingScreen();
             }
         });
+        // Progressive tiles of another fractal, Julia constant or Nova relaxation never appear
+        // over the previous one's image. Julia GPU and map frames replace it whole instead.
+        fractalSurface.setOnSetReplaced(() -> showLoadingScreen(true));
         fractalSurface.setOnWidePreviewChanged(modeIndicator::setWidePreview);
         // The map's marker follows the displayed frame: a map frame, or the exact frame a
         // gesture settles on or a CPU map's Undo/Redo restores.
