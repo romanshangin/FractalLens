@@ -119,6 +119,11 @@ Burning Ship Julia scene. Elsewhere, missing → default. Earlier readers reject
 the fractal, and ignore the field in scenes of other fractals. The
 [formula contract](FRACTAL_DESTINATIONS.md#burning-ship-julia) defines the samples.
 
+Magnet Type I uses the versioned fractal identifier `MAGNET_I_V1` in
+version 2 scenes, including bookmarks and sessions. The viewport supplies
+the parameters, so there is no new settings object. Readers predating this
+preset reject its unknown identifier.
+
 Version 2 also added the `NOVA_CUBIC_V1` fractal and `novaParameters` with one
 number, `relaxation` (0.1 to 3, default 1), without schema change. The field is
 written for that fractal, or when the value differs from the default. It is
