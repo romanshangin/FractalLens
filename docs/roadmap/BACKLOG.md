@@ -11,8 +11,9 @@ implementation; do not assume existing escape-time, deep-zoom or cache rules app
 
 ### 6.1. Additional 2D fractals
 
-- **Burning Ship Julia** is implemented for the CPU. Its remaining checks are in
-  the [acceptance plan](ACCEPTANCE.md#burning-ship-julia).
+- **Burning Ship Julia** is implemented for the CPU and
+  [accepted on the development Mac](COMPLETED.md#burning-ship-julia-on-macos).
+  [Windows and Linux checks](ACCEPTANCE.md#burning-ship-julia) remain open.
 - [ ] **Nova:** define the initial variant, recurrence, starting values and
   parameter controls; implement its convergence and coloring rules explicitly.
 - [ ] **Magnet:** select and document the initial variant(s), parameters,

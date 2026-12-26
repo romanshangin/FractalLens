@@ -72,14 +72,16 @@ Direct CPU preset with its own editable constant. See the
 [formula and navigation contract](../architecture/FRACTAL_DESTINATIONS.md#burning-ship-julia)
 and the [shared 2D criteria](BACKLOG.md#61-additional-2d-fractals).
 
-- [ ] **Development Mac.** At a realistic window size check the home view and
-  the three destinations, pan, zoom to the precision limit and Reset View.
-  Edit the constant, including invalid input, Reset to Defaults, Escape and
-  Cancel, then Undo, save and restore the scene. Check palettes, histogram,
-  orbit traps, antialiasing modes and PNG output, and that Explore Julia
-  Parameters and Julia GPU stay disabled.
-- [ ] **Windows.** Repeat the checks with JavaFX controls.
-- [ ] **Linux.** Repeat the checks in a graphical desktop session.
+[Development Mac checks](COMPLETED.md#burning-ship-julia-on-macos) are complete.
+On other hosts, at a realistic window size check the home view and
+the three destinations, pan, zoom to the precision limit and Reset View.
+Edit the constant, including invalid input, Reset to Defaults, Escape and
+Cancel, then Undo, save and restore the scene. Check palettes, histogram,
+orbit traps, antialiasing modes and PNG output, and that Explore Julia
+Parameters and Julia GPU stay disabled.
+
+- [ ] **Windows.** Run the checks with JavaFX controls.
+- [ ] **Linux.** Run the checks in a graphical desktop session.
 
 ## Journey video export
 
