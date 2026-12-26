@@ -236,6 +236,30 @@
       "novaParameters": {"relaxation": 1},
       "viewport": {"centerReal": "-0.4", "centerImaginary": "0.42", "scale": "0.25"},
       "coloring": {"palette": "COPPER"}
+    },
+    {
+      "id": "magnet-i-overview",
+      "name": "Magnet Type I",
+      "description": "Two basins surround a dark region of unresolved orbits.",
+      "fractal": "MAGNET_I_V1",
+      "viewport": {"centerReal": "1.3", "centerImaginary": "0", "scale": "4.5"},
+      "coloring": {"palette": "ICE"}
+    },
+    {
+      "id": "magnet-i-upper-crown",
+      "name": "Upper Crown",
+      "description": "A chain of islands above the central region.",
+      "fractal": "MAGNET_I_V1",
+      "viewport": {"centerReal": "0.65", "centerImaginary": "1.15", "scale": "0.65"},
+      "coloring": {"palette": "FIRE"}
+    },
+    {
+      "id": "magnet-i-eastern-islands",
+      "name": "Eastern Islands",
+      "description": "Small pockets of convergence near the eastern rim.",
+      "fractal": "MAGNET_I_V1",
+      "viewport": {"centerReal": "2.05", "centerImaginary": "0.65", "scale": "0.6"},
+      "coloring": {"palette": "COPPER"}
     }
   ]
 }
