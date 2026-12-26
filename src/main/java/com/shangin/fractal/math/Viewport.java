@@ -203,7 +203,7 @@ public final class Viewport {
 
     /** The same center and sample spacing on a grid of another height. */
     public Viewport withSameSpacing(int height, int nextHeight, BigDecimal nextScale) {
-        validateDimensions(height, nextHeight);
+        if (height < 2 || nextHeight < 2) throw new IllegalArgumentException("Both heights must be at least 2");
         BigDecimal intervals = BigDecimal.valueOf(height - 1L);
         BigDecimal nextIntervals = BigDecimal.valueOf(nextHeight - 1L);
         BigDecimal error = errorOf(nextScale, BigDecimal.ZERO, scale.multiply(nextIntervals), intervals,
