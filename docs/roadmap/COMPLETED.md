@@ -21,7 +21,7 @@ Evidence selection and archive limits follow the
   [UX-15](#julia-export-frame-preview-on-macos)
   and [editor integration](#julia-editor-integration-on-macos)
 - [Newton](#newton), [Burning Ship Julia](#burning-ship-julia-on-macos)
-  and [Nova](#nova-on-macos)
+  and [Nova](#nova-on-macos), [parameter change frames](#parameter-change-frames-on-macos)
 - [Maintenance](#codebase-maintenance)
 
 ## Build, delivery and reliability (P0, P1.1–P1.6; sections 1–3)
@@ -1508,8 +1508,33 @@ focus, and one in `MacModalWindowsFxTest`. Both classes passed when rerun alone
 
 The checks found a defect shared with the Julia constant: while a new value
 renders, finished tiles appear over the previous image until the frame
-completes. The completed frames were correct. The defect remains
-[open](ACCEPTANCE.md#mixed-frames-after-parameter-edits).
+completes. The completed frames were correct. The defect was
+[fixed later](#parameter-change-frames-on-macos).
+
+## Parameter change frames on macOS
+
+The loading screen now covers the canvas while the CPU renders another Nova
+relaxation or Julia constant. Checked on the development Mac, 2026-12-26, at
+commit `feba199`, macOS 27.2.1 arm64, JDK 26.0.1, JavaFX 26.0.2.
+[Windows and Linux](ACCEPTANCE.md#mixed-frames-after-parameter-edits) remain open.
+
+- [x] **No mixed parameter values.** `ParameterChangeFramesFxTest` inspects
+  intermediate pixels for Apply, Undo, Redo and scene replacement, and passed all
+  14 cases. Before the fix 12 of them failed, as recorded with the change.
+- [x] **Running application.** In windows from 1296 × 869 to 1167 × 776 points,
+  Apply for Nova (R = 1 to 1.5) and Julia (−0.8 to −0.4), Undo and restoring a
+  bookmark within Nova showed only the loading screen in every capture until the
+  new frame was complete. The renders took about 0.4 to 1.3 s. Captures were
+  periodic, so the pixel test is the evidence for the frames between them.
+- [x] **Previews.** Zoom and window resize kept the previous image while
+  rendering, and a palette change recolored the completed frame. Pan was checked
+  only by the test, because background input did not move the canvas.
+
+The complete JavaFX suite ran 559 tests (8 skipped) without failures. An earlier
+run of the same change had one error, "No native session" in
+`MacContextMenuFxTest`, which did not recur. The native menu ends its session at
+once when its window is not the key window, so lost focus would explain the error.
+That cause was not reproduced.
 
 ## Codebase maintenance
 
