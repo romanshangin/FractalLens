@@ -2,6 +2,7 @@ package com.shangin.fractal.export;
 
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.formula.FractalPreset;
+import com.shangin.fractal.math.PreciseComplex;
 import com.shangin.fractal.math.Viewport;
 import com.shangin.fractal.render.RenderTarget;
 import com.shangin.fractal.scene.*;
@@ -37,7 +38,8 @@ class JourneyExportTest {
         var video = journey(a, b);
         assertSame(a, video.sceneAt(0));
         assertSame(b, video.sceneAt(2));
-        assertEquals(new Viewport("-0.75", "2e-400", "2e-400"), video.sceneAt(1).viewport());
+        assertTrue(video.sceneAt(1).viewport().hasSameCoordinates(new Viewport("-0.75", "2e-400", "2e-400")),
+                video.sceneAt(1).viewport().toString());
         assertEquals(video.sceneAt(1), journey(b, a).sceneAt(1));
         assertEquals(video, JourneyVideo.read(video.write()));
         assertThrows(IndexOutOfBoundsException.class, () -> video.sceneAt(3));
@@ -94,6 +96,15 @@ class JourneyExportTest {
     }
 
     @Test
+    void interpolatesTheNovaRelaxation() {
+        var a = FractalScene.create(FractalPreset.NOVA_CUBIC_V1, PalettePreset.ICE);
+        var b = a.withNovaParameters(new com.shangin.fractal.scene.NovaParameters(2));
+        var video = journey(a, b);
+        assertEquals(1.5, video.sceneAt(1).novaParameters().relaxation());
+        assertEquals(video, JourneyVideo.read(video.write()));
+    }
+
+    @Test
     void rejectsAnUnrenderableCameraPathBeforeWritingAnything() throws Exception {
         var scene = FractalScene.create(FractalPreset.BURNING_SHIP_JULIA, PalettePreset.ICE);
         var a = scene.withViewport(new Viewport("-0.0003", "0", "0.00012"));
@@ -134,6 +145,30 @@ class JourneyExportTest {
         polls.set(0);
         video.sceneAt(1, () -> { polls.incrementAndGet(); return false; });
         assertTrue(polls.get() > 0);
+    }
+
+    @Test
+    void largestStoredErrorsDoNotSlowTheCameraDown() {
+        for (String error : List.of("1e100000", "1e-100000")) {
+            var a = first.withViewport(Viewport.restored(new PreciseComplex("0", "0"), BigDecimal.ONE,
+                    new PreciseComplex(error, error), new BigDecimal(error)));
+            var b = first.withViewport(new Viewport("0.5", "0", "2"));
+            var video = new JourneyVideo(List.of(a, b), BigDecimal.TEN, 30, 16, 16, VideoRenderQuality.BASE);
+            assertTimeoutPreemptively(java.time.Duration.ofSeconds(20), () -> {
+                for (int frame = 0; frame < video.frameCount(); frame++) video.sceneAt(frame);
+            });
+        }
+        // The relative error grows with the scale, which must not take the result out of the stored range.
+        var damagedScale = first.withViewport(Viewport.restored(new PreciseComplex("0", "0"), new BigDecimal("1e-400"),
+                new PreciseComplex("0", "0"), new BigDecimal("1e99998")));
+        var middle = journey(damagedScale, first.withViewport(new Viewport("0.5", "0", "2"))).sceneAt(1);
+        assertEquals(middle, com.shangin.fractal.scene.FractalSceneJson.read(
+                com.shangin.fractal.scene.FractalSceneJson.write(middle)));
+
+        var project = journey(first.withViewport(first.viewport().shiftedByPixels(1, 0, 801, 598)), last).write();
+        var damaged = project.replaceFirst("centerRealError\\\\?\": *\\\\?\"[^\"\\\\]+", "centerRealError\": \"1e20000000");
+        assertNotEquals(project, damaged);
+        assertThrows(IllegalArgumentException.class, () -> JourneyVideo.read(damaged));
     }
 
     @Test
@@ -199,15 +234,15 @@ class JourneyExportTest {
     }
 
     @Test
-    void framesOfTheFirstAlgorithmVersionAreNotReused() throws IOException {
+    void framesOfEarlierAlgorithmVersionsAreNotReused() throws IOException {
         var project = journey(first, last).write();
         try (var cache = new JourneyFrames(folder.resolve("versioned.gif"), project, 256, 3, 0)) {
             assertNull(cache.load(0));
         }
         // The header is hashed into the file name and every record checksum.
         try (var files = Files.list(folder)) {
-            assertTrue(Files.readString(files.findFirst().orElseThrow()).startsWith("FractalLens CPU journey v2 "),
-                    "Version 1 frames can hold wrong colors of orbits whose squared modulus overflows");
+            assertTrue(Files.readString(files.findFirst().orElseThrow()).startsWith("FractalLens CPU journey v3 "),
+                    "Version 2 frames can hold pixels of rounded coordinates next to the axes");
         }
     }
 

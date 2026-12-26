@@ -22,6 +22,7 @@ import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.SceneHistory;
 import com.shangin.fractal.scene.IterationSettings;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.NovaParameters;
 import com.shangin.fractal.scene.AntialiasSettings;
 import com.shangin.fractal.scene.WidePreviewSettings;
 import com.shangin.fractal.scene.InteractiveRenderMode;
@@ -396,7 +397,7 @@ public class FractalView extends StackPane {
         dismissContextMenu();
         if (scene.fractal() != FractalPreset.MANDELBROT || !camera.viewport().equals(sourceViewport)) return;
         JuliaParameters julia = JuliaParameters.nearest(point);
-        Viewport destination = sameZoom ? new Viewport(new PreciseComplex(
+        Viewport destination = sameZoom ? sourceViewport.withSuppliedValues(new PreciseComplex(
                 new BigDecimal(julia.real()), new BigDecimal(julia.imaginary())), sourceViewport.scaleExact()) : null;
         switchFractal(FractalPreset.JULIA, julia, destination);
     }
@@ -844,6 +845,16 @@ public class FractalView extends StackPane {
         dismissContextMenu();
         changeScene(scene.withActiveJuliaParameters(parameters));
         if (scene.fractal().usesJuliaParameters()) {
+            renderController.cancelCurrent();
+            fractalSurface.invalidateRefinement();
+            recalculate();
+        }
+    }
+
+    void setNovaParameters(NovaParameters parameters) {
+        dismissContextMenu();
+        changeScene(scene.withNovaParameters(parameters));
+        if (scene.fractal() == FractalPreset.NOVA_CUBIC_V1) {
             renderController.cancelCurrent();
             fractalSurface.invalidateRefinement();
             recalculate();
@@ -1374,7 +1385,7 @@ public class FractalView extends StackPane {
         // The home view refits the new size; any other place keeps its sample spacing.
         // Until the home frame completes, the last frame still shows the place left for home.
         Viewport preview = home ? camera.defaultViewport(width, height)
-                : new Viewport(camera.viewport().center(),
+                : camera.viewport().withSameSpacing(oldHeight, newHeight,
                         camera.viewport().imaginaryUnitsPerPixelExact(oldHeight).multiply(
                                 BigDecimal.valueOf(newHeight - 1L), camera.viewport().mathContext()));
         fractalSurface.showResizePreview(preview, newWidth, newHeight);

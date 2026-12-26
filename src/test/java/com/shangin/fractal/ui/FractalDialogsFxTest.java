@@ -6,6 +6,7 @@ import com.shangin.fractal.scene.AntialiasSettings;
 import com.shangin.fractal.scene.InteractiveRenderMode;
 import com.shangin.fractal.scene.IterationSettings;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.NovaParameters;
 import com.shangin.fractal.scene.WidePreviewSettings;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
@@ -430,6 +431,33 @@ class FractalDialogsFxTest {
                 assertEquals("-1.1", field(dialog, "julia-imaginary").getText());
                 primary(dialog).fire();
                 assertEquals(defaults, dialog.getResult());
+                return null;
+            });
+        } finally { fx(() -> { dialog.close(); return null; }); }
+    }
+
+    @Test void novaEditorValidatesTheRangeKeepsTheDraftAndResets() throws Exception {
+        var dialog = fx(() -> FractalDialogs.novaParametersDialog(owner, new NovaParameters(1.5)));
+        try {
+            fx(() -> { dialog.show(); return null; });
+            fx(() -> {
+                TextField relaxation = field(dialog, "nova-relaxation");
+                assertEquals("1.5", relaxation.getText());
+                for (String invalid : List.of("", "text", "NaN", "0", "3.01")) {
+                    relaxation.setText(invalid);
+                    primary(dialog).fire();
+                    assertTrue(dialog.isShowing(), invalid);
+                    assertEquals(invalid, relaxation.getText());
+                    assertNull(dialog.getResult());
+                }
+                var pane = dialog.getDialogPane();
+                pane.getButtonTypes().stream().filter(type -> "Reset to Defaults".equals(type.getText()))
+                        .map(type -> (Button) pane.lookupButton(type)).findFirst().orElseThrow().fire();
+                assertEquals("1.0", relaxation.getText());
+                assertTrue(dialog.isShowing());
+                relaxation.setText(" 0.5 ");
+                primary(dialog).fire();
+                assertEquals(new NovaParameters(0.5), dialog.getResult());
                 return null;
             });
         } finally { fx(() -> { dialog.close(); return null; }); }

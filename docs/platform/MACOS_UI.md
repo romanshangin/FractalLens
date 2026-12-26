@@ -172,10 +172,10 @@ The native JavaFX regression checks can be run with
 | File | Export PNG… (⌘⇧E), Journey Video…; on Windows/Linux, or without the AppKit bridge, also Settings… (Ctrl+, / ⌘,); on Windows/Linux also Quit (Ctrl+Q) |
 | Edit | Standard text editing commands for focused text fields |
 | View | Zoom In (⌘+, also ⌘=), Zoom Out (⌘−), Reset View (⌘0), Go to Coordinates… (⌘L), Open Second View, Close Active View, Link Navigation, Copy Scene Preset (⌘⇧C), Apply Scene Preset from Clipboard (⌘⇧V), Enter/Exit Full Screen (⌃⌘F) |
-| Fractal | Mandelbrot, Julia, Multibrot, Burning Ship, Tricorn, Newton (z³ − 1), Burning Ship Julia |
+| Fractal | Mandelbrot, Julia, Multibrot, Burning Ship, Tricorn, Newton (z³ − 1), Burning Ship Julia, Nova (z³ − 1) |
 | Go to | Interesting Places… (⌘⇧G), then the curated views of the current fractal |
 | Color | Palette presets, Edit Palette… (⌘⇧P), Orbit Trap, Histogram Coloring, Animate Palette, Reset Colors to Defaults |
-| Render | Edit Julia Parameters…, Julia GPU |
+| Render | Edit Julia Parameters…, Edit Nova Parameters…, Explore Julia Parameters…, Julia GPU |
 | Window | Minimize (⌘M), Zoom |
 | Help | FractalLens Help, including pointer and keyboard navigation, the render status badge, Render Settings and Navigation |
 
@@ -214,7 +214,7 @@ Settings… is available at any time, including while a frame renders; applying
 changed iterations or a changed render mode restarts the render, while the
 Navigation choice never does. Iteration settings are edited in Settings… for every
 fractal. Edit Julia Parameters is enabled for Julia and Burning Ship Julia when rendering
-is idle. Each keeps its own constant. See
+is idle. Each keeps its own constant. Edit Nova Parameters is enabled for Nova. See
 [Render settings (P2.6)](#render-settings-p26).
 
 ### Second view
@@ -265,7 +265,7 @@ view opens. Turning it on moves the inactive view to the center and pixel spacin
 one. Pan and zoom in either view then move both, during the gesture too. Only the location is
 shared: fractal, Julia constant, palette, iterations and quality stay separate.
 
-- Mandelbrot, Multibrot (z³) and Tricorn can be linked with each other, as can Julia, Newton and
+- Mandelbrot, Multibrot (z³), Tricorn and Nova can be linked with each other, as can Julia, Newton and
   Burning Ship Julia. Burning Ship links only with itself. For another pair, or a place that the other view cannot
   show, a message explains it and nothing changes.
 - A move happens in both views or in neither. A gesture stops at the precision limit of either
@@ -1188,6 +1188,11 @@ leave the scene unchanged. Closing the owner or disposing a session suppresses
 queued Apply results. Reopening an active editor keeps the existing sheet;
 opening the other parameter editor is ignored until that sheet closes.
 JavaFX remains the fallback on other platforms or if native presentation fails.
+
+Edit Nova Parameters opens a sheet with one Relaxation field and follows the same
+Apply, Reset to Defaults, Escape, Cancel and closing rules. It accepts numbers
+from 0.1 to 3; Reset to Defaults sets the draft to `1.0`. Other values keep the
+sheet open with an inline error. The JavaFX fallback uses the same input rules.
 
 At the P2.1 validation point, coordinate/palette editors, Help and application
 alerts still required native conversion or removal of unnecessary modality.

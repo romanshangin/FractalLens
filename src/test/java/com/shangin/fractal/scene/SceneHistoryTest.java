@@ -39,6 +39,25 @@ class SceneHistoryTest {
         assertEquals(resized, history.undo());
     }
 
+    @Test void scenesThatDifferOnlyInRoundingErrorAreSeparateActions() {
+        // The error decides whether a coordinate next to an axis is zero, so the pixels differ.
+        var panned = initial.withViewport(new Viewport("0", "0", "1.8").shiftedByPixels(1, 0, 801, 599));
+        var typed = initial.withViewport(new Viewport(panned.viewport().center(), panned.viewport().scaleExact()));
+        assertNotEquals(panned, typed);
+        assertTrue(panned.viewport().hasSameCoordinates(typed.viewport()));
+        var restored = FractalSceneJson.read(FractalSceneJson.write(panned));
+        assertEquals(panned, restored);
+        assertEquals(panned.hashCode(), restored.hashCode());
+
+        var history = new SceneHistory(panned);
+        history.record(restored);
+        assertFalse(history.canUndo());
+        history.record(typed);
+        assertTrue(history.canUndo());
+        assertEquals(panned.viewport().centerError(), history.undo().viewport().centerError());
+        assertEquals(typed.viewport().centerError(), history.redo().viewport().centerError());
+    }
+
     @Test void adjacentScenesAreReadWithoutChangingHistory() {
         var history = new SceneHistory(initial);
         assertNull(history.previous());

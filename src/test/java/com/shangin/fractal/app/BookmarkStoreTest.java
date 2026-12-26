@@ -59,6 +59,20 @@ class BookmarkStoreTest {
         assertTrue(Files.exists(primary));
     }
 
+    @Test void aVeryDeepResizedSceneDoesNotBlockTheOtherBookmarks() throws Exception {
+        // After a resize the error is about twice as deep as the scale, here beyond the stored range.
+        var view = new Viewport("-0.75", "0.1", "2.4e-50000");
+        var resized = view.withSameSpacing(598, 641, view.imaginaryUnitsPerPixelExact(598)
+                .multiply(java.math.BigDecimal.valueOf(640), view.mathContext()));
+        assertEquals(1, resized.scaleError().signum());
+        var store = new BookmarkStore(directory);
+        store.save("Shallow", scene);
+        store.save("Deepest", scene.withViewport(resized));
+        assertEquals(2, new BookmarkStore(directory).load().size());
+        assertTrue(new BookmarkStore(directory).load()
+                .contains(new BookmarkStore.Bookmark("Deepest", scene.withViewport(resized))));
+    }
+
     @Test void namesRemainDistinctOnCaseInsensitiveFilesystems() throws Exception {
         var store = new BookmarkStore(directory);
         store.save("A", scene);

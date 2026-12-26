@@ -289,7 +289,7 @@ class MainMenuBarFxTest {
                 .map(item -> item instanceof javafx.scene.control.SeparatorMenuItem ? "-" : item.getText())
                 .toList());
 
-        assertEquals(List.of("Edit Julia Parameters…", JuliaExplorer.TITLE, "-", MainMenuBar.JULIA_GPU_TITLE), titles);
+        assertEquals(List.of("Edit Julia Parameters…", MainMenuBar.EDIT_NOVA_TITLE, JuliaExplorer.TITLE, "-", MainMenuBar.JULIA_GPU_TITLE), titles);
     }
 
     @Test
@@ -617,7 +617,8 @@ class MainMenuBarFxTest {
 
         FractalScene julia = fx(view::sceneSnapshot);
         JuliaParameters constant = JuliaParameters.nearest(selected);
-        assertEquals(source.withFractal(FractalPreset.JULIA, new Viewport(new PreciseComplex(
+        // The center is the exact constant, while the kept scale keeps the rounding of the zooms.
+        assertEquals(source.withFractal(FractalPreset.JULIA, source.viewport().withSuppliedValues(new PreciseComplex(
                         new BigDecimal(constant.real()), new BigDecimal(constant.imaginary())),
                         source.viewport().scaleExact()))
                 .withJuliaParameters(constant), julia);
@@ -1538,6 +1539,63 @@ class MainMenuBarFxTest {
             assertTrue(badge.getTooltip().getText().contains("Iterations: " + expected.baseIterations()));
             return null;
         });
+    }
+
+    @Test
+    void novaMenuAppliesTheRelaxationToTheCompletedFrameAndUndoRestoresIt() throws Exception {
+        assertTrue(fx(() -> command("Render", MainMenuBar.EDIT_NOVA_TITLE).isDisable()));
+        fx(() -> { command("Fractal", FractalPreset.NOVA_CUBIC_V1.toString()).fire(); return null; });
+        await(() -> !command("Render", MainMenuBar.EDIT_NOVA_TITLE).isDisable());
+        assertTrue(fx(() -> command("Render", "Edit Julia Parameters…").isDisable()));
+        FractalScene initial = fx(view::sceneSnapshot);
+        var expected = new com.shangin.fractal.scene.NovaParameters(1.5);
+        CompletableFuture<Void> action = openEditor(MainMenuBar.EDIT_NOVA_TITLE);
+        if (MacNovaSheet.isAvailable()) {
+            action.get(10, TimeUnit.SECONDS);
+            fx(() -> {
+                var sheet = AppKitParameterProbe.novaSheet(menuBar);
+                var relaxation = AppKitParameterProbe.textField(sheet, 0);
+                assertEquals("1.0", AppKitParameterProbe.stringValue(relaxation));
+                command("Render", MainMenuBar.EDIT_NOVA_TITLE).fire();
+                assertSame(sheet, AppKitParameterProbe.novaSheet(menuBar));
+                for (String invalid : List.of("", "NaN", "0", "3.01")) {
+                    AppKitParameterProbe.setText(relaxation, invalid);
+                    AppKitParameterProbe.action(sheet, "apply");
+                    assertTrue(sheet.isOpen());
+                    assertEquals(invalid, AppKitParameterProbe.stringValue(relaxation));
+                    assertFalse(AppKitParameterProbe.text(sheet, "error").isEmpty());
+                }
+                AppKitParameterProbe.action(sheet, "resetChoices");
+                assertEquals("1.0", AppKitParameterProbe.stringValue(relaxation));
+                AppKitParameterProbe.setText(relaxation, " 1.5 ");
+                assertEquals(initial, view.sceneSnapshot());
+                AppKitParameterProbe.action(sheet, "apply");
+                return null;
+            });
+        } else {
+            DialogPane pane = awaitDialog("Nova Parameters");
+            fx(() -> {
+                input(pane, "nova-relaxation").setText("1.5");
+                confirm(pane);
+                return null;
+            });
+            action.get(10, TimeUnit.SECONDS);
+        }
+        await(() -> surface().completedRender() != null
+                && surface().completedRender().scene().novaParameters().equals(expected)
+                && !command("Render", MainMenuBar.EDIT_NOVA_TITLE).isDisable());
+        assertEquals(initial.withNovaParameters(expected), fx(view::sceneSnapshot));
+        var frame = fx(() -> surface().completedRender()).frame();
+        var reference = new FractalCalculator(new com.shangin.fractal.formula.NovaFormula(1.5))
+                .calculate(frame.request().width(), frame.request().height(),
+                        frame.renderGrid(), frame.request().maxIterations());
+        for (int index = 0; index < reference.size(); index++) {
+            assertEquals(reference.iterations(index), frame.samplePlane().iterations(index), "Steps at " + index);
+            assertEquals(reference.smoothIterations(index), frame.samplePlane().smoothIterations(index), "Value at " + index);
+        }
+        fx(() -> { view.undoScene(); return null; });
+        await(() -> view.sceneSnapshot().novaParameters().equals(initial.novaParameters())
+                && !command("Render", MainMenuBar.EDIT_NOVA_TITLE).isDisable());
     }
 
     @org.junit.jupiter.params.ParameterizedTest

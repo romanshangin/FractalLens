@@ -6,6 +6,7 @@ import com.shangin.fractal.formula.JuliaFormula;
 import com.shangin.fractal.formula.FractalFormula;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.formula.NewtonFormula;
+import com.shangin.fractal.formula.NovaFormula;
 import com.shangin.fractal.scene.FractalScene;
 
 import java.util.Objects;
@@ -56,6 +57,7 @@ public final class FormulaDefinition {
                 case CROSS, UNIT_CIRCLE -> Map.of("trapRootRadius", NewtonFormula.TRAP_ROOT_RADIUS);
                 case NONE, POINT -> Map.of();
             };
+            case NOVA_CUBIC_V1 -> Map.of("relaxation", NovaFormula.DEFAULT_RELAXATION);
             default -> Map.of();
         };
         return new FormulaDefinition(
@@ -65,6 +67,12 @@ public final class FormulaDefinition {
 
     public static FormulaDefinition forScene(FractalScene scene) {
         Objects.requireNonNull(scene);
+        if (scene.fractal() == FractalPreset.NOVA_CUBIC_V1) {
+            double relaxation = scene.novaParameters().relaxation();
+            return new FormulaDefinition(
+                    scene.fractal().name(), scene.fractal(), scene.coloring().orbitTrap(),
+                    Map.of("relaxation", relaxation), () -> new NovaFormula(relaxation), scene.fractal());
+        }
         if (!scene.fractal().usesJuliaParameters()) {
             return forPreset(scene.fractal(), scene.coloring().orbitTrap());
         }

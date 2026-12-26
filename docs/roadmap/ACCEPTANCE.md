@@ -81,6 +81,21 @@ and the [shared 2D criteria](BACKLOG.md#61-additional-2d-fractals).
 - [ ] **Windows.** Repeat the checks with JavaFX controls.
 - [ ] **Linux.** Repeat the checks in a graphical desktop session.
 
+## Nova
+
+Direct CPU preset of the parameter plane with editable relaxation. See the
+[formula and coloring contract](../architecture/FRACTAL_DESTINATIONS.md#nova)
+and the [shared 2D criteria](BACKLOG.md#61-additional-2d-fractals).
+
+- [ ] **Development Mac.** At a realistic window size check the home view and
+  the three destinations, pan, zoom to the precision limit and Reset View.
+  Edit the relaxation, including invalid input, Reset to Defaults, Escape and
+  Cancel, then Undo, save and restore the scene. Check palettes, histogram,
+  orbit traps, antialiasing modes and PNG output, linking with Mandelbrot in
+  comparison mode, and that the Julia commands stay disabled.
+- [ ] **Windows.** Repeat the checks with JavaFX controls.
+- [ ] **Linux.** Repeat the checks in a graphical desktop session.
+
 ## Journey video export
 
 **JOURNEY.** [Mac results and reproduction steps](COMPLETED.md#journey-video-on-macos)

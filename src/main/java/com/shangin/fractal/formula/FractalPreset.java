@@ -61,7 +61,15 @@ public enum FractalPreset {
             new Viewport("0", "0", "2.6"),
             3.5,
             2.6,
-            256.0);
+            256.0),
+
+    NOVA_CUBIC_V1(
+            "Nova (z³ − 1)",
+            () -> new NovaFormula(NovaFormula.DEFAULT_RELAXATION),
+            new Viewport("-0.55", "0", "1.8"),
+            2.6,
+            1.8,
+            16.0);
 
     private final String displayName;
     private final Supplier<FractalFormula> formulaSupplier;
@@ -114,8 +122,10 @@ public enum FractalPreset {
     /** Includes the first Julia-family orbit step, whose derivative vanishes near z0 = 0. */
     public boolean hasSufficientDirectPrecision(Viewport viewport, int width, int height) {
         if (!viewport.hasSufficientPrecision(width, height, minimumUlpsPerPixel)) return false;
-        if (!usesJuliaParameters()) return true;
         double step = Math.min(viewport.realUnitsPerPixel(width, height), viewport.imaginaryUnitsPerPixel(height));
+        // Nova adds c to values near 1, so tiny coordinates need the spacing of doubles at 1.
+        if (this == NOVA_CUBIC_V1) return step / Math.ulp(1.0) >= minimumUlpsPerPixel;
+        if (!usesJuliaParameters()) return true;
         double nearestReal = Math.max(0.0, Math.abs(viewport.centerReal())
                 - viewport.visibleWidth(width, height) * 0.5);
         double nearestImaginary = Math.max(0.0, Math.abs(viewport.centerImaginary()) - viewport.scale() * 0.5);

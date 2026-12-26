@@ -207,4 +207,104 @@ public class RenderGridTest {
         assertTrue(grid.mathContext().getPrecision() >= budget,
                 "Grid arithmetic at pixel depth must not inherit a smaller viewport context");
     }
+
+    @Test
+    void pixelsOnTheAxesHaveExactZeroCoordinatesAtEveryFrameSize() {
+        for (String scale : new String[]{"2.16e-12", "2.4", "1e-7"}) {
+            for (int size = 3; size < 1300; size += 2) {
+                var centered = RenderGrid.from(new Viewport("0", "0", scale), size, 601);
+                assertEquals(0.0, centered.realAt(size / 2), scale + ", width " + size);
+                assertTrue(centered.realAt(size / 2 - 1) < 0 && centered.realAt(size / 2 + 1) > 0);
+
+                var tall = RenderGrid.from(new Viewport("0", "0", scale), 601, size);
+                assertEquals(0.0, tall.imaginaryAt(size / 2), scale + ", height " + size);
+                assertEquals(0.0, tall.shifted(new PixelShift(7, -1)).realAt(300 + 7), scale + ", height " + size);
+            }
+        }
+    }
+
+    @Test
+    void tinyCoordinatesNextToTheAxesAreCorrectlyRounded() {
+        for (String offset : new String[]{"1e-28", "1e-32", "1e-35", "1e-60", "1e-300"}) {
+            for (String sign : new String[]{"", "-"}) {
+                String center = sign + offset;
+                double expected = Double.parseDouble(center);
+                for (int size : new int[]{599, 601, 799, 801, 803, 1079, 1919}) {
+                    String name = center + ", size " + size;
+                    var wide = RenderGrid.from(new Viewport(center, center, "2.16e-12"), size, 601);
+                    assertEquals(expected, wide.realAt(size / 2), name);
+                    assertEquals(expected, wide.shifted(new PixelShift(-5, 3)).realAt(size / 2 - 5), name);
+                    var tall = RenderGrid.from(new Viewport(center, center, "2.16e-12"), 801, size);
+                    assertEquals(expected, tall.imaginaryAt(size / 2), name);
+                    assertEquals(expected, tall.shifted(new PixelShift(-5, 3)).imaginaryAt(size / 2 + 3), name);
+                }
+            }
+        }
+    }
+
+    @Test
+    void axisLinesAwayFromTheCenterAreCorrectlyRounded() {
+        // Spacing 0.004: the axes cross column 400 + 125 and row 300 + 50.
+        for (String[] center : new String[][]{{"-0.5", "0.2"}, {"-0.49999999999999999999999", "0.20000000000000000000001"}}) {
+            var grid = RenderGrid.from(new Viewport(center[0], center[1], "2.4"), 801, 601);
+            double expected = center[0].length() == 4 ? 0.0 : 1e-23;
+            assertEquals(expected, grid.realAt(525));
+            assertEquals(expected, grid.imaginaryAt(350));
+        }
+    }
+
+    @Test
+    void axisSearchAcceptsExtremeViewports() {
+        // Exponents this far apart must not be aligned digit by digit.
+        assertEquals(0.0, RenderGrid.from(new Viewport("1e-1000000000", "0", "2"), 801, 601).realAt(400));
+        var deep = RenderGrid.from(new Viewport("-0.75", "0.1", "1e-400"), 801, 601);
+        assertEquals(-0.75, deep.realAt(400));
+        assertEquals(0.1, deep.imaginaryAt(300));
+    }
+
+    @Test
+    void pannedAxesKeepExactZeroCoordinatesUpToTheFrameEdge() {
+        // 2.4 / 598 has no finite decimal, so every panned center is rounded.
+        for (String scale : new String[]{"2.4", "2.16e-12"}) {
+            var home = new Viewport("0", "0", scale);
+            for (int dx = -400; dx <= 400; dx++) {
+                int dy = Math.clamp(dx, -299, 299);
+                var view = home.shiftedByPixels(dx / 3, dy / 3, 801, 599)
+                        .shiftedByPixels(dx - dx / 3, dy - dy / 3, 801, 599);
+                var grid = RenderGrid.from(view, 801, 599);
+                assertEquals(0.0, grid.realAt(400 + dx), scale + ", shift " + dx);
+                assertEquals(0.0, grid.imaginaryAt(299 + dy), scale + ", shift " + dy);
+                var back = view.shiftedByPixels(-dx, -dy, 801, 599);
+                assertEquals(0, back.center().real().signum());
+                assertEquals(0, back.center().imaginary().signum());
+            }
+        }
+    }
+
+    @Test
+    void panningThereAndBackKeepsExactOffsets() {
+        // The spacing is exactly 0.004 in the first frame and has no finite decimal in the second.
+        for (int height : new int[]{601, 599}) {
+            for (String offset : new String[]{"1e-32", "-1e-32", "3e-30"}) {
+                double expected = Double.parseDouble(offset);
+                double tolerance = height == 601 ? 0.0 : 1e-35;
+                for (int dx : new int[]{1, -1, 7, 100, -250}) {
+                    String name = offset + ", height " + height + ", shift " + dx;
+                    int middle = height / 2;
+                    var view = new Viewport(offset, offset, "2.4");
+                    var panned = view.shiftedByPixels(dx, -dx, 801, height);
+                    var grid = RenderGrid.from(panned, 801, height);
+                    assertEquals(expected, grid.realAt(400 + dx), Math.max(tolerance, Math.abs(dx) * tolerance), name);
+                    assertEquals(expected, grid.imaginaryAt(middle - dx), Math.max(tolerance, Math.abs(dx) * tolerance), name);
+
+                    var back = panned.shiftedByPixels(-dx, dx, 801, height);
+                    assertEquals(expected, back.centerReal(), Math.abs(dx) * tolerance, name);
+                    assertEquals(expected, back.centerImaginary(), Math.abs(dx) * tolerance, name);
+                }
+            }
+        }
+        // The same view entered as text.
+        assertEquals(1e-32, RenderGrid.from(new Viewport("-0.00399999999999999999999999999999", "0", "2.4"), 801, 601)
+                .realAt(401));
+    }
 }
