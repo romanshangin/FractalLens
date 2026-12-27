@@ -83,7 +83,6 @@ parallel when equipment becomes available.
 | TEST-WORKFLOW | M5 | High | Planned | - | [Review cycle](#test-workflow) — run focused checks before review and require full validation after CLEAN. |
 | TEST-PERFORMANCE | M5 | High | Planned | - | [Suite runtime](#test-performance) — measure end-to-end costs and test one optimization at a time. |
 | TEST-CACHE | M5 | High | Planned | TEST-WORKFLOW, TEST-PERFORMANCE | [Evidence reuse](#test-cache) — assess remaining duplicate runs before changing cache rules. |
-| MAGNET-I-MAC | M4 | Later | Implemented | - | [Magnet Type I](docs/roadmap/ACCEPTANCE.md#magnet-type-i) — check the CPU preset on the development Mac. |
 | FRACTALS-2D | M4 | Later | In progress | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — evaluate Lyapunov, IFS and L-systems separately. |
 | PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
 | FRACTALS-3D | M6 | Later | Planned | - | [3D families](docs/roadmap/BACKLOG.md#62-3d-fractals) — define the camera and rendering contract before Mandelbulb or Mandelbox. |

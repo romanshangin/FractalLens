@@ -19,7 +19,8 @@ implementation; do not assume existing escape-time, deep-zoom or cache rules app
   [Windows and Linux checks](ACCEPTANCE.md#nova) remain open.
 - **Magnet:** the [Type I parameter plane](../architecture/FRACTAL_DESTINATIONS.md#magnet-type-i)
   is implemented for the CPU with fixed start, convergence, escape and pole
-  rules. [Acceptance](ACCEPTANCE.md#magnet-type-i) remains open.
+  rules and [accepted on the development Mac](COMPLETED.md#magnet-type-i-on-macos).
+  [Windows and Linux checks](ACCEPTANCE.md#magnet-type-i) remain open.
 - [ ] **Magnet Type II:** deferred. Define its parameters, convergence, escape
   and singularity rules separately before implementation.
 - [ ] **Lyapunov:** parameter-plane rendering with configurable symbol sequence,

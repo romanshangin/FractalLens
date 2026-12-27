@@ -102,7 +102,9 @@ Parameters and Julia GPU stay disabled.
 
 Check the [CPU parameter plane](../architecture/FRACTAL_DESTINATIONS.md#magnet-type-i)
 against the [shared 2D criteria](BACKLOG.md#61-additional-2d-fractals).
-Use a graphical session at a realistic window size. Check the fitted home,
+
+[Development Mac checks](COMPLETED.md#magnet-type-i-on-macos) are complete.
+On other hosts, use a graphical session at a realistic window size. Check the fitted home,
 all three destinations, gallery thumbnails, pan, zoom to the precision limit,
 Reset View and linked navigation with Mandelbrot. Verify that Julia and Nova
 commands stay disabled. Switch presets during rendering and undo without
@@ -110,7 +112,6 @@ mixed frames. Restore a bookmark and a session, compare the decoded PNG
 with a reference, and check palettes, histogram, traps and all AA modes.
 Record first visible progress and completion, cancellation and memory use.
 
-- [ ] **Development Mac.** Check AppKit and JavaFX fallback.
 - [ ] **Windows.** Check JavaFX on a Windows desktop.
 - [ ] **Linux.** Check JavaFX on a Linux desktop.
 
