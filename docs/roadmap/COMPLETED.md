@@ -21,7 +21,8 @@ Evidence selection and archive limits follow the
   [UX-15](#julia-export-frame-preview-on-macos)
   and [editor integration](#julia-editor-integration-on-macos)
 - [Newton](#newton), [Burning Ship Julia](#burning-ship-julia-on-macos)
-  and [Nova](#nova-on-macos), [parameter change frames](#parameter-change-frames-on-macos)
+  and [Nova](#nova-on-macos), [parameter change frames](#parameter-change-frames-on-macos),
+  [Magnet Type I](#magnet-type-i-on-macos)
 - [Maintenance](#codebase-maintenance)
 
 ## Build, delivery and reliability (P0, P1.1–P1.6; sections 1–3)
@@ -1535,6 +1536,75 @@ run of the same change had one error, "No native session" in
 `MacContextMenuFxTest`, which did not recur. The native menu ends its session at
 once when its window is not the key window, so lost focus would explain the error.
 That cause was not reproduced.
+
+## Magnet Type I on macOS
+
+Checks of the [CPU parameter plane](../architecture/FRACTAL_DESTINATIONS.md#magnet-type-i)
+on the development Mac, 2026-12-26, at commit `9a998f8`, macOS 27.2.1 arm64,
+Apple M3 Pro, JDK 26.0.1, JavaFX 26.0.2.
+[Windows and Linux](ACCEPTANCE.md#magnet-type-i) remain open.
+
+- [x] **Navigation.** In a 1296 × 869 point window the fitted home, Upper Crown,
+  Eastern Islands, Western Rim, pan and Reset View rendered completely. Detail
+  stayed sharp at about 3e11 times the home view, where a further Zoom In left
+  the frame unchanged.
+- [x] **Gallery.** All three thumbnails rendered. Eastern Islands opened with its
+  Copper palette, and Undo returned to the previous scene.
+- [x] **Linked navigation.** Linked with Mandelbrot, zoom and pan moved both views,
+  with pans started from either one. A pan stopped where the dragged fractal
+  reached its own pan range, which is the implemented camera limit.
+- [x] **Julia and Nova commands.** Edit Julia Parameters, Edit Nova Parameters,
+  Explore Julia Parameters and Julia GPU stayed disabled on a completed frame.
+- [x] **Switching.** Changing to Nova during a Magnet render and undoing at once
+  showed only the loading screen, then the complete Magnet frame. Captures were
+  periodic. `ParameterChangeFramesFxTest` inspects intermediate pixels when
+  Mandelbrot changes to Magnet in all three AA modes.
+- [x] **Scene.** A bookmark and an application restart restored view and palette.
+- [x] **Coloring.** The Fire and Copper palettes, histogram coloring, and Point,
+  Cross and Unit circle traps rendered as expected, symmetric at home. Base only
+  showed grainy fine edges. The two antialiased modes looked the same and smooth.
+- [x] **PNG output.** Decoded 2592 × 1674 exports of scenes read back from JSON
+  equaled exports of separately rendered whole frames in every pixel. This
+  covered home and Upper Crown with Ice, Fire, histogram and the three traps,
+  and the other two destinations with Ice. The export service was called
+  directly, so the save panel was not exercised.
+- [x] **JavaFX fallback.** Without the AppKit bridge the application restored the
+  session at Upper Crown. Reset View, Western Rim, the three gallery thumbnails
+  and zooming views linked with Mandelbrot displayed correctly. The Cross trap
+  started rendering, and Explore Julia Parameters stayed disabled.
+
+The other scenarios were not checked by hand without the bridge: Eastern Islands,
+opening a gallery place, pan, the precision limit, bookmarks, histogram, the Point
+and Unit circle traps, the completed Cross image, changing AA modes, switching
+presets with Undo, and the other Julia and Nova commands. The tests below cover
+menus, dialogs and destinations there, and intermediate pixels when switching
+to Magnet.
+
+An independent 60-digit calculation matched outcome and step count at 4797 of
+4800 random points in the home view and the destinations, with smooth values
+within 2e-4. The other three points lie in chaotic boundary regions with 70 to
+250 steps, where moving c by one ULP also changes the result.
+
+The render service was timed at 2592 × 1674 pixels without antialiasing, on AC
+power, with ten measured runs per view after three warmups. Each view used the
+iteration limit that the application applies at its zoom. First progress is the
+first published batch, not a frame on screen.
+
+| View | Iteration limit | First progress, median (max) | Complete, median (max) |
+| --- | --- | --- | --- |
+| Home | 300 | 1.7 ms (5.0) | 145 ms (146) |
+| Upper Crown | 439 | 6.7 ms (11.7) | 1525 ms (1532) |
+| Eastern Islands | 445 | 2.2 ms (10.9) | 275 ms (276) |
+| Western Rim | 474 | 1.5 ms (5.8) | 1397 ms (1406) |
+
+In 20 cancellations after first progress, a following 64 × 64 frame completed
+within 2.6 ms (median 1.6) and no cancelled render published anything. One
+completed frame retained about 62 MB of heap, which was released with it.
+
+The portable suite passed 1596 tests (471 skipped), the JavaFX suite 562
+(8 skipped) and the JavaFX fallback suite 128 (4 skipped), all without failures.
+`ParameterChangeFramesFxTest` and `FractalDestinationsFxTest` also passed without
+the bridge (18 tests).
 
 ## Codebase maintenance
 
