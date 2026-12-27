@@ -151,8 +151,9 @@ Report reused and freshly executed checks separately.
 
 Implementation-time checks are developer self-validation. Run the tests and
 checks required to establish that the implementation is ready for independent
-review, including the portable suite required by `AGENTS.md` where applicable
-and relevant subsystem checks. Do not defer basic regression-test development
+review, using the focused selection table in `AGENTS.md` on every round.
+Compile affected code and run the selected regression and subsystem checks.
+Reserve full suites and their direct equivalents for after CLEAN. Do not defer basic regression-test development
 or immediately relevant checks until independent verification.
 
 Developer self-validation must cover the checks reasonably available during
@@ -191,15 +192,15 @@ Then report:
 
 - behavior changed;
 - files materially changed;
-- tests and developer self-validation executed, with results;
+- selection rationale, exact commands/selectors, fresh results and cache hits,
+  skips and outstanding post-CLEAN suites and acceptance checks;
 - documentation or evidence updated;
 - known risks and verification gaps, including manual UI acceptance not performed;
 - blocking issue, when status is `BLOCKED`.
 
 Do not report `READY_FOR_REVIEW` while a known task-related failure remains, or
 while a required developer self-validation check that is available in the
-current environment is failing, skipped, or unrun. This includes the portable
-suite where `AGENTS.md` requires it. Checks that may remain unverified at
+current environment is failing, skipped, or unrun. This applies to focused checks. Checks that may remain unverified at
 handoff under "Finish the implementation phase" (separate environment, manual
 UI inspection, platform-specific hardware, or unavailable external capabilities)
 do not block `READY_FOR_REVIEW`; list them as verification gaps. When

@@ -189,10 +189,13 @@ before printing; failed execution prints its failure message instead.
 | IMPLEMENT `READY_FOR_REVIEW` | REVIEW |
 | IMPLEMENT `BLOCKED` | STOP |
 | REVIEW `FINDINGS` | IMPLEMENT_FIXES, then fresh REVIEW |
-| REVIEW `CLEAN` | VERIFY, or DELIVER under explicit skip policy |
+| REVIEW `CLEAN` | Run required checks, including under explicit skip policy |
+| Required checks pass | Independent VERIFY by default, otherwise delivery evidence audit |
+| Required checks fail | Same repair path and budget as VERIFY `FAIL` |
+| Required coverage missing | STOP as `INCOMPLETE`, checkpoint when VERIFY enabled |
 | REVIEW `INCOMPLETE` | STOP |
 | VERIFY `FAIL` | IMPLEMENT_FIXES, then fresh REVIEW and VERIFY |
-| VERIFY `PASS` | DELIVER |
+| VERIFY `PASS` | Audit current evidence, then DELIVER |
 | VERIFY `INCOMPLETE` | Save human verification checkpoint; STOP; explicit resume starts at VERIFY |
 | Any DELIVER status | STOP; report PR and CI state |
 | Missing/invalid status, executor error, or timeout | STOP as `INCOMPLETE` |
@@ -207,7 +210,7 @@ a prior `CLEAN` or `PASS` cannot bypass fresh review after a fix.
 not full acceptance. Unavailable independent verification/manual UI acceptance is
 a gap, not an IMPLEMENT/IMPLEMENT_FIXES blocker unless `AGENTS.md`/task explicitly
 makes it an implementation gate. Developer checks remain mandatory.
-`verificationRequired` only routes REVIEW `CLEAN` to VERIFY or DELIVER. Missing
+`verificationRequired` controls only the independent VERIFY executor. Missing
 required VERIFY acceptance yields `INCOMPLETE`, stopping delivery.
 
 Independent verification is required by default. Only explicit caller policy
@@ -222,11 +225,61 @@ gate. It does not waive developer self-validation, project tests, or acceptance
 criteria. The caller must ensure the task permits skipping independent VER;
 v1 does not classify risk or decide whether verification is required.
 
+## Post-CLEAN validation
+
+Manual sessions and both executors use the [selection table](../../AGENTS.md#targeted-tests).
+Keep the controller under [temporary sleep inhibition](LONG_RUNS.md) for long runs.
+
+1. Compile and run focused checks on each revision. Report why they were
+   selected, commands, separate fresh and cached results, skips and pending
+   checks. Use explicit affected JavaFX classes in normal and fallback mode.
+   Run the desktop wrapper directly outside sandboxes. A direct run counts
+   even without a registry record. Known task failures block handoff.
+2. Independently review the complete revision. For FINDINGS, fix, repeat
+   focused checks and obtain a new review. Reserve full suites for CLEAN.
+3. On CLEAN, run or substantiate all applicable full checks on that identity.
+   For manual work run the commands in AGENTS.md during independent verification,
+   or collect them separately before requesting delivery if VERIFY is explicitly
+   skipped. Keep commands, results, coverage, environment and identity together.
+   Never use a focused selector as evidence of a full run.
+4. In orchestration, `requiredChecks` selects the minimum from tracked and
+   untracked paths. `portable-clean` replaces `portable-suite` for build changes.
+   GPU paths select `gpu-smoke`. Precision-specific paths, including the
+   Mandelbrot precision shader, Vulkan kernel, probe and precision gate, add
+   `fp32-native`. Both profiles select specific native tests and may also run
+   before CLEAN, as may builds with tests disabled (`verify -DskipTests`).
+   Script directories select their AGENTS.md commands. The controller records
+   these checks under VERIFY even when no VERIFY model runs. It checks test
+   totals and unexpected skips. The orchestrator test command uses TAP to
+   match each platform-only skip by host, full test name and reason. POSIX
+   wrapper fixtures use fake commands and require no live Linux display.
+   Windows portable runs retain matching permission and file identity
+   assumptions from newly written Surefire XML in the hashed private log.
+   The delivery audit reads that log even if later runs replace the XML.
+   Missing method details or unexplained skips block delivery.
+   JavaFX allowances depend on the class, suite
+   and platform. For example, the native sheet test in MainMenuBarFxTest
+   may skip in macOS fallback, but must run with AppKit. In packaging tests
+   verbose output identifies the Windows-only cleanup test by name and reason.
+   Inspect opt-in skips against task requirements. A class total alone cannot
+   identify which individual method skipped.
+   Path rules cannot infer every cross-package effect, manual check or special
+   profile. VERIFY and DELIVER must reconcile additional requirements against
+   current evidence. Missing results block publication even under skip policy.
+5. On failure, repair within the same three-round budget and return to step 1.
+   On unavailable coverage stop incomplete. Resume rechecks the identity and
+   repeats step 3 with exact PASS reuse. With VERIFY skipped there is no
+   verification checkpoint. Before publishing, audit current records and log
+   integrity without executing more checks. Keep required CI on the reviewed commit.
+
 ## Automated check evidence and reuse
 
 Each stage receives a private `check-context.json` path and a compact summary of
 current automated execution evidence. Run developer self-validation and missing
-verification checks through the command shown in the stage prompt:
+verification checks through the command shown in the stage prompt. Reserve
+full suite IDs for post-CLEAN validation. Desktop wrappers run directly in
+an authorized graphical session, outside the agent sandbox. The controller
+records the full desktop suites itself.
 
 ```sh
 node scripts/orchestration/check.ts --context "${CHECK_CONTEXT}" --check portable-suite
@@ -254,27 +307,27 @@ native executables or explicit script interpreters, never implicit `.cmd` execut
 ### JavaFX checks before VERIFY
 
 macOS agent sandboxes deny WindowServer access, so JavaFX finds no screens
-inside REVIEW or VERIFY, and neither stage may leave its sandbox. Before each
-VERIFY the orchestrator itself, in the operator's session and outside any agent
+inside REVIEW or VERIFY, and neither stage may leave its sandbox. After CLEAN and on resume, including the explicit skip route,
+the orchestrator itself, in the operator's session and outside any agent
 sandbox, therefore runs JavaFX checks through this harness, selected from the
 candidate's changes relative to the frozen base: `fx-suite` for `src/`,
-`scripts/macos/` or the build (`.mvn/`, `pom.xml`, `mvnw`, `mvnw.cmd`,
+`scripts/macos/` or the build (`module-info.java`, `.mvn/`, `pom.xml`, `mvnw`, `mvnw.cmd`,
 `scripts/ci/run-fx-tests`), and on macOS also `fx-fallback-suite` for the `ui`
 or `app` packages (main or test), `src/main/macos/`, `scripts/macos/` or the
 build. Each result is ordinary `VERIFY` evidence: an existing reusable PASS for
-the same candidate and environment is reused, and FAIL/INCOMPLETE reach the
-VERIFY prompt like any other result. It is not run on Windows, or on Linux
+the same candidate and environment is reused. The POSIX wrapper cannot run
+on Windows, or on Linux
 without `DISPLAY`/`WAYLAND_DISPLAY` or without both `systemd-inhibit` and
 `gnome-session-inhibit` on `PATH` (the wrapper needs them to keep the system
-and display awake); a harness error is printed and leaves the
-evidence missing. Stage prompts tell REVIEW/VERIFY never to start JavaFX runs
+and display awake). For desktop limitations follow [the resume procedure](#resume-and-human-verification).
+Stage prompts tell REVIEW/VERIFY never to start JavaFX runs
 and to report required JavaFX coverage absent from evidence (opt-in properties,
 JavaFX benchmarks, visible checks) as `INCOMPLETE`. Codex IMPLEMENT stages are
 told to run JavaFX tests only through the wrapper with escalated execution (see
 `scripts/README.md`). Claude Code IMPLEMENT stages are told not to attempt them
 and to report them unverified: the project's `permissions.ask` rule for the
 wrapper needs an interactive confirmation that `--permission-prompts none`
-denies. Both rely on the orchestrator's own checks before VERIFY. REVIEW prompts also forbid Maven runs: its sandbox denies
+denies. Both rely on the orchestrator's own checks after CLEAN. REVIEW prompts also forbid Maven runs: its sandbox denies
 repository writes, including `target/`. The orchestrator must run in a
 graphical session for these checks to pass; the operator's terminal normally is.
 
@@ -334,8 +387,7 @@ instead of the entry.
 
 The stages keep distinct responsibilities:
 
-- IMPLEMENT/IMPLEMENT_FIXES: targeted development checks plus required final
-  portable/subsystem checks. Later edits, including docs/tests, invalidate evidence.
+- IMPLEMENT/IMPLEMENT_FIXES: compile and focused regression/subsystem checks only. Later edits, including docs/tests, invalidate evidence.
 - REVIEW: inspect code/tests/shared evidence; do not repeat valid PASS for confidence.
   Read-only diagnostics for concrete suspected findings are allowed; report them.
   REVIEW cannot write harness records.
@@ -463,6 +515,35 @@ repairRounds = 1
 nextStage = VERIFY
 ```
 
+If the controller cannot run JavaFX on Windows, lacks a supported graphical
+session or receives wrapper environment exit 3, 4 or 5, it lists the unavailable
+suites and still checks other obligations. The initial run pauses as INCOMPLETE.
+Run each missing suite on a suitable desktop following [AGENTS.md](../../AGENTS.md#javafx-and-visible-behavior),
+including the Windows Maven command when applicable. Record candidate identity,
+platform, exact commands, totals, outcomes and reasons for skips. A visual check
+alone cannot replace suite results.
+
+The same pause applies to `gpu-smoke` and `fp32-native` on unsupported
+platforms (including Linux). On macOS and Windows the controller first runs
+the headless `./mvnw -Pgpu-diagnostics javafx:run` once per validation attempt.
+A fresh capability report can establish an unsupported JVM architecture,
+missing Vulkan loader, incompatible driver, insufficient Vulkan version or
+absence of a suitable compute device. The diagnostic must finish successfully
+and report an unavailable runtime with no selected device and an unhealthy
+queue. Unrecognized output does not excuse either suite. Actual native test
+failures still use the repair budget. Supply results for each unavailable
+profile on a supported machine, including device and driver details. The
+delivery audit reads the diagnostic log without launching another probe.
+
+On resume the controller retries available checks. If only JavaFX or GPU
+environment limitations remain, saved or new external evidence goes to
+independent VERIFY. A PASS for
+this candidate covers only the unavailable suites presented to that verifier.
+The delivery audit rechecks every other result and rejects new gaps. The
+controller never converts external results into cached automated passes.
+Failures, unexpected skips, timeouts and missing logs cannot be excused this
+way. With `--skip-verification` unavailable results stop the run without a checkpoint.
+
 Perform the missing manual acceptance on that exact candidate. Save a private
 UTF-8 evidence file outside the candidate (or in ignored output), describing
 which checks ran, their results, platform/environment, and remaining gaps. Then:
@@ -495,8 +576,8 @@ are private trusted local inputs, not signed attestations/proof of execution.
 ## Local validation
 
 ```sh
-node --test scripts/orchestration/test_task_orchestrator.ts
-node --test scripts/orchestration/test_validation_evidence.ts
+node --test --test-reporter=tap scripts/orchestration/test_task_orchestrator.ts
+node --test --test-reporter=tap scripts/orchestration/test_validation_evidence.ts
 ```
 
 Synthetic handoffs/fake CLIs test routing, shared repair limits, prior findings,

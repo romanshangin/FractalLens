@@ -80,7 +80,7 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| TEST-WORKFLOW | M5 | High | Planned | - | [Review cycle](#test-workflow) — run focused checks before review and require full validation after CLEAN. |
+| TEST-WORKFLOW | M5 | High | Implemented | - | [Review cycle](docs/roadmap/ACCEPTANCE.md#test-workflow) — confirm live macOS counts and elapsed time for both repair cases. |
 | TEST-PERFORMANCE | M5 | High | Planned | - | [Suite runtime](#test-performance) — measure end-to-end costs and test one optimization at a time. |
 | TEST-CACHE | M5 | High | Planned | TEST-WORKFLOW, TEST-PERFORMANCE | [Evidence reuse](#test-cache) — assess remaining duplicate runs before changing cache rules. |
 | FRACTALS-2D | M4 | Later | In progress | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — evaluate Lyapunov, IFS and L-systems separately. |
@@ -136,41 +136,9 @@ rounds. Current [project rules](AGENTS.md) and [orchestration rules](docs/develo
 apply until the corresponding changes land. Keep required CI on the reviewed
 commit. Measure fewer executions separately from faster individual runs.
 
-#### TEST-WORKFLOW
-
-Give reviewers a tested change quickly. Move the full regression run to the
-first clean review of each candidate. Cover manual sessions and both orchestrator
-executors. Update project rules, stage instructions, prompts, transitions and
-the documented handoff together.
-
-For planning, previous macOS runs took about 45 seconds for `portable-suite`,
-8.4 minutes for `fx-suite` (494–522 seconds) and about 50 seconds for
-`fx-fallback-suite` (`scripts/ci/run-fx-tests --fallback`, usually 49–63 seconds).
-
-- [ ] Define a selection table for source, test, build, script and documentation
-  edits. IMPLEMENT and IMPLEMENT_FIXES compile affected code, run focused
-  regression and subsystem checks, and report commands, results, selection
-  rationale and outstanding checks. For JavaFX, select only affected
-  `*FxTest` classes with explicit selectors, including in fallback mode.
-  Known task failures block handoff. Keep documentation-only changes exempt
-  from unrelated application runs.
-- [ ] Exercise two rounds of FINDINGS followed by CLEAN on a macOS UI change
-  requiring all three suites, starting without cached results. Show focused
-  checks after each fix and independent review of each revision. Count full
-  executions separately for `portable-suite`, `fx-suite` and `fx-fallback-suite`.
-  Require zero for each before CLEAN across all rounds and exactly one each
-  after CLEAN through delivery. Include equivalent direct commands in the
-  counts. Report selected tests and cache hits separately.
-- [ ] Require applicable portable, JavaFX, fallback, GPU and script results
-  before delivery, including the explicit skip-verification route. Preserve
-  desktop execution outside agent sandboxes, manual acceptance requirements
-  and independent VERIFY by default. Show reused and fresh results separately.
-- [ ] Inject a regression missed by focused tests. Demonstrate blocked delivery,
-  repair within the existing budget, fresh review and full validation of the
-  repaired candidate. Missing or skipped required checks must block delivery.
-- [ ] Test transition, resume and candidate-change cases in the orchestrator.
-  Document the equivalent manual sequence and compare elapsed validation time
-  for zero and two repair rounds against the original workflow.
+The [review workflow](docs/development/TASK_ORCHESTRATOR.md#post-clean-validation)
+is implemented. Keep its [acceptance](docs/roadmap/ACCEPTANCE.md#test-workflow)
+open until live evidence supports a decision.
 
 #### TEST-PERFORMANCE
 

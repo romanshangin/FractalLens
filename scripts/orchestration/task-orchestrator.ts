@@ -6,7 +6,7 @@ import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:pa
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { killProcessTree } from './process-tree.ts';
-import { BUILTIN_CHECK_IDS, checkDefinition, currentEvidence, evidenceSummary, ProcessStopUnconfirmedError, runCheck, type CheckEvidence } from './validation-evidence.ts';
+import { BUILTIN_CHECK_IDS, checkDefinition, currentEvidence, evidenceSummary, fxEnvironmentLimit, windowsSkipsMatch, runCheck, type CheckEvidence } from './validation-evidence.ts';
 
 export type Stage = 'IMPLEMENT' | 'IMPLEMENT_FIXES' | 'REVIEW' | 'VERIFY' | 'DELIVER';
 export type Executor = 'codex' | 'claude';
@@ -25,6 +25,7 @@ export type Request = {
   handoffs: Handoff[];
   candidate?: CandidateIdentity;
   humanEvidence?: string;
+  validationSummary?: string;
   checkContext?: string;
   evidence?: CheckEvidence[];
 };
@@ -315,6 +316,7 @@ export async function runWorkflow(options: {
   prBase: string;
   baseRevision: string;
   beforeDelivery: () => void;
+  validate: ValidationGate;
   verificationRequired?: boolean;
   maxRepairRounds?: number;
   checkpoint?: Checkpoint;
@@ -336,6 +338,8 @@ export async function runWorkflow(options: {
   let review: Handoff | undefined = resumed?.review;
   let verification: Handoff | undefined;
   let repairCause: Handoff | undefined;
+  let validationSummary: string | undefined;
+  let manualChecks: string[] = [];
   let reReviewEvidence: Handoff[] = [];
   let expectedCandidate: CandidateIdentity | undefined = options.checkpoint?.candidate;
   let humanEvidence = [options.checkpoint?.humanEvidence, options.humanEvidence].filter(Boolean).join('\n\n') || undefined;
@@ -349,13 +353,36 @@ export async function runWorkflow(options: {
       if (independentStage && !sameCandidate(expectedCandidate, computeCandidate())) {
         return finish('INCOMPLETE', `Candidate changed before ${stage}`);
       }
+      let automatedFailure: string | undefined;
+      if (stage === 'VERIFY' || stage === 'DELIVER') {
+        const validation = options.validate(expectedCandidate!, stage === 'VERIFY' ? 'run' : 'audit');
+        if (!sameCandidate(expectedCandidate, computeCandidate())) return finish('INCOMPLETE', 'Candidate changed during validation');
+        if (stage === 'VERIFY') {
+          validationSummary = validation.summary;
+          manualChecks = validation.status === 'ENVIRONMENT_UNAVAILABLE' && resumed && verificationRequired && humanEvidence?.trim()
+            ? validation.checks : [];
+        }
+        // Only the environment gaps presented to this candidate's verifier can be covered by its PASS.
+        const coveredByVerifier = validation.status === 'ENVIRONMENT_UNAVAILABLE'
+          && validation.checks.length > 0 && validation.checks.every(id => manualChecks.includes(id))
+          && (stage === 'VERIFY' || (verification?.status === 'PASS' && sameCandidate(verification.candidate, expectedCandidate!)));
+        if (validation.status !== 'PASS' && !coveredByVerifier) {
+          if (stage === 'DELIVER') return finish('INCOMPLETE', 'Delivery evidence changed: ' + validation.summary);
+          // Feed automated failures into the existing repair budget and checkpoint logic.
+          const status = validation.status === 'ENVIRONMENT_UNAVAILABLE' ? 'INCOMPLETE' : validation.status;
+          automatedFailure = status + '\nPost-CLEAN checks: ' + validation.summary;
+        } else if (stage === 'VERIFY' && !verificationRequired) {
+          stage = 'DELIVER';
+          continue;
+        }
+      }
       const handoffs = stage === 'IMPLEMENT' ? []
         : stage === 'IMPLEMENT_FIXES' ? [repairCause!]
         : stage === 'REVIEW' ? [implementation!, ...reReviewEvidence]
         : stage === 'VERIFY' ? [implementation!, review!, ...(history.at(-1)?.stage === 'VERIFY' ? [history.at(-1)!] : [])]
         : deliveryHandoffs(review!, verification, expectedCandidate!);
-      const report = await runStage({ stage, task, baseRef, prBase, baseRevision, verificationRequired, repairRound: repairRounds, maxRepairRounds, handoffs,
-        candidate: independentStage ? expectedCandidate : undefined, humanEvidence: stage === 'VERIFY' ? humanEvidence : undefined });
+      const report = automatedFailure ?? await runStage({ stage, task, baseRef, prBase, baseRevision, verificationRequired, repairRound: repairRounds, maxRepairRounds, handoffs,
+        candidate: independentStage ? expectedCandidate : undefined, validationSummary, humanEvidence: stage === 'VERIFY' ? humanEvidence : undefined });
       handoff = { stage, status: parseStatus(stage, report), report, candidate: independentStage ? expectedCandidate : undefined };
       if (independentStage && !sameCandidate(expectedCandidate, computeCandidate())) {
         history.push(handoff);
@@ -379,6 +406,8 @@ export async function runWorkflow(options: {
         if (handoff.status === 'BLOCKED') return finish('BLOCKED', `${stage} reported BLOCKED`);
         implementation = handoff;
         review = undefined;
+        validationSummary = undefined;
+        manualChecks = [];
         verification = undefined;
         stage = 'REVIEW';
         break;
@@ -387,7 +416,7 @@ export async function runWorkflow(options: {
         reReviewEvidence = [];
         if (handoff.status === 'INCOMPLETE') return finish('INCOMPLETE', 'Review is incomplete');
         if (handoff.status === 'CLEAN') {
-          stage = verificationRequired ? 'VERIFY' : 'DELIVER';
+          stage = 'VERIFY';
           break;
         }
         if (repairRounds >= maxRepairRounds) return finish('BLOCKED', 'Review repair limit exceeded');
@@ -398,6 +427,7 @@ export async function runWorkflow(options: {
         break;
       case 'VERIFY':
         verification = handoff;
+        if (handoff.status === 'INCOMPLETE' && !verificationRequired) return finish('INCOMPLETE', handoff.report);
         if (handoff.status === 'INCOMPLETE') return { ...finish('INCOMPLETE', 'Verification is incomplete'),
           checkpoint: { candidate: expectedCandidate!, repairRounds, nextStage: 'VERIFY', history, humanEvidence } };
         if (handoff.status === 'PASS') {
@@ -419,19 +449,19 @@ export async function runWorkflow(options: {
 // macOS agent sandboxes (Claude Code, Codex) deny WindowServer access, so JavaFX finds no
 // screens there. JavaFX checks therefore run as a direct, sandbox-excluded command or, before
 // VERIFY, from the orchestrator itself in the operator's graphical session.
-const FX_ORCHESTRATOR_NOTE = 'Before VERIFY the orchestrator itself runs fx-suite (and on macOS fx-fallback-suite) outside the agent sandbox for relevant candidates when it runs in a graphical session.';
+const FX_ORCHESTRATOR_NOTE = 'After CLEAN, even with --skip-verification, the orchestrator itself runs fx-suite (and on macOS fx-fallback-suite) outside the agent sandbox for relevant candidates when it runs in a graphical session.';
 // Codex IMPLEMENT may request escalation for the wrapper. Unattended Claude Code cannot: the
 // project settings require confirmation (permissions.ask) for scripts/ci/run-fx-tests and the
 // stage runs with --permission-prompts none, so Claude Code denies the command.
 const FX_IMPLEMENT_GUIDANCE: Record<Executor, string> = {
-  codex: 'Agent sandboxes have no display: JavaFX reports no screens (Screen.getMainScreen) inside them. Run JavaFX tests only as the direct command scripts/ci/run-fx-tests [--fallback] [<selector>] [-Dfractal.<name>=<value>] outside the sandbox (--fallback: macOS JavaFX fallback without the AppKit bridge, isolated build) by requesting escalated execution. Never run them through plain ./mvnw inside the sandbox. If escalation is unavailable, report JavaFX checks as unverified; a missing-screen failure is an environment limit, not a product failure. ' + FX_ORCHESTRATOR_NOTE,
+  codex: 'Agent sandboxes have no display: JavaFX reports no screens (Screen.getMainScreen) inside them. Run JavaFX tests only as the direct command scripts/ci/run-fx-tests [--fallback] <selector> [-Dfractal.<name>=<value>] outside the sandbox (--fallback: macOS JavaFX fallback without the AppKit bridge, isolated build) by requesting escalated execution. Never run them through plain ./mvnw inside the sandbox. If escalation is unavailable, report JavaFX checks as unverified; a missing-screen failure is an environment limit, not a product failure. ' + FX_ORCHESTRATOR_NOTE,
   claude: 'Agent sandboxes have no display: JavaFX reports no screens (Screen.getMainScreen) inside them. In this unattended Claude Code stage JavaFX tests cannot run: the project settings require interactive confirmation for scripts/ci/run-fx-tests (its sandbox.excludedCommands entry) and permission prompts are disabled, so the command is denied. Do not attempt JavaFX tests, neither through the wrapper nor through plain ./mvnw; report them as unverified. ' + FX_ORCHESTRATOR_NOTE,
 };
-const FX_INDEPENDENT_GUIDANCE = 'This stage\'s sandbox has no display: JavaFX tests (*FxTest with fractal.fx.tests=true) and JavaFX-initializing benchmarks cannot run here, so do not attempt them. Before VERIFY the orchestrator runs JavaFX checks outside the agent sandbox: fx-suite (every *FxTest through scripts/ci/run-fx-tests) when the candidate changes src/, the AppKit bridge build or the Maven build, and on macOS fx-fallback-suite (scripts/ci/run-fx-tests --fallback: fallback routing classes in an isolated build without the AppKit bridge) when it changes the ui/app packages, the AppKit bridge or the build. Assess that evidence; required JavaFX coverage it does not provide (opt-in properties, benchmarks, manual visible checks) remains INCOMPLETE, never PASS.';
+const FX_INDEPENDENT_GUIDANCE = 'This stage\'s sandbox has no display: JavaFX tests (*FxTest with fractal.fx.tests=true) and JavaFX-initializing benchmarks cannot run here, so do not attempt them. After CLEAN, even with --skip-verification, the orchestrator runs JavaFX checks outside the agent sandbox: fx-suite (every *FxTest through scripts/ci/run-fx-tests) when the candidate changes src/, the AppKit bridge build or the Maven build, and on macOS fx-fallback-suite (scripts/ci/run-fx-tests --fallback: fallback routing classes in an isolated build without the AppKit bridge) when it changes the ui/app packages, the AppKit bridge or the build. Assess controller evidence and any same-candidate external desktop or GPU results supplied on resume. Missing required coverage remains INCOMPLETE.';
 
 // Paths whose changes can affect JavaFX integration test results. Fallback routing depends on the
 // UI/app packages, the AppKit bridge, its build script and the build itself.
-const BUILD_PATH = /^(\.mvn\/|pom\.xml$|mvnw$|mvnw\.cmd$|scripts\/ci\/run-fx-tests$)/;
+const BUILD_PATH = /^(src\/main\/java\/module-info\.java$|\.mvn\/|pom\.xml$|mvnw$|mvnw\.cmd$|scripts\/ci\/run-fx-tests$)/;
 const FX_RELEVANT_PATH = new RegExp(`^src/|^scripts/macos/|${BUILD_PATH.source}`);
 const FX_FALLBACK_RELEVANT_PATH = new RegExp(`^src/(main|test)/java/com/shangin/fractal/(ui|app)/|^src/main/macos/|^scripts/macos/|${BUILD_PATH.source}`);
 
@@ -442,15 +472,6 @@ function candidatePaths(repository: string, baseRevision: string): string[] {
     return result.stdout.split('\0').filter(Boolean);
   };
   return [...paths('diff', '--no-renames', '--name-only', '-z', baseRevision), ...paths('ls-files', '--others', '--exclude-standard', '-z')];
-}
-
-// The JavaFX checks the orchestrator runs before VERIFY for this candidate, in execution order.
-export function orchestratorFxChecks(repository: string, baseRevision: string, platform: NodeJS.Platform = process.platform): string[] {
-  const paths = candidatePaths(repository, baseRevision);
-  return [
-    ...(paths.some(path => FX_RELEVANT_PATH.test(path)) ? ['fx-suite'] : []),
-    ...(platform === 'darwin' && paths.some(path => FX_FALLBACK_RELEVANT_PATH.test(path)) ? ['fx-fallback-suite'] : []),
-  ];
 }
 
 function onPath(command: string, environment: NodeJS.ProcessEnv): boolean {
@@ -467,36 +488,206 @@ export function fxSuiteSupported(platform: NodeJS.Platform = process.platform, e
     && onPath('systemd-inhibit', environment) && onPath('gnome-session-inhibit', environment));
 }
 
-// Runs in the orchestrator process, outside any agent sandbox, and records ordinary check evidence.
-function runOrchestratorFxChecks(repository: string, runDirectory: string, baseRevision: string, timeoutMs: number): void {
-  if (!fxSuiteSupported()) {
-    console.log('VERIFY: JavaFX checks not run: no graphical session with sleep inhibition is available on this platform');
-    return;
+export function requiredChecks(paths: string[], platform: NodeJS.Platform = process.platform): string[] {
+  const executablePaths = paths.filter(path => !/\.md$/i.test(path));
+  const changed = (pattern: RegExp) => executablePaths.some(path => pattern.test(path));
+  const checks: string[] = [];
+  if (changed(BUILD_PATH) || changed(/^scripts\/(macos\/build-macos-menu|ci\/run-ci-tests(\.ps1)?)$/)) {
+    checks.push('portable-clean');
+  } else if (changed(/^src\//)) checks.push('portable-suite');
+  if (changed(FX_RELEVANT_PATH)) checks.push('fx-suite');
+  if (platform === 'darwin' && changed(FX_FALLBACK_RELEVANT_PATH)) checks.push('fx-fallback-suite');
+  if (changed(/^src\/.*(\/gpu\/|Gpu|GPU|Vulkan|Molten)/)) checks.push('gpu-smoke');
+  if (changed(/^src\/.*(PrecisionNative|Fp32|fp32)/)
+      || changed(/^src\/.*\/gpu\/(mandelbrot-precision\.comp|VulkanMandelbrot(Kernel|Probe)\.java|MandelbrotPrecisionGate(Test)?\.java)$/)) {
+    checks.push('fp32-native');
   }
-  let checks: string[];
-  try { checks = orchestratorFxChecks(repository, baseRevision); }
-  catch (error) {
-    console.log(`VERIFY: JavaFX checks not run: ${consoleText(error instanceof Error ? error.message : String(error))}`);
-    return;
+  const scripts: Record<string, string[]> = {
+    orchestration: ['orchestrator-tests'], benchmarks: ['benchmark-tests'], publication: ['publication-tests'],
+    quality: ['quality-tests'], packaging: ['packaging-tests'], macos: ['launcher-tests'], ci: ['ci-tests', 'ci-fx-tests'],
+  };
+  for (const [directory, ids] of Object.entries(scripts)) {
+    if (executablePaths.some(path => path.startsWith('scripts/' + directory + '/'))) checks.push(...ids);
   }
-  for (const checkId of checks) {
-    let result: ReturnType<typeof runCheck>;
-    try {
-      console.log(`VERIFY: running ${checkId} outside the agent sandbox`);
-      result = runCheck({ context: { version: 1, repository, runDirectory, baseRevision, stage: 'VERIFY' },
-        definition: checkDefinition(checkId), computeCandidate: () => computeCandidateIdentity(repository, baseRevision), timeoutMs });
-    } catch (error) {
-      if (error instanceof ProcessStopUnconfirmedError) throw error;
-      // Missing evidence leaves VERIFY to report JavaFX coverage as INCOMPLETE.
-      console.log(`VERIFY: ${checkId} not run: ${consoleText(error instanceof Error ? error.message : String(error))}`);
-      continue;
+  if (changed(/^scripts\/ci\/.*\.ps1$/)) checks.push('ci-powershell');
+  if (changed(/^\.claude\/(settings\.json|hooks\/)/)) checks.push('hook-tests');
+  return checks;
+}
+
+type Validation = { status: 'PASS' | 'FAIL' | 'INCOMPLETE'; summary: string }
+  | { status: 'ENVIRONMENT_UNAVAILABLE'; summary: string; checks: string[] };
+type ValidationGate = (candidate: CandidateIdentity, mode: 'run' | 'audit') => Validation;
+
+// Surefire totals include disabled classes and opt-in methods. Keep allowances local
+// to the suite that omits them, never to an explicitly selected GPU profile.
+function fxSkipLimit(id: string, name: string, platform: NodeJS.Platform, tests: number): number {
+  if (id === 'fx-fallback-suite' && platform === 'darwin') {
+    // The isolated build has no native sheets.
+    return name === 'MainMenuBarFxTest' ? 1 : name === 'FractalResizeFxTest' ? 3 : 0;
+  }
+  if (id !== 'fx-suite') return 0;
+  if (name === 'DialogRoutingFallbackFxTest') return tests;
+  if (name === 'FractalResizeFxTest') return 3; // Newton and two fullscreen cases
+  if (platform === 'darwin') {
+    return name === 'JuliaGpuModeFxTest' || name === 'MacContextMenuFxTest' ? 1 : 0; // fullscreen
+  }
+  if (['MacBookmarkSheetFxTest', 'MacContextMenuFxTest', 'MacEs2FocusFxTest', 'MacGalleryPanelFxTest',
+    'MacJuliaSheetFxTest', 'MacLoadingMaterialFxTest', 'MacModalWindowsFxTest', 'MacStatusBadgeFxTest',
+    'MacSystemMenuFxTest', 'MacWindowBackgroundFxTest'].includes(name)) return tests;
+  // Native sheets and MP4 encoding are macOS-only.
+  const unavailable: Record<string, number> = {
+    MainMenuBarFxTest: 1, JuliaGpuModeFxTest: 2, JuliaEditorIntegrationFxTest: 1,
+    JuliaExportEstimateFxTest: 7, JuliaVideoExportFxTest: 12,
+  };
+  return unavailable[name] ?? 0;
+}
+
+// Match the TAP test name and skip reason together. A sandbox denying ps is
+// not a platform exclusion and still leaves process-tree coverage incomplete.
+function nodeCoverageGap(summary: string, log: string, platform: NodeJS.Platform): boolean {
+  const totals = summary.match(/^(\d+) tests, ([1-9]\d*) passed, 0 failed, (\d+) skipped$/);
+  if (!totals || Number(totals[1]) !== Number(totals[2]) + Number(totals[3])) return true;
+  const allowed = new Set<string>();
+  if (platform !== 'darwin') {
+    allowed.add('macOS UI revisions count actual focused and full commands through delivery and resume # SKIP macOS fallback fixture');
+  }
+  if (platform === 'win32') {
+    allowed.add('file modes and symlink targets are part of the canonical candidate # SKIP Requires POSIX executable modes and symlinks');
+    for (const executor of ['Codex', 'Claude Code']) {
+      for (const suffix of ['kills tool commands in their own process groups and keeps the partial stream',
+        'with an unreadable process list reports an unconfirmed stop']) {
+        allowed.add(executor + ' timeout ' + suffix + ' # SKIP Process groups and ps are POSIX-only; Windows uses taskkill /t');
+      }
     }
-    const { evidence, cached, stopUnconfirmed } = result;
-    console.log(`VERIFY: ${checkId} ${cached ? 'CACHED ' : ''}${evidence.result}: ${consoleText(evidence.summary)}`);
-    // Leftover processes could still run tests or change the workspace; neither another check
-    // nor VERIFY may start next to them, so the workflow ends INCOMPLETE.
-    if (stopUnconfirmed) throw new Error(`${checkId} process tree stop not confirmed; stop leftover processes before resuming`);
+    for (const title of ['CLI resumes a private checkpoint from VERIFY and consumes it after delivery',
+      'CLI runs and resumes a Claude Code workflow with the executor saved in its checkpoint',
+      'CLI rejects changed source, branch, remote base, locked runs and policy overrides before execution',
+      'CLI consumes a checkpoint when resumed execution fails, without blind retry']) {
+      allowed.add(title + ' # SKIP Executable fixture uses a POSIX shebang');
+    }
+    for (const title of ['timeouts stop the whole check process tree before evidence is recorded',
+      'an unreadable process list never reports a timed-out tree as stopped',
+      'a process list failing mid-walk never signals the caller process group']) {
+      allowed.add(title + ' # SKIP POSIX process groups');
+    }
+    for (const title of ['JavaFX wrapper environment exits yield INCOMPLETE, other nonzero exits FAIL',
+      'orchestrator runs fx-suite outside the agent before VERIFY only for build-relevant candidates',
+      'an unconfirmed JavaFX check stop ends the workflow before further checks and VERIFY',
+      'a failure only in the full command blocks the first candidate and is rerun after repair']) {
+      allowed.add(title + ' # SKIP POSIX JavaFX wrapper');
+    }
   }
+  const skipped = [...log.matchAll(/^ok \d+ - (.+ # SKIP(?: .*)?)$/gm)];
+  return skipped.length !== Number(totals[3]) || skipped.some(match => !allowed.delete(match[1]));
+}
+
+// Exit zero alone does not establish that the selected tests ran.
+export function coverageGap(id: string, summary: string, log: string, platform: NodeJS.Platform = process.platform): boolean {
+  if (id === 'orchestrator-tests') return nodeCoverageGap(summary, log, platform);
+  if (!/^(portable-|fx-|gpu-smoke|fp32-native)/.test(id)) {
+    if (id.startsWith('ci-')) return !log.includes('contract passed');
+    const tests = Number(log.match(/^Ran (\d+) tests? in /m)?.[1]);
+    if (!(tests > 0)) return true;
+    if (/^OK\s*$/m.test(log)) return false;
+    return !(id === 'packaging-tests' && platform !== 'win32' && tests > 1
+      && /^OK \(skipped=1\)\s*$/m.test(log)
+      && /^test_package_cleanup_removes_read_only_launcher_before_next_build \([^)]+\) \.\.\. skipped 'Windows read-only deletion semantics'\r?$/m.test(log));
+  }
+  const total = summary.match(/^Tests run: (\d+), Failures: 0, Errors: 0, Skipped: (\d+)$/);
+  if (!total || Number(total[1]) <= Number(total[2])) return true;
+  // Account only for known opt-in classes outside this suite's scope.
+  let remaining = Number(total[2]);
+  const accounted = new Set<string>();
+  for (const match of log.matchAll(/Tests run: (\d+), Failures: 0, Errors: 0, Skipped: (\d+), .*? -- in (\S+)/g)) {
+    const skipped = Number(match[2]);
+    if (!skipped) continue;
+    const name = match[3].split('.').at(-1)!;
+    if (accounted.has(name)) return true;
+    accounted.add(name);
+    const portableOptIn = id.startsWith('portable-')
+      && /((Native|Fx)Test|JuliaVideoMp4ExportTest|Baseline(Fx|Input)BenchmarkTest|JuliaDeepZoomLatencyTest)$/.test(name);
+    const windowsAssumption = platform === 'win32' && id.startsWith('portable-') && windowsSkipsMatch(match[3], skipped, log);
+    if (!portableOptIn && !windowsAssumption && (!match[3].startsWith('com.shangin.fractal.ui.')
+        || skipped > fxSkipLimit(id, name, platform, Number(match[1])))) return true;
+    remaining -= skipped;
+  }
+  return remaining !== 0;
+}
+
+const nativeGpuCheck = (id: string) => id === 'gpu-smoke' || id === 'fp32-native';
+
+// The headless diagnostic exits successfully even without a device. Only explicit
+// discovery limits qualify. Unknown initialization problems still face the native tests.
+export function gpuUnavailable(log: string): boolean {
+  const reports = log.split(/\r?\n/).filter(line => line.startsWith('GpuCapabilityReport['));
+  if (reports.length !== 1 || !/^Native queue healthy: false\r?$/m.test(log)
+      || !/^Shutdown: CLOSED\r?$/m.test(log) || /^Native queue healthy: true\r?$/m.test(log)) return false;
+  const detail = reports[0].match(/^GpuCapabilityReport\[platform=(?:MACOS|WINDOWS), state=UNAVAILABLE, devices=\[\], selectedDevice=Optional\.empty, detail=(.*)\]$/)?.[1];
+  if (!detail) return false;
+  return /^Unsupported (?:Windows|macOS) JVM architecture: /.test(detail)
+    || /^GPU initialization failed: GpuException: (?:No Vulkan 1\.1 GPU with a compute queue found|Vulkan 1\.1 or newer is required|vkCreateInstance failed with VkResult -9)$/.test(detail)
+    || /^GPU initialization failed: UnsatisfiedLinkError: Failed to dynamically load library: .*(?:vulkan|moltenvk)/i.test(detail);
+}
+
+// The controller owns full runs outside agent sandboxes. Delivery only reads evidence.
+export function validationGate(repository: string, runDirectory: string, baseRevision: string, timeoutMs: number,
+    desktopSupported: () => boolean = fxSuiteSupported, gpuPlatform: NodeJS.Platform = process.platform): ValidationGate {
+  return (candidate, mode) => {
+    const checks = requiredChecks(candidatePaths(repository, baseRevision));
+    const computeCandidate = () => computeCandidateIdentity(repository, baseRevision);
+    const results: string[] = [];
+    const unavailable: string[] = [];
+    const noDesktop = checks.some(id => id.startsWith('fx-')) && !desktopSupported();
+    const gpuIndex = checks.findIndex(nativeGpuCheck);
+    let noGpu = gpuPlatform !== 'darwin' && gpuPlatform !== 'win32';
+    if (gpuIndex >= 0 && !noGpu) checks.splice(gpuIndex, 0, 'gpu-diagnostics');
+    const records = mode === 'audit' || noDesktop || gpuIndex >= 0 ? currentEvidence(runDirectory, candidate, repository) : [];
+
+    for (const checkId of checks) {
+      let entry = records.find(record => record.checkId === checkId);
+      if ((checkId.startsWith('fx-') && noDesktop) || (nativeGpuCheck(checkId) && noGpu)) {
+        if (!entry) {
+          unavailable.push(checkId);
+          continue;
+        }
+        // Check recorded failures and skips before considering external results.
+        results.push(checkId + ' RECORDED');
+      } else if (mode === 'run') {
+        if (!sameCandidate(candidate, computeCandidate())) throw new Error('Candidate changed before ' + checkId);
+        const result = runCheck({ context: { version: 1, repository, runDirectory, baseRevision, stage: 'VERIFY' },
+          // Probe on each resume because device availability can change.
+          definition: checkDefinition(checkId, [], checkId !== 'gpu-diagnostics'), computeCandidate, timeoutMs });
+        if (result.stopUnconfirmed) throw new Error(checkId + ' process tree stop not confirmed; stop leftover processes before resuming');
+        entry = result.evidence;
+        results.push(checkId + (result.cached ? ' CACHED' : ' FRESH'));
+        console.log('Validation: ' + checkId + (result.cached ? ' CACHED ' : ' FRESH ') + entry.result + ' ' + consoleText(entry.summary));
+      }
+      if (!entry || !sameCandidate(candidate, entry.candidate)) return { status: 'INCOMPLETE', summary: 'Missing current ' + checkId };
+      const summary = checkId + ': ' + entry.summary + ' (' + entry.log + ')';
+      if (fxEnvironmentLimit(entry)) {
+        unavailable.push(checkId);
+        continue;
+      }
+      if (entry.result !== 'PASS') return { status: entry.result, summary };
+      const log = readFileSync(join(runDirectory, 'evidence', entry.log), 'utf8');
+      if (checkId === 'gpu-diagnostics') {
+        noGpu = gpuUnavailable(log);
+        continue;
+      }
+      if (coverageGap(checkId, entry.summary, log)) {
+        return { status: 'INCOMPLETE', summary: 'Check required coverage and skips: ' + summary };
+      }
+      // The environment fingerprint does not include live GPU availability.
+      if ((nativeGpuCheck(checkId) && noGpu) || (checkId.startsWith('fx-') && noDesktop && !entry.reusable)) {
+        unavailable.push(checkId);
+      }
+    }
+    if (unavailable.length) {
+      results.push('Unavailable in this environment: ' + unavailable.join(', '));
+      return { status: 'ENVIRONMENT_UNAVAILABLE', checks: unavailable, summary: results.join('; ') };
+    }
+    return { status: 'PASS', summary: results.join(', ') };
+  };
 }
 
 export function stagePrompt(request: Request, repository: string, executor: Executor = 'codex'): string {
@@ -516,6 +707,9 @@ export function stagePrompt(request: Request, repository: string, executor: Exec
     `verificationRequired=${request.verificationRequired}. This is explicit caller policy; required project tests still apply.`,
     request.stage === 'IMPLEMENT' || request.stage === 'IMPLEMENT_FIXES'
       ? 'verificationRequired controls the later independent VERIFY stage after REVIEW=CLEAN. ' +
+        'For GPU work check platform and gpu-diagnostics first. Report unsupported platforms or confirmed device absence as environment gaps; native test failures still block handoff. ' +
+        'Compile affected code and run focused regression and subsystem checks only. Use explicit affected FxTest class selectors even with --fallback. ' +
+        'No full portable, JavaFX or fallback runs or direct equivalents before CLEAN. Report rationale, exact commands, fresh results, cache hits, skips and outstanding checks. ' +
         'Do not treat independent verification or manual acceptance checks as implementation blockers unless ' +
         'AGENTS.md or the task explicitly defines them as implementation-stage gates. ' +
         'When implementation is complete and required developer self-validation passed, report READY_FOR_REVIEW ' +
@@ -524,16 +718,18 @@ export function stagePrompt(request: Request, repository: string, executor: Exec
       : '',
     `Repair round: ${request.repairRound} of at most ${request.maxRepairRounds}.`,
     request.candidate ? `Orchestrator-computed candidate (do not invent or recompute an alternative ID): ${JSON.stringify(request.candidate)}` : '',
-    request.checkContext && canRunChecks ? `Automated validation runner: ${JSON.stringify(process.execPath)} ${JSON.stringify(join(repository, 'scripts/orchestration/check.ts'))} --context ${JSON.stringify(request.checkContext)} --check <checkId>. Built-ins: ${BUILTIN_CHECK_IDS.join(', ')}. Other automated checks: descriptive ID followed by -- <executable> <arguments>. Use this runner to retain execution evidence; never write evidence JSON by hand. A matching PASS returns CACHED PASS without execution. Use --fresh for a concrete diagnostic reason; use --no-reuse for changing external, desktop, hardware or benchmark assumptions. Edits after a check invalidate its evidence.` : '',
+    request.checkContext && canRunChecks ? `Automated validation runner: ${JSON.stringify(process.execPath)} ${JSON.stringify(join(repository, 'scripts/orchestration/check.ts'))} --context ${JSON.stringify(request.checkContext)} --check <checkId>. Built-ins: ${BUILTIN_CHECK_IDS.join(', ')}. Other automated checks: descriptive ID followed by -- <executable> <arguments>. Use this runner to retain execution evidence except for direct desktop wrapper commands required by AGENTS.md; never write evidence JSON by hand. A matching PASS returns CACHED PASS without execution. Use --fresh for a concrete diagnostic reason; use --no-reuse for changing external, desktop, hardware or benchmark assumptions. Edits after a check invalidate its evidence.` : '',
+    request.validationSummary ? 'Post-CLEAN controller checks: ' + request.validationSummary : '',
     request.evidence ? `Automated execution evidence for the current candidate and environment (inspect coverage and skips):\n${evidenceSummary(request.evidence)}\nDo not rerun a valid PASS merely for general confidence. State reused versus freshly executed checks. Evidence never substitutes for CLEAN review or authorizes delivery.` : '',
-    request.checkContext && request.stage !== 'DELIVER' ? `Full automated check registry: ${join(dirname(dirname(request.checkContext)), 'evidence', 'checks.json')}. The registry and referenced check output logs are shared between roles; other roles' private prompts/execution logs remain out of scope.` : '',
+    request.checkContext ? `Full automated check registry: ${join(dirname(dirname(request.checkContext)), 'evidence', 'checks.json')}. The registry and referenced check output logs are shared between roles; other roles' private prompts/execution logs remain out of scope.` : '',
     request.evidence && request.stage === 'REVIEW' ? 'REVIEW must not write to the registry or invoke its writing runner. Read code/tests/evidence; run narrow diagnostics only to confirm or falsify a concrete finding.' : '',
     request.evidence && request.stage === 'VERIFY' ? 'Independently list required acceptance checks, map them to sufficient current evidence, then run only missing checks. Replace stale, insufficient or suspicious evidence; explain forced reruns. Command success does not prove every criterion; missing manual/platform acceptance remains INCOMPLETE.' : '',
     request.stage === 'IMPLEMENT' || request.stage === 'IMPLEMENT_FIXES' ? FX_IMPLEMENT_GUIDANCE[executor] : FX_INDEPENDENT_GUIDANCE,
-    request.stage === 'REVIEW' ? 'Maven cannot write target/ in REVIEW. Do not run Maven builds or tests; rely on supplied evidence and static inspection.' : '',
+    request.stage === 'DELIVER' ? 'Accept external desktop or GPU results only via a matching independent VERIFY PASS. Before publication reconcile all required results with AGENTS.md even under --skip-verification. Missing or skipped required checks, including manual acceptance, block delivery. Report fresh and reused checks separately.' : '',
+    request.stage === 'REVIEW' ? 'Check focused coverage; full suites wait for CLEAN. Maven cannot write target/ in REVIEW. Do not run Maven builds or tests; rely on supplied evidence and static inspection.' : '',
     ROLES[request.stage].sandbox === 'read-only' ? 'Repository access is read-only and escalation is disabled. If required checks need unavailable writes, network or desktop access, report INCOMPLETE; do not broaden permissions or claim a skipped check passed.' : '',
     request.stage === 'VERIFY' ? 'You may create normal build, test, and diagnostic artifacts required by verification. Do not modify candidate source, tests, build configuration, dependencies, documentation, or other validation-relevant content. The orchestrator verifies candidate identity after this stage. Escalation is disabled; report INCOMPLETE if required access is unavailable. Keep artifacts in ignored build directories or outside the repository.' : '',
-    request.stage === 'VERIFY' && request.humanEvidence ? `Human verification evidence for this candidate (assess coverage and remaining gaps; this is not an automatic PASS):\n${request.humanEvidence}` : '',
+    request.stage === 'VERIFY' && request.humanEvidence ? `Human verification evidence for this candidate (assess coverage and remaining gaps; this is not an automatic PASS). For each unavailable desktop or GPU suite require the exact candidate, command, platform, GPU and driver where relevant, results and skip details. Summarize accepted external checks in the delivery handoff:\n${request.humanEvidence}` : '',
     request.stage === 'IMPLEMENT_FIXES' ? 'Fix the task-related findings or failures in the latest handoffs. Preserve the task branch.' : '',
     request.stage === 'REVIEW' && request.handoffs.length > 1 ? 'Re-review the complete current diff. Check closure of every previous finding/failure below; historical CLEAN/FAIL reports are evidence, not current acceptance.' : '',
     request.stage === 'REVIEW' || request.stage === 'VERIFY' ? `For CLEAN or PASS, include exactly one fenced delivery-handoff block containing JSON. ${fencedBlockInstruction('delivery-handoff', '{"checks":["<concise command/result/coverage summary>"],"limitations":[]}')}\nDo not include candidate IDs; the orchestrator attaches them after checking repository state. Keep the block under 6000 characters, each array at most 16 strings of at most 512 characters. Full details belong outside this compact block.` : '',
@@ -551,8 +747,6 @@ type RunnerOptions = {
   runDirectory: string;
   command?: string[];
   timeoutMs?: number;
-  // Run the JavaFX suite from the orchestrator before VERIFY (main enables it; adapter tests opt in).
-  fxSuite?: boolean;
 };
 type StageExecution = {
   command: string[];
@@ -568,14 +762,13 @@ type StageExecution = {
 // Executor-independent stage preparation: private artifacts, check context and evidence.
 function createStageRunner(executor: Executor, options: RunnerOptions,
     execute: (execution: StageExecution) => string | Promise<string>): (request: Request) => Promise<string> {
-  const { repository, runDirectory, command = [executor], timeoutMs = 30 * 60 * 1000, fxSuite = false } = options;
+  const { repository, runDirectory, command = [executor], timeoutMs = 30 * 60 * 1000 } = options;
   let sequence = 0;
   return async request => {
     const role = roleFor(executor, request.stage);
     const stageDirectory = mkdtempSync(join(runDirectory, `${++sequence}-${request.stage}-`));
     const checkContext = join(stageDirectory, 'check-context.json');
     writeFileSync(checkContext, JSON.stringify({ version: 1, repository, runDirectory, baseRevision: request.baseRevision, stage: request.stage }), { mode: 0o600 });
-    if (request.stage === 'VERIFY' && fxSuite) runOrchestratorFxChecks(repository, runDirectory, request.baseRevision, timeoutMs);
     const evidence = existsSync(join(runDirectory, 'evidence', 'checks.json')) || existsSync(join(runDirectory, 'evidence', 'active.lock'))
       ? currentEvidence(runDirectory, computeCandidateIdentity(repository, request.baseRevision), repository) : [];
     const prompt = stagePrompt({ ...request, checkContext, evidence }, repository, executor);
@@ -701,8 +894,8 @@ function runExecutor(command: string[], args: string[], options: { cwd: string; 
     };
     child.once('error', error => { void settle({ code: null, signal: null, error }); });
     child.once('exit', (code, signal) => { void settle({ code, signal }); });
-    child.stdin.on('error', () => { /* The executor may exit before reading the whole prompt. */ });
-    child.stdin.end(options.prompt);
+    child.stdin?.on('error', () => { /* The executor may exit before reading the whole prompt. */ });
+    child.stdin?.end(options.prompt);
   });
 }
 
@@ -764,7 +957,7 @@ function writeState(runDirectory: string, state: SavedRun): void {
 
 const HELP = `Usage: node scripts/orchestration/task-orchestrator.ts --task "Task description" [options]
 
-Runs IMPLEMENT -> REVIEW -> VERIFY -> DELIVER, with at most three repair rounds.
+Runs IMPLEMENT -> REVIEW -> required validation -> VERIFY -> DELIVER, with at most three repair rounds.
 Execution authorizes standard commit, push and PR publication; never merge or close.
 
   --resume <run-directory>       Resume an identity-checked VERIFY=INCOMPLETE checkpoint
@@ -823,8 +1016,9 @@ export async function main(args: string[]): Promise<number> {
   if (humanEvidence !== undefined && (!humanEvidence.trim() || humanEvidence.length > 65536)) throw new Error('Human evidence must contain 1 to 65536 characters');
   if (values['dry-run']) {
     console.log(JSON.stringify({ task, executor, verificationRequired, maxRepairRounds, base: baseRef,
+      validation: 'Required checks after CLEAN and on resume; audit before delivery, including --skip-verification',
       stages: (saved ? ['VERIFY', 'DELIVER'] : ['IMPLEMENT', 'REVIEW', ...(verificationRequired ? ['VERIFY'] : []), 'DELIVER']).map(stage => ({ stage, ...roleFor(executor, stage as Stage) })),
-      repair: 'REVIEW FINDINGS or VERIFY FAIL -> IMPLEMENT_FIXES -> REVIEW', stop: 'After DELIVER; human merge only',
+      repair: 'REVIEW FINDINGS, validation failure or VERIFY FAIL -> IMPLEMENT_FIXES -> REVIEW', stop: 'After DELIVER; human merge only',
     }, null, 2));
     return 0;
   }
@@ -853,12 +1047,13 @@ export async function main(args: string[]): Promise<number> {
     writeState(runDirectory, state);
     console.log(`Private run directory: ${runDirectory}`);
     result = await runWorkflow({ task, baseRef: base.baseRef, prBase: base.prBase, baseRevision: base.baseRevision,
+      validate: validationGate(repository, runDirectory, base.baseRevision, timeoutMinutes * 60_000),
       beforeDelivery: base.assertFresh, verificationRequired, maxRepairRounds,
       checkpoint: saved?.checkpoint ?? undefined, humanEvidence,
       computeCandidate: () => computeCandidateIdentity(repository, base.baseRevision),
       runStage: executor === 'claude'
-        ? createClaudeRunner({ repository, runDirectory, command: [values.claude!], timeoutMs: timeoutMinutes * 60_000, fxSuite: true })
-        : createCodexRunner({ repository, runDirectory, command: [values.codex!], timeoutMs: timeoutMinutes * 60_000, fxSuite: true }),
+        ? createClaudeRunner({ repository, runDirectory, command: [values.claude!], timeoutMs: timeoutMinutes * 60_000 })
+        : createCodexRunner({ repository, runDirectory, command: [values.codex!], timeoutMs: timeoutMinutes * 60_000 }),
     });
     writeFileSync(join(runDirectory, 'result.json'), JSON.stringify(result, null, 2), { mode: 0o600 });
     writeState(runDirectory, { ...state, branch: branch(), checkpoint: result.checkpoint ?? null });

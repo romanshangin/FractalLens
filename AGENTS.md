@@ -310,12 +310,34 @@ Run nearest tests first during development:
 ./mvnw -Dtest=RelevantTest test
 ```
 
-Separate multiple classes with commas. Targeted passes are intermediate checks,
-not substitutes for the pre-handoff suite.
+Separate multiple classes with commas. Use the union of applicable rows,
+including deletions and both sides of moves. The task can require extra checks.
+
+| Change | IMPLEMENT and each IMPLEMENT_FIXES | After independent CLEAN, before delivery |
+| --- | --- | --- |
+| Source, resources or native code | Compile affected code, nearest regression and affected subsystem tests | Portable, full JavaFX, applicable fallback, GPU, native, benchmark and visible acceptance |
+| Tests under src/ | Compile and run changed tests and affected neighbors, including failure paths | Same suites as source |
+| Maven, dependencies, module or build wrappers | Clean compile/test-compile and selected build and behavior checks | Clean portable, affected script suites, JavaFX and applicable fallback |
+| Scripts and hooks | Matching script tests below and focused reproducer | Require matching results, plus build rows for build wrappers |
+| Documentation only | Check requirements, links, roadmap and publication hygiene | Confirm hygiene, no unrelated application suites |
+
+Before CLEAN never run full portable, FX or fallback suites, including direct
+equivalents. Use explicit affected class selectors in both JavaFX modes, e.g.
+`scripts/ci/run-fx-tests MainMenuBarFxTest` and on Mac
+`scripts/ci/run-fx-tests --fallback MainMenuBarFxTest`. No wildcards or omitted
+selectors. Report selection rationale, exact commands, fresh results, cache hits,
+skips and outstanding checks. Task failures or missing available focused checks
+block READY_FOR_REVIEW. Report unavailable desktop or hardware checks as gaps.
+
+After CLEAN follow [the validation sequence](docs/development/TASK_ORCHESTRATOR.md#post-clean-validation)
+even when independent VERIFY is explicitly skipped. Require all applicable
+results for this candidate, including manual acceptance. A missing, skipped or
+failed required check blocks delivery. Repairs require focused checks, a fresh
+independent review and full validation of the new candidate.
 
 ### Portable test suite
 
-Before handing off changes under `src/` (production, resources including CSS,
+After CLEAN and before delivery for changes under `src/` (production, resources including CSS,
 shaders/native sources, tests), or to `pom.xml`, `.mvn/`, `mvnw`, `mvnw.cmd`, run:
 
 ```shell
@@ -345,11 +367,11 @@ Run from the repository root for each changed directory:
 
 | Changed directory | Command |
 | --- | --- |
-| `scripts/orchestration/` | `node --test scripts/orchestration/test_task_orchestrator.ts scripts/orchestration/test_validation_evidence.ts` (Node.js 24 or later) |
+| `scripts/orchestration/` | `node --test --test-reporter=tap scripts/orchestration/test_task_orchestrator.ts scripts/orchestration/test_validation_evidence.ts` (Node.js 24 or later) |
 | `scripts/benchmarks/` | `python3 -m unittest discover -s scripts/benchmarks -p 'test_*.py'` |
 | `scripts/publication/` | `python3 -m unittest discover -s scripts/publication -p 'test_*.py'` |
 | `scripts/quality/` | `python3 -m unittest discover -s scripts/quality -p 'test_*.py'` |
-| `scripts/packaging/` | `python3 scripts/packaging/test_package_runtime.py` |
+| `scripts/packaging/` | `python3 scripts/packaging/test_package_runtime.py -v` |
 | `scripts/ci/` | `bash scripts/ci/test-run-ci-tests` and `bash scripts/ci/test-run-fx-tests`; for PowerShell changes also `scripts/ci/test-run-ci-tests.ps1` in a PowerShell session |
 | `scripts/macos/` | `python3 scripts/macos/test_macos_launcher.py` (macOS with native developer tools) |
 | `.claude/settings.json` hooks | `python3 .claude/hooks/test_guard_main_branch.py` |
@@ -412,9 +434,11 @@ interference; never publish the resolved path).
   `sandbox.excludedCommands` entry described in `scripts/README.md`; in Codex,
   request escalated execution for it.
 - Orchestrated REVIEW and VERIFY cannot leave their sandbox. They never run
-  JavaFX checks; before VERIFY the orchestrator runs the `fx-suite` and, on
-  macOS, `fx-fallback-suite` checks outside the agent sandbox (`docs/development/TASK_ORCHESTRATOR.md`). Required JavaFX
-  coverage missing from that evidence is `INCOMPLETE`, not PASS.
+  JavaFX checks. After CLEAN the controller runs `fx-suite` and applicable
+  macOS `fx-fallback-suite` checks outside the sandbox. If the desktop is
+  unavailable, [resume with external results](docs/development/TASK_ORCHESTRATOR.md#resume-and-human-verification)
+  for independent VERIFY on the same candidate. Missing coverage blocks
+  delivery. Explicit VERIFY skip requires sufficient automated results.
 - JavaFX-initializing benchmarks have no wrapper; run them only where commands
   reach the desktop session directly, otherwise report them unverified.
 - Wrapper exit 4 (no screen), exit 3 (Linux without a display) and exit 5
@@ -435,6 +459,13 @@ Run native GPU tests (`*NativeTest` in `gpu/`) separately:
 ```
 
 Results apply only to the tested device, driver and platform.
+The native runtime supports macOS and Windows. On those hosts, use the
+headless `./mvnw -Pgpu-diagnostics javafx:run` to check Vulkan availability.
+An unsupported host or confirmed missing Vulkan device is an environment
+gap. Keep the native suites outstanding for a suitable machine and follow
+[the resume procedure](docs/development/TASK_ORCHESTRATOR.md#resume-and-human-verification).
+A successful diagnostic alone does not pass either suite. Investigate actual
+native test failures and unexpected skips.
 
 ### macOS launcher tests
 

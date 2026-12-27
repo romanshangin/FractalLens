@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test, { type TestContext } from 'node:test';
-import { computeCandidateIdentity, createCodexRunner, runWorkflow, stagePrompt } from './task-orchestrator.ts';
+import { coverageGap, computeCandidateIdentity, createCodexRunner, runWorkflow, stagePrompt } from './task-orchestrator.ts';
 import { main as checkMain } from './check.ts';
-import { checkDefinition, checkEnvironment, currentEvidence, definitionHash, evidenceSummary, ProcessStopUnconfirmedError, runCheck } from './validation-evidence.ts';
+import { captureWindowsAssumptions, checkDefinition, checkEnvironment, currentEvidence, definitionHash, evidenceSummary, fxEnvironmentLimit, ProcessStopUnconfirmedError, runCheck } from './validation-evidence.ts';
 import type { CheckContext, CheckDefinition } from './validation-evidence.ts';
 import type { CandidateIdentity } from './task-orchestrator.ts';
 
@@ -164,11 +164,17 @@ test('JavaFX wrapper environment exits yield INCOMPLETE, other nonzero exits FAI
   mkdirSync(join(f.repository, 'scripts/ci'), { recursive: true });
   // The stand-in wrapper exits with the code given as its selector argument.
   writeFileSync(join(f.repository, 'scripts/ci/run-fx-tests'), '#!/bin/sh\necho "Tests run: 1, Failures: 0, Errors: 1, Skipped: 0"\nexit "$1"\n', { mode: 0o755 });
-  const wrapper = (code: number) => f.run({ definition: checkDefinition(`fx-exit-${code}`, ['scripts/ci/run-fx-tests', String(code)]) }).evidence;
+  const wrapper = (code: number) => f.run({ context: { ...f.context, stage: 'VERIFY' }, definition: checkDefinition(`fx-exit-${code}`, ['scripts/ci/run-fx-tests', String(code)]) }).evidence;
   for (const code of [3, 4, 5]) {
     const evidence = wrapper(code);
     assert.equal(evidence.result, 'INCOMPLETE', `exit ${code}`);
     assert.equal(evidence.exitCode, code);
+    for (const checkId of ['fx-suite', 'fx-fallback-suite']) {
+      assert.equal(fxEnvironmentLimit({ ...evidence, checkId }), true);
+      assert.equal(fxEnvironmentLimit({ ...evidence, checkId, summary: 'Execution timed out' }), false);
+      assert.equal(fxEnvironmentLimit({ ...evidence, checkId, result: 'FAIL' }), false);
+    }
+    assert.equal(fxEnvironmentLimit(evidence), false);
     assert.match(evidence.summary, new RegExp(`^Environment limit, not a product result: scripts/ci/run-fx-tests exited with ${code} `));
   }
   assert.equal(wrapper(1).result, 'FAIL');
@@ -388,7 +394,7 @@ if (status === 'CLEAN' || status === 'PASS') report += '\\n' + fence + 'delivery
 fs.writeFileSync(output, report);
 `);
   const options = { task: 'Synthetic task', baseRef: 'origin/main', prBase: 'main', baseRevision: f.context.baseRevision,
-    beforeDelivery: () => {}, computeCandidate: f.computeCandidate,
+    validate: () => ({ status: 'PASS' as const, summary: '' }), beforeDelivery: () => {}, computeCandidate: f.computeCandidate,
     runStage: createCodexRunner({ repository: f.repository, runDirectory: f.runDirectory, command: [process.execPath, executor] }) };
   const paused = await runWorkflow(options);
   assert.equal(paused.status, 'INCOMPLETE', paused.reason);
@@ -412,4 +418,92 @@ test('compact evidence prompts retain role boundaries and independent acceptance
   assert.match(review, /REVIEW must not write/);
   assert.ok(!review.includes('Automated validation runner:'));
   assert.match(prompt, /list required acceptance checks/);
+});
+
+test('both implementation stages reject full suites and direct equivalents before execution', t => {
+  const f = fixture(t);
+  for (const stage of ['IMPLEMENT', 'IMPLEMENT_FIXES'] as const) {
+    for (const definition of [checkDefinition('portable-suite'), checkDefinition('portable-clean'),
+      ...[['./mvnw', 'test'], ['./mvnw', '-Dtest=*Test', 'test'], ['scripts/ci/run-fx-tests'],
+        ['scripts/ci/run-fx-tests', '--fallback'], ['scripts/ci/run-fx-tests', '*FxTest']].map(args => checkDefinition('alias', args))]) {
+      assert.throws(() => f.run({ context: { ...f.context, stage }, definition }), /require CLEAN/);
+    }
+  }
+  assert.equal(existsSync(join(f.runDirectory, 'evidence')), false);
+});
+
+test('focused GPU profiles and builds without tests remain available before CLEAN', t => {
+  const f = fixture(t);
+  const wrapper = process.platform === 'win32' ? 'mvnw.cmd' : 'mvnw';
+  writeFileSync(join(f.repository, wrapper), process.platform === 'win32' ? '@exit /b 0\r\n' : '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  for (const stage of ['IMPLEMENT', 'IMPLEMENT_FIXES'] as const) {
+    const context = { ...f.context, stage };
+    for (const definition of [checkDefinition('gpu-smoke'), checkDefinition('fp32-native'),
+      checkDefinition('compile-only', [...checkDefinition('portable-suite').command.slice(0, -1), 'verify', '-DskipTests'])]) {
+      assert.equal(f.run({ context, definition, fresh: true }).evidence.result, 'PASS');
+    }
+    for (const flags of [['-DskipTests=false'], ['-DskipTests', '-DskipTests=false'], ['-Pgpu-diagnostics']]) {
+      const definition = checkDefinition('still-full', ['./mvnw', ...flags, 'test']);
+      assert.throws(() => f.run({ context, definition }), /require CLEAN/);
+    }
+  }
+});
+
+// Testcase excerpt from a minimal Surefire 3.5.5 / JUnit 6.1.3 run with a failed assumption.
+const abortedPreference = `  <testcase name="explicitChoiceReplacesAFileThatCannotBeRead" classname="com.shangin.fractal.app.PreferencesStoreTest" time="0.0">
+    <skipped type="org.opentest4j.TestAbortedException"><![CDATA[org.opentest4j.TestAbortedException: Assumption failed: Needs POSIX file permissions
+\tat org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:340)
+\tat org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:127)
+\tat com.shangin.fractal.app.PreferencesStoreTest.explicitChoiceReplacesAFileThatCannotBeRead(PreferencesStoreTest.java:6)
+]]></skipped>
+  </testcase>`;
+
+test('Windows portable keeps only fresh named Surefire assumptions through later report replacement', t => {
+  const f = fixture(t);
+  const dir = join(f.repository, 'target', 'surefire-reports');
+  mkdirSync(dir, { recursive: true });
+  const snapshot = captureWindowsAssumptions(f.repository);
+  const cases = [
+    ['app.PreferencesStoreTest', 'explicitChoiceReplacesAFileThatCannotBeRead', 'Needs POSIX file permissions'],
+    ['render.PersistentFrameStoreTest', 'readOnlyStorageRestoresStoredFramesAndCalculatesNewOnes',
+      'Directory write permissions need a POSIX file system'],
+    ['render.PersistentRefinementStoreTest', 'anUnreadableStoredAntialiasingIsKeptInsteadOfReplacedWithoutSamples',
+      'The file system must deny reading the stored AA'],
+  ];
+  const rows = cases.map(([type, method, reason], index) => {
+    const name = 'com.shangin.fractal.' + type;
+    const testcase = abortedPreference.replaceAll('com.shangin.fractal.app.PreferencesStoreTest', name)
+      .replaceAll('explicitChoiceReplacesAFileThatCannotBeRead', method)
+      .replace('Needs POSIX file permissions', reason);
+    const xml = '<testsuite>\n' + testcase + '\n</testsuite>';
+    writeFileSync(join(dir, 'TEST-' + name + '.xml'), index === 0 ? xml : xml.replaceAll('\n', '\r\n'));
+    return 'Tests run: 7, Failures: 0, Errors: 0, Skipped: 1, Time elapsed: 0 s -- in ' + name;
+  }).join('\r\n');
+  const total = 'Tests run: 21, Failures: 0, Errors: 0, Skipped: 3';
+  const log = rows + snapshot();
+  const stale = captureWindowsAssumptions(f.repository);
+  assert.equal(stale(), '');
+  assert.ok(coverageGap('portable-clean', total, rows, 'win32'));
+  rmSync(dir, { recursive: true });
+  assert.equal(coverageGap('portable-clean', total, log, 'win32'), false);
+  assert.ok(coverageGap('portable-clean', total, log.replace('POSIX file system', 'other'), 'win32'));
+});
+
+test('Windows skips require the exact first CDATA line of a JUnit assumption abort', t => {
+  const f = fixture(t);
+  const dir = join(f.repository, 'target', 'surefire-reports');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, 'TEST-com.shangin.fractal.app.PreferencesStoreTest.xml');
+  for (const xml of [
+    abortedPreference.replace('Needs POSIX file permissions', 'Needs POSIX file permissions (different)'),
+    abortedPreference.replace('<![CDATA[', '<![CDATA[another reason\r\n'),
+    abortedPreference.replace('TestAbortedException', 'AssertionFailedError'),
+    abortedPreference.replace('explicitChoiceReplacesAFileThatCannotBeRead', 'otherTest'),
+    abortedPreference.replace('app.PreferencesStoreTest', 'app.OtherTest'),
+  ]) {
+    const snapshot = captureWindowsAssumptions(f.repository);
+    writeFileSync(file, xml);
+    assert.equal(snapshot(), '');
+    rmSync(file);
+  }
 });

@@ -66,6 +66,12 @@ missing verification evidence is not a policy decision. Skipping the stage
 does not waive required tests or acceptance criteria in `AGENTS.md` or project
 validation documents. Record the explicit skip policy in the delivery report.
 
+Even under explicit skip policy, reconcile the AGENTS.md selection table and
+task requirements with current post-CLEAN validation evidence. Require applicable
+portable, JavaFX, fallback, GPU, script and manual results. Stop before any
+publication for missing, skipped, failed, insufficient or stale required checks.
+Report fresh and reused results separately. Never fill gaps during delivery.
+
 Before publishing changed content, require `review-task = CLEAN` and, when
 verification is required, `verify-task = PASS` for the same exact candidate and
 intended base being delivered. Compare the candidate identity

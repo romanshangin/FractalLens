@@ -10,6 +10,13 @@ disable-model-invocation: true
 
 # Verify a FractalLens task
 
+## Post-CLEAN validation
+
+Require CLEAN on this candidate first. Apply the AGENTS.md selection table,
+including full checks after each repair. Inspect skips and report required
+results by command, separating fresh runs from cache hits. On resume recheck
+identity and evidence. Missing required coverage blocks PASS.
+
 ## Role boundary
 
 This skill is an independent post-review verification stage.
@@ -86,8 +93,12 @@ Follow the testing rules, subsystem constraints, and acceptance criteria in
 6. Identify planned tests and benchmark scripts that initialize JavaFX before
    executing them and apply the `AGENTS.md` JavaFX rules. In an orchestrated
    run never execute them: assess the orchestrator-recorded `fx-suite` and
-   `fx-fallback-suite` evidence and classify required JavaFX coverage it lacks
-   as `INCOMPLETE`. Outside the orchestrator, run JavaFX tests only as the
+   `fx-fallback-suite` evidence. On resume, assess external results for suites
+   the controller explicitly marked unavailable due to desktop limitations.
+   Require matching candidate, platform, command, coverage, outcome and skips.
+   Include accepted external checks in the compact handoff. Missing coverage
+   is `INCOMPLETE`. Never override failures or unexpected skips with manual
+   evidence. Outside the orchestrator, run JavaFX tests only as the
    direct command `scripts/ci/run-fx-tests [--fallback] [<selector>]` outside
    the agent sandbox; if that is unavailable, classify the check as unverified
    without attempting it inside the sandbox.
