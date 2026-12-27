@@ -54,6 +54,7 @@ open. Release CI and packaging apply to the reviewed release candidate.
   M5 also requires a documented decision with evidence for each
   [test turnaround task](#test-turnaround) (TEST-WORKFLOW, TEST-PERFORMANCE
   and TEST-CACHE). Record acceptance or explain rejection or deferral.
+  TEST-WORKFLOW is [accepted](docs/roadmap/COMPLETED.md#review-workflow-on-macos).
   An unresolved task keeps M5 open.
 - [ ] **M6.** Pass the [3D foundation checks](docs/roadmap/BACKLOG.md#62-3d-fractals)
   with CPU reference scenes, camera round trips, cancellation, latency and
@@ -80,9 +81,8 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| TEST-WORKFLOW | M5 | High | Implemented | - | [Review cycle](docs/roadmap/ACCEPTANCE.md#test-workflow) — confirm live macOS counts and elapsed time for both repair cases. |
 | TEST-PERFORMANCE | M5 | High | Planned | - | [Suite runtime](#test-performance) — measure end-to-end costs and test one optimization at a time. |
-| TEST-CACHE | M5 | High | Planned | TEST-WORKFLOW, TEST-PERFORMANCE | [Evidence reuse](#test-cache) — assess remaining duplicate runs before changing cache rules. |
+| TEST-CACHE | M5 | High | Planned | TEST-PERFORMANCE | [Evidence reuse](#test-cache) — assess remaining duplicate runs before changing cache rules. |
 | FRACTALS-2D | M4 | Later | In progress | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — evaluate Lyapunov, IFS and L-systems separately. |
 | PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
 | FRACTALS-3D | M6 | Later | Planned | - | [3D families](docs/roadmap/BACKLOG.md#62-3d-fractals) — define the camera and rendering contract before Mandelbulb or Mandelbox. |
@@ -137,8 +137,8 @@ apply until the corresponding changes land. Keep required CI on the reviewed
 commit. Measure fewer executions separately from faster individual runs.
 
 The [review workflow](docs/development/TASK_ORCHESTRATOR.md#post-clean-validation)
-is implemented. Keep its [acceptance](docs/roadmap/ACCEPTANCE.md#test-workflow)
-open until live evidence supports a decision.
+is [accepted](docs/roadmap/COMPLETED.md#review-workflow-on-macos) on the
+development Mac. [Other hosts](docs/roadmap/ACCEPTANCE.md#test-workflow) stay open.
 
 #### TEST-PERFORMANCE
 

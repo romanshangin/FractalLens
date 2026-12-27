@@ -1422,6 +1422,48 @@ test('a failure only in the full command blocks the first candidate and is rerun
     assert.notEqual(records[0].candidate.contentId, records[1].candidate.contentId);
   });
 
+test('an unexpected skip in a passing command blocks delivery without spending repairs', async t => {
+  // A nested runner must report as an ordinary CLI run, not to this test process.
+  const testContext = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  t.after(() => { if (testContext !== undefined) process.env.NODE_TEST_CONTEXT = testContext; });
+  const { repository, git } = gitFixture(t);
+  const baseRevision = git('rev-parse', 'HEAD');
+  const scripts = join(repository, 'scripts/orchestration');
+  mkdirSync(scripts, { recursive: true });
+  const passing = "require('node:test')('synthetic', () => {});\n";
+  writeFileSync(join(scripts, 'test_validation_evidence.ts'), passing);
+  for (const skips of [false, true]) {
+    writeFileSync(join(scripts, 'test_task_orchestrator.ts'), passing
+      + (skips ? "require('node:test')('required coverage', { skip: 'unexpected' }, () => {});\n" : ''));
+    for (const verificationRequired of [true, false]) {
+      const runDirectory = mkdtempSync(join(dirname(repository), 'skip-'));
+      const validate = validationGate(repository, runDirectory, baseRevision, 30_000);
+      const stages: Stage[] = [];
+      const result = await runWorkflow({ ...BASE, task: 'Skip', baseRevision, verificationRequired, validate,
+        computeCandidate: () => computeCandidateIdentity(repository, baseRevision),
+        runStage: async ({ stage }) => {
+          stages.push(stage);
+          if (stage === 'IMPLEMENT') return 'READY_FOR_REVIEW';
+          return stage === 'DELIVER' ? 'DELIVERED' : withEvidence(stage === 'REVIEW' ? 'CLEAN' : 'PASS');
+        } });
+      const [record] = JSON.parse(readFileSync(join(runDirectory, 'evidence/checks.json'), 'utf8'));
+      assert.equal(record.result, 'PASS', record.summary);
+      assert.equal(result.repairRounds, 0);
+      if (!skips) {
+        assert.equal(result.status, 'DELIVERED', result.reason);
+        continue;
+      }
+      assert.equal(result.status, 'INCOMPLETE');
+      assert.deepEqual(stages, ['IMPLEMENT', 'REVIEW']);
+      assert.match(result.history.at(-1)!.report, /required coverage and skips: orchestrator-tests: .* 1 skipped/);
+      assert.equal(Boolean(result.checkpoint), verificationRequired);
+      // The delivery audit rereads the same log and must reach the same decision.
+      assert.equal(validate(computeCandidateIdentity(repository, baseRevision), 'audit').status, 'INCOMPLETE');
+    }
+  }
+});
+
 test('macOS Surefire summaries accept only the opt-ins for that JavaFX mode', () => {
   const totals = (tests: number, skipped: number) => 'Tests run: ' + tests + ', Failures: 0, Errors: 0, Skipped: ' + skipped;
   const row = (name: string, tests: number, skipped: number) =>

@@ -23,6 +23,7 @@ Evidence selection and archive limits follow the
 - [Newton](#newton), [Burning Ship Julia](#burning-ship-julia-on-macos)
   and [Nova](#nova-on-macos), [parameter change frames](#parameter-change-frames-on-macos),
   [Magnet Type I](#magnet-type-i-on-macos)
+- [Review workflow](#review-workflow-on-macos)
 - [Maintenance](#codebase-maintenance)
 
 ## Build, delivery and reliability (P0, P1.1–P1.6; sections 1–3)
@@ -1605,6 +1606,122 @@ The portable suite passed 1596 tests (471 skipped), the JavaFX suite 562
 (8 skipped) and the JavaFX fallback suite 128 (4 skipped), all without failures.
 `ParameterChangeFramesFxTest` and `FractalDestinationsFxTest` also passed without
 the bridge (18 tests).
+
+## Review workflow on macOS
+
+**TEST-WORKFLOW (M5).** Accepted by the owner on 2026-12-27. Focused checks
+run on every revision and full suites once after CLEAN. The
+[results](#results-on-the-development-mac-2026-12-27) cover the development
+Mac. [Other hosts](ACCEPTANCE.md#test-workflow) stay open.
+
+[Validation sequence](../development/TASK_ORCHESTRATOR.md#post-clean-validation)
+and [selection table](../../AGENTS.md#targeted-tests). Scope covers manual
+sessions, Codex and Claude Code. Keep CI on the reviewed commit unchanged.
+
+- [x] Define selection for source, tests, build, scripts and documentation.
+  Compile affected code and run focused regression and subsystem checks in
+  IMPLEMENT and IMPLEMENT_FIXES. Require explicit affected JavaFX class
+  selectors in both modes. Report commands, rationale, results and outstanding
+  checks. Block known task failures. Exempt docs from unrelated application runs.
+- [x] Confirm post-CLEAN checks before delivery even under explicit VERIFY
+  skip. Check normal macOS FX and isolated fallback opt-ins, Windows-only
+  packaging coverage and rejection of unexpected skips. Check that missing GPU
+  hardware pauses for external results without consuming repairs, while a
+  failed native suite on a working GPU triggers repair. Preserve independent
+  VERIFY by default, desktop execution outside sandboxes, manual acceptance
+  and separate fresh/reused reporting.
+- [x] Check [transition tests](../../scripts/orchestration/test_task_orchestrator.ts)
+  and [evidence tests](../../scripts/orchestration/test_validation_evidence.ts)
+  independently. Confirm resume, candidate changes, missing or skipped required
+  portable, JavaFX, fallback, GPU and script checks block delivery. Inject a
+  regression outside focused coverage, repair within the shared budget, then
+  require new review and full validation of the repaired candidate.
+- [x] On an unlocked development Mac exercise a UI change requiring all three
+  suites with empty evidence. Use independent review of every revision, two
+  FINDINGS rounds with focused checks after each repair, then CLEAN. Include
+  equivalent direct commands. Require zero executions each of portable-suite,
+  fx-suite and fx-fallback-suite before CLEAN and one each from CLEAN through
+  the delivery gate. Count selected tests and cache hits separately.
+- [x] Compare elapsed validation time with the original workflow for zero and
+  two repair rounds. Use matching revisions, selectors, host, power and
+  [sleep protection](../development/LONG_RUNS.md). Include focused runs,
+  validation overhead and reuse. Record fresh and cached checks separately.
+  Keep manual acceptance and any unavailable desktop coverage explicit.
+  Record the decision before releasing TEST-CACHE.
+
+### Results on the development Mac, 2026-12-27
+
+Workflow revision `f8585a8`, macOS 27.2.1, Apple M3 Pro, 12 cores, 18 GB,
+Java 26.0.1, Node.js 24.21.0. Battery power with Low Power Mode on throughout.
+The whole run used `caffeinate -di`. All 229 samples of the session state,
+taken every 10 s, showed an unlocked screen and unchanged power source.
+Raw logs stay private.
+
+**Transition and evidence tests.** All 110 tests passed without skips. Fifteen
+deliberate faults were injected into isolated copies of the gate and evidence
+code. The tests caught fourteen. Removing the skip check from the gate went
+unnoticed, although the gate itself was correct. A new test runs a passing
+command with an unexpected skip under both VERIFY policies and catches that
+fault. The suite now has 111 passing tests. Real packaging output on macOS was
+accepted with only the named Windows skip. GPU pause and repair routes were
+checked with stand-in commands, not on a machine without a GPU.
+
+**Live cycle.** A throwaway badge change used real suites and an independent
+Claude Code reviewer for each revision, with VERIFY explicitly skipped.
+Revisions 1 and 2 carried one seeded defect each. Both were reported, then
+revision 3 was CLEAN. A driver applied the prepared revisions and stopped at
+the delivery gate without publishing. Reviewer logs contain no suite commands.
+
+| Phase | Focused | portable-suite | fx-suite | fx-fallback-suite |
+| --- | --- | --- | --- | --- |
+| Before CLEAN | 9 runs, 451 tests | 0 | 0 | 0 |
+| CLEAN through the delivery gate | 0 | 1 run, 1,598 tests, 471 skipped | 1 run, 562 tests, 8 skipped | 1 run, 128 tests, 4 skipped |
+| Repeated gate on the same candidate | 0 | 1 cache hit | 1 cache hit | 1 cache hit |
+
+**Elapsed validation time**, one sample each, reviews (87 s in total) excluded.
+The control ran the full suites on revisions 1 and 2 with the same harness.
+
+| Repair rounds | Full suites on every revision | Current workflow |
+| --- | --- | --- |
+| 0 | 664.5 s | 750.1 s (85.6 s focused, 664.5 s full) |
+| 2 | 2,000.3 s | 921.8 s (257.2 s focused, 664.5 s full) |
+
+Two repairs took 1,078.5 s less (54%). Without repairs the focused checks add
+85.6 s. The control excludes focused checks, which the original rules also
+required during development. The original orchestrator already postponed both
+JavaFX suites until CLEAN and repeated only the portable suite. Against that
+route the estimate for two repairs is 783.2 s, so the current workflow takes
+about 139 s longer and adds focused JavaFX checks before each review.
+
+**Limits.** The first live attempt stopped at the gate when
+`FractalDialogsFxTest.settingsValidationKeepsWrappedHintsFullyVisible` failed.
+The unchanged base failed 39 of 200 repetitions. The accepted run includes a
+separate test fix, after which 200 of 200 passed. The control on revision 1
+failed in `MacModalWindowsFxTest.videoSheetShrinksAfterHidingCompression`,
+which also failed on the unchanged base (2 of 60). That test race was fixed
+afterwards in `c306f3c`. The JavaFX suite of that control ran to the end, and
+the missing fallback run (53.6 s) was timed separately. The badge was not
+inspected visually. Low Power Mode makes these times unsuitable for comparison
+with the historical estimates below.
+
+**Decision.** Keep the workflow. It bounds every accepted candidate to one full
+run and pays off once a review requires repairs. The extra focused time without
+repairs is accepted for JavaFX feedback before review. TEST-CACHE now waits
+only for TEST-PERFORMANCE.
+
+### Synthetic fixture and earlier estimates
+
+The synthetic macOS command-counter fixture uses SceneTest, MainMenuBarFxTest
+and the same FX selector under fallback. For zero/two repairs it expects 3/9
+focused invocations, three full executions and three cache hits on resume.
+It exercises the controller with stand-in commands and scripted reviewers.
+
+Planning comparison only. Historical estimates from the original roadmap
+were 45 s portable, 504 s FX (494–522 s), 50 s fallback (usually 49–63 s).
+Assuming the old workflow ran all three on every revision and reused the last
+PASS, the full-suite component for zero repairs stays at 599 s. For two repairs
+it goes from 1,797 s to 599 s. This excludes focused checks and overhead.
+These estimates do not establish measured elapsed savings or faster suites.
 
 ## Codebase maintenance
 
