@@ -62,8 +62,10 @@ orchestrator follow the `AGENTS.md` JavaFX rules (`scripts/ci/run-fx-tests`).
 Prefer the narrowest diagnostic test or command that can confirm or falsify a
 suspected finding.
 
-Run broader tests only when they are necessary to establish the validity or
-impact of a concrete suspected finding.
+Check the focused selection and outstanding checks against AGENTS.md on each
+revision. Reserve full suites and direct equivalents for after CLEAN. Their
+absence at review is expected. Re-review the complete candidate after repairs,
+including regressions discovered during post-CLEAN validation.
 
 Do not run broad acceptance validation merely to prove that the completed task
 works; that belongs to `verify-task`.

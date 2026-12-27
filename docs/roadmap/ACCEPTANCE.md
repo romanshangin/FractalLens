@@ -5,6 +5,55 @@
 Keep a check open until the required evidence covers its stated scope.
 Hardware availability can limit a result to one platform.
 
+## TEST-WORKFLOW
+
+M5, no prerequisites. [Validation sequence](../development/TASK_ORCHESTRATOR.md#post-clean-validation)
+and [selection table](../../AGENTS.md#targeted-tests). Scope covers manual
+sessions, Codex and Claude Code. Keep CI on the reviewed commit unchanged.
+
+- [x] Define selection for source, tests, build, scripts and documentation.
+  Compile affected code and run focused regression and subsystem checks in
+  IMPLEMENT and IMPLEMENT_FIXES. Require explicit affected JavaFX class
+  selectors in both modes. Report commands, rationale, results and outstanding
+  checks. Block known task failures. Exempt docs from unrelated application runs.
+- [ ] Confirm post-CLEAN checks before delivery even under explicit VERIFY
+  skip. Check normal macOS FX and isolated fallback opt-ins, Windows-only
+  packaging coverage and rejection of unexpected skips. Check that missing GPU
+  hardware pauses for external results without consuming repairs, while a
+  failed native suite on a working GPU triggers repair. Preserve independent
+  VERIFY by default, desktop execution outside sandboxes, manual acceptance
+  and separate fresh/reused reporting.
+- [ ] Check [transition tests](../../scripts/orchestration/test_task_orchestrator.ts)
+  and [evidence tests](../../scripts/orchestration/test_validation_evidence.ts)
+  independently. Confirm resume, candidate changes, missing or skipped required
+  portable, JavaFX, fallback, GPU and script checks block delivery. Inject a
+  regression outside focused coverage, repair within the shared budget, then
+  require new review and full validation of the repaired candidate.
+- [ ] On an unlocked development Mac exercise a UI change requiring all three
+  suites with empty evidence. Use independent review of every revision, two
+  FINDINGS rounds with focused checks after each repair, then CLEAN. Include
+  equivalent direct commands. Require zero executions each of portable-suite,
+  fx-suite and fx-fallback-suite before CLEAN and one each from CLEAN through
+  the delivery gate. Count selected tests and cache hits separately.
+- [ ] Compare elapsed validation time with the original workflow for zero and
+  two repair rounds. Use matching revisions, selectors, host, power and
+  [sleep protection](../development/LONG_RUNS.md). Include focused runs,
+  validation overhead and reuse. Record fresh and cached checks separately.
+  Keep manual acceptance and any unavailable desktop coverage explicit.
+  Record the decision before releasing TEST-CACHE.
+
+The synthetic macOS command-counter fixture uses SceneTest, MainMenuBarFxTest
+and the same FX selector under fallback. For zero/two repairs it expects 3/9
+focused invocations, three full executions and three cache hits on resume.
+It exercises the controller with stand-in commands and scripted reviewers.
+
+Planning comparison only. Historical estimates from the original roadmap
+were 45 s portable, 504 s FX (494–522 s), 50 s fallback (usually 49–63 s).
+Assuming the old workflow ran all three on every revision and reused the last
+PASS, the full-suite component for zero repairs stays at 599 s. For two repairs
+it goes from 1,797 s to 599 s. This excludes focused checks and overhead.
+These estimates do not establish measured elapsed savings or faster suites.
+
 ## Comparison view pausing
 
 [Independent views](COMPLETED.md#independent-views-on-macos), accepted on the

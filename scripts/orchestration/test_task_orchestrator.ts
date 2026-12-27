@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test, { type TestContext } from 'node:test';
-import { CLAUDE_MODELS, computeCandidateIdentity, createClaudeRunner, createCodexRunner, fxSuiteSupported, main, orchestratorFxChecks, parseStatus, prepareBase, ROLES, runWorkflow, stagePrompt, stageSummary } from './task-orchestrator.ts';
+import { CLAUDE_MODELS, computeCandidateIdentity, createClaudeRunner, createCodexRunner, fxSuiteSupported, main, requiredChecks, validationGate, coverageGap, gpuUnavailable, parseStatus, prepareBase, ROLES, runWorkflow, stagePrompt, stageSummary } from './task-orchestrator.ts';
 import type { Request, Stage } from './task-orchestrator.ts';
 
-const BASE = { baseRef: 'origin/main', prBase: 'main', baseRevision: 'synthetic-base', beforeDelivery: () => {} };
+const validate = () => ({ status: 'PASS' as const, summary: '' });
+const BASE = { validate, baseRef: 'origin/main', prBase: 'main', baseRevision: 'synthetic-base', beforeDelivery: () => {} };
 const CANDIDATE = { baseRevision: 'synthetic-base', mergeBase: 'synthetic-merge-base', contentId: 'synthetic-content' };
 
 function gitFixture(t: TestContext, withUnrelatedTrackedFile = false) {
@@ -270,7 +271,7 @@ test('model-supplied provenance is rejected instead of trusted', async () => {
 
 test('repository identity changes before or during independent stages stop the workflow', async () => {
   for (const key of ['baseRevision', 'mergeBase', 'contentId']) {
-    for (let changeAt = 2; changeAt <= 7; changeAt++) {
+    for (let changeAt = 2; changeAt <= 9; changeAt++) {
       let computations = 0;
       const reports = ['READY_FOR_REVIEW', withEvidence('CLEAN'), withEvidence('PASS'), 'DELIVERED'];
       const stages: Stage[] = [];
@@ -280,7 +281,7 @@ test('repository identity changes before or during independent stages stop the w
       });
       assert.equal(result.status, 'INCOMPLETE');
       assert.match(result.reason, /Candidate changed/);
-      assert.equal(stages.length, Math.ceil(changeAt / 2));
+      assert.equal(stages.length, [0, 0, 1, 2, 2, 2, 3, 3, 3, 4][changeAt]);
     }
   }
 });
@@ -851,7 +852,7 @@ test('remote base advance during review or verification stops before delivery', 
     const { repository, initial, advance } = remoteFixture(t);
     const base = prepareBase(repository, 'refs/remotes/origin/release-2');
     const stages: Stage[] = [];
-    const result = await runWorkflow({ ...base, beforeDelivery: base.assertFresh, task: 'Synthetic', verificationRequired,
+    const result = await runWorkflow({ ...base, validate, beforeDelivery: base.assertFresh, task: 'Synthetic', verificationRequired,
       computeCandidate: () => computeCandidateIdentity(repository, base.baseRevision), runStage: async request => {
         stages.push(request.stage);
         assert.equal(request.baseRevision, initial);
@@ -874,7 +875,7 @@ test('unavailable remote base fails at startup or before delivery, without publi
   assert.throws(() => prepareBase(repository, 'origin/release-2'), /Cannot resolve or refresh/);
   const stages: Stage[] = [];
   const reports = ['READY_FOR_REVIEW', withEvidence('CLEAN')];
-  const result = await runWorkflow({ ...base, beforeDelivery: base.assertFresh, task: 'Synthetic', verificationRequired: false,
+  const result = await runWorkflow({ ...base, validate, beforeDelivery: base.assertFresh, task: 'Synthetic', verificationRequired: false,
     computeCandidate: () => computeCandidateIdentity(repository, base.baseRevision), runStage: async request => {
       stages.push(request.stage);
       return reports.shift()!;
@@ -908,7 +909,7 @@ test('candidate checks permit task-only commit while preserving unrelated user w
   const { repository, git } = remoteFixture(t);
   writeFileSync(join(repository, 'notes.txt'), 'Unrelated user work');
   const base = prepareBase(repository, 'origin/main');
-  const result = await runWorkflow({ ...base, beforeDelivery: base.assertFresh, task: 'Synthetic', verificationRequired: false,
+  const result = await runWorkflow({ ...base, validate, beforeDelivery: base.assertFresh, task: 'Synthetic', verificationRequired: false,
     computeCandidate: () => computeCandidateIdentity(repository, base.baseRevision), runStage: async request => {
       if (request.stage === 'IMPLEMENT') {
         writeFileSync(join(repository, 'tracked.txt'), 'Task implementation');
@@ -1135,7 +1136,7 @@ test('JavaFX suite support requires a POSIX wrapper and, on Linux, a display and
   assert.equal(fxSuiteSupported('linux', { WAYLAND_DISPLAY: 'wayland-0', PATH: complete }), process.platform !== 'win32');
 });
 
-test('orchestrator runs fx-suite outside the agent before VERIFY only for build-relevant candidates', { skip: !fxSuiteSupported() }, async t => {
+test('orchestrator runs fx-suite outside the agent before VERIFY only for build-relevant candidates', { skip: process.platform === 'win32' && 'POSIX JavaFX wrapper' }, async t => {
   const { repository, git } = gitFixture(t);
   mkdirSync(join(repository, 'scripts/ci'), { recursive: true });
   writeFileSync(join(repository, 'scripts/ci/run-fx-tests'), '#!/bin/sh\necho "Tests run: 3, Failures: 0, Errors: 0, Skipped: 0"\n');
@@ -1158,7 +1159,8 @@ fs.writeFileSync(output, 'INCOMPLETE\\nSynthetic report');
 
   writeFileSync(join(repository, 'notes.md'), 'Documentation-only candidate\n');
   const docsRun = realpathSync(mkdtempSync(join(root, 'docs-')));
-  await createCodexRunner({ repository, runDirectory: docsRun, command: [process.execPath, fake], fxSuite: true })(request('VERIFY'));
+  assert.equal(validationGate(repository, docsRun, baseRevision, 5000)(computeCandidateIdentity(repository, baseRevision), 'run').status, 'PASS');
+  await createCodexRunner({ repository, runDirectory: docsRun, command: [process.execPath, fake] })(request('VERIFY'));
   assert.equal(existsSync(registry(docsRun)), false, 'documentation-only candidates must not run fx-suite');
   assert.match(prompt(docsRun, 'VERIFY'), /cannot run here/);
 
@@ -1166,28 +1168,32 @@ fs.writeFileSync(output, 'INCOMPLETE\\nSynthetic report');
   writeFileSync(join(repository, 'src/Synthetic.java'), 'class Synthetic {}\n');
   const disabledRun = realpathSync(mkdtempSync(join(root, 'disabled-')));
   await createCodexRunner({ repository, runDirectory: disabledRun, command: [process.execPath, fake] })(request('VERIFY'));
-  assert.equal(existsSync(registry(disabledRun)), false, 'runners without fxSuite must not run it');
+  assert.equal(existsSync(registry(disabledRun)), false, 'the model adapter must not run suites');
 
   const sourceRun = realpathSync(mkdtempSync(join(root, 'source-')));
-  const runner = createCodexRunner({ repository, runDirectory: sourceRun, command: [process.execPath, fake], fxSuite: true });
+  const runner = createCodexRunner({ repository, runDirectory: sourceRun, command: [process.execPath, fake] });
   await runner(request('REVIEW'));
   assert.equal(existsSync(registry(sourceRun)), false, 'REVIEW must not run fx-suite');
   assert.match(prompt(sourceRun, 'REVIEW'), /Do not run Maven builds or tests/);
+  writeFileSync(join(repository, 'mvnw'), '#!/bin/sh\necho "Tests run: 2, Failures: 0, Errors: 0, Skipped: 0"\n', { mode: 0o755 });
+  const gate = validationGate(repository, sourceRun, baseRevision, 5000, () => true);
+  const candidate = computeCandidateIdentity(repository, baseRevision);
+  assert.equal(gate(candidate, 'run').status, 'PASS');
+  assert.equal(gate(candidate, 'audit').status, 'PASS');
   await runner(request('VERIFY'));
   const evidence = JSON.parse(readFileSync(registry(sourceRun), 'utf8'));
-  assert.deepEqual(evidence.map((entry: { checkId: string; result: string; stage: string }) => [entry.checkId, entry.result, entry.stage]), [['fx-suite', 'PASS', 'VERIFY']]);
-  assert.deepEqual(evidence[0].command, ['scripts/ci/run-fx-tests']);
+  assert.deepEqual(evidence.map((entry: { checkId: string; result: string; stage: string }) => [entry.checkId, entry.result, entry.stage]), [['portable-clean', 'PASS', 'VERIFY'], ['fx-suite', 'PASS', 'VERIFY'], ...(process.platform === 'darwin' ? [['fx-fallback-suite', 'PASS', 'VERIFY']] : [])]);
+  assert.deepEqual(evidence[1].command, ['scripts/ci/run-fx-tests']);
   assert.match(prompt(sourceRun, 'VERIFY'), /PASS fx-suite .*Tests run: 3/);
 });
 
-test('an unconfirmed JavaFX check stop ends the workflow before further checks and VERIFY', { skip: !fxSuiteSupported() || process.platform === 'win32' }, async t => {
+test('an unconfirmed JavaFX check stop ends the workflow before further checks and VERIFY', { skip: process.platform === 'win32' && 'POSIX JavaFX wrapper' }, async t => {
   const { repository, git } = gitFixture(t);
   mkdirSync(join(repository, 'scripts/ci'), { recursive: true });
   writeFileSync(join(repository, 'scripts/ci/run-fx-tests'), '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
   mkdirSync(join(repository, 'src/main/java/com/shangin/fractal/ui'), { recursive: true });
   git('add', '--all');
   git('commit', '-m', 'Synthetic JavaFX wrapper');
-  const baseRevision = git('rev-parse', 'HEAD');
   writeFileSync(join(repository, 'src/main/java/com/shangin/fractal/ui/Synthetic.java'), 'class Synthetic {}\n');
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'fractallens-fx-unstopped-test-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -1197,24 +1203,20 @@ test('an unconfirmed JavaFX check stop ends the workflow before further checks a
   const original = process.env.PATH;
   t.after(() => { process.env.PATH = original; });
   process.env.PATH = `${bin}:${original}`;
-  const executed = join(root, 'executed');
-  const fake = join(root, 'executor.cjs');
-  writeFileSync(fake, `require('node:fs').writeFileSync(${JSON.stringify(executed)}, '');\n`);
-  const verify = { ...BASE, baseRevision, stage: 'VERIFY' as Stage, task: 'Synthetic', verificationRequired: true, repairRound: 0, maxRepairRounds: 3, handoffs: [] };
+  writeFileSync(join(repository, 'mvnw'), '#!/bin/sh\necho "Tests run: 2, Failures: 0, Errors: 0, Skipped: 0"\n', { mode: 0o755 });
+  git('add', 'mvnw');
+  git('commit', '-m', 'Synthetic portable wrapper');
+  const run = (directory: string) => validationGate(repository, directory, 'HEAD', 300, () => true)(computeCandidateIdentity(repository, 'HEAD'), 'run');
   const runDirectory = realpathSync(mkdtempSync(join(root, 'run-')));
-  await assert.rejects(createCodexRunner({ repository, runDirectory, command: [process.execPath, fake], timeoutMs: 300, fxSuite: true })(verify),
+  assert.throws(() => run(runDirectory),
     /fx-suite process tree stop not confirmed/);
   const evidence = JSON.parse(readFileSync(join(runDirectory, 'evidence', 'checks.json'), 'utf8'));
-  assert.deepEqual(evidence.map((entry: { checkId: string; result: string }) => [entry.checkId, entry.result]), [['fx-suite', 'INCOMPLETE']]);
-  assert.equal(existsSync(executed), false, 'VERIFY must not start next to leftover processes');
-
-  // A failed registry write must not hide the unconfirmed stop.
+  assert.deepEqual(evidence.map((entry: { checkId: string; result: string }) => [entry.checkId, entry.result]), [['portable-suite', 'PASS'], ['fx-suite', 'INCOMPLETE']]);
+  // Fail the registry write only once the JavaFX command starts.
   const unwritable = realpathSync(mkdtempSync(join(root, 'unwritable-')));
-  mkdirSync(join(unwritable, 'evidence', 'checks.json.tmp'), { recursive: true });
-  await assert.rejects(createCodexRunner({ repository, runDirectory: unwritable, command: [process.execPath, fake], timeoutMs: 300, fxSuite: true })(verify),
-    /fx-suite process tree stop not confirmed; evidence was not recorded/);
-  assert.equal(existsSync(join(unwritable, 'evidence', 'checks.json')), false);
-  assert.equal(existsSync(executed), false, 'neither fx-fallback-suite nor VERIFY may start after a failed registry write');
+  writeFileSync(join(repository, 'scripts/ci/run-fx-tests'), '#!/bin/sh\nmkdir "' + join(unwritable, 'evidence', 'checks.json.tmp') + '"\nexec sleep 30\n');
+  assert.throws(() => run(unwritable), /fx-suite process tree stop not confirmed; evidence was not recorded/);
+  assert.equal(JSON.parse(readFileSync(join(unwritable, 'evidence', 'checks.json'), 'utf8')).length, 1);
 });
 
 test('implementation prompts route JavaFX tests by executor', () => {
@@ -1228,13 +1230,17 @@ test('implementation prompts route JavaFX tests by executor', () => {
   assert.match(claude, /JavaFX tests cannot run: the project settings require interactive confirmation for scripts\/ci\/run-fx-tests/);
   assert.match(claude, /Do not attempt JavaFX tests/);
   assert.doesNotMatch(claude, /escalated execution/);
-  for (const text of [codex, claude]) assert.match(text, /Before VERIFY the orchestrator itself runs fx-suite/);
+  for (const text of [codex, claude]) {
+    assert.match(text, /After CLEAN, even with --skip-verification, the orchestrator itself runs fx-suite/);
+    assert.match(text, /explicit affected FxTest class selectors even with --fallback/);
+    assert.match(text, /No full portable, JavaFX or fallback runs or direct equivalents before CLEAN/);
+  }
 });
 
 test('orchestrator selects JavaFX checks from candidate paths and platform', t => {
   const { repository, git } = gitFixture(t);
-  const baseRevision = git('rev-parse', 'HEAD');
-  const checks = (platform: NodeJS.Platform) => orchestratorFxChecks(repository, baseRevision, platform);
+  const checks = (platform: NodeJS.Platform) => requiredChecks(
+    git('ls-files', '--others', '--exclude-standard').split('\n'), platform).filter(id => id.startsWith('fx-'));
   writeFileSync(join(repository, 'notes.md'), 'Documentation-only candidate\n');
   assert.deepEqual(checks('darwin'), []);
   mkdirSync(join(repository, 'src/main/java/com/shangin/fractal/render'), { recursive: true });
@@ -1248,4 +1254,414 @@ test('orchestrator selects JavaFX checks from candidate paths and platform', t =
   mkdirSync(join(repository, 'scripts/macos'), { recursive: true });
   writeFileSync(join(repository, 'scripts/macos/build-macos-menu'), '#!/bin/sh\n');
   assert.deepEqual(checks('darwin'), ['fx-suite', 'fx-fallback-suite']);
+});
+
+test('the minimum validation plan includes build, GPU and script obligations', () => {
+  assert.deepEqual(requiredChecks(['README.md', 'scripts/macos/README.md']), []);
+  assert.deepEqual(requiredChecks(['pom.xml'], 'darwin'), ['portable-clean', 'fx-suite', 'fx-fallback-suite']);
+  assert.deepEqual(requiredChecks(['src/test/java/example/gpu/MandelbrotPrecisionNativeTest.java']),
+    ['portable-suite', 'fx-suite', 'gpu-smoke', 'fp32-native']);
+  assert.deepEqual(requiredChecks(['scripts/ci/run-ci-tests.ps1', 'scripts/orchestration/check.ts']),
+    ['portable-clean', 'orchestrator-tests', 'ci-tests', 'ci-fx-tests', 'ci-powershell']);
+  assert.deepEqual(requiredChecks(['scripts/quality/tool.py', 'scripts/quality/test_tool.py']), ['quality-tests']);
+});
+
+test('missing results and required skips are not passes', () => {
+  const partial = 'Tests run: 3, Failures: 0, Errors: 0, Skipped: 1';
+  for (const id of ['portable-suite', 'fx-suite', 'fx-fallback-suite', 'gpu-smoke']) {
+    assert.ok(coverageGap(id, partial, ''));
+    assert.ok(coverageGap(id, partial.replace('3', '1'), ''));
+    assert.ok(coverageGap(id, 'exit 0', ''));
+  }
+  assert.equal(coverageGap('portable-suite', partial, partial + ', Time elapsed: 0 s -- in example.WindowFxTest'), false);
+  assert.ok(coverageGap('orchestrator-tests', '3 tests, 2 passed, 0 failed, 1 skipped', ''));
+  assert.ok(coverageGap('quality-tests', '', 'OK (skipped=1)'));
+  assert.ok(coverageGap('quality-tests', '', ''));
+  assert.ok(coverageGap('fx-fallback-suite', partial, partial + ', Time elapsed: 0 s -- in example.DialogRoutingFallbackFxTest'));
+});
+
+for (const verificationRequired of [true, false]) {
+  test('post-CLEAN regression consumes a repair and requires a new review, verify=' + verificationRequired, async () => {
+    let revision = 0;
+    const events: string[] = [];
+    const result = await runWorkflow({ ...BASE, task: 'Regression', verificationRequired, maxRepairRounds: 1,
+      computeCandidate: () => ({ ...CANDIDATE, contentId: String(revision) }),
+      validate: (candidate, mode) => {
+        events.push(mode + candidate.contentId);
+        return revision === 1 ? { status: 'FAIL', summary: 'regression outside focused selection' } : validate();
+      },
+      runStage: async request => {
+        events.push(request.stage);
+        if (request.stage === 'IMPLEMENT_FIXES') assert.match(request.handoffs[0].report, /outside focused/);
+        if (request.stage.startsWith('IMPLEMENT')) { revision++; return 'READY_FOR_REVIEW'; }
+        if (request.stage === 'REVIEW') return withEvidence('CLEAN');
+        if (request.stage === 'VERIFY') return withEvidence('PASS');
+        return 'DELIVERED';
+      } });
+    assert.equal(result.status, 'DELIVERED', result.reason);
+    assert.equal(result.repairRounds, 1);
+    assert.deepEqual(events, ['IMPLEMENT', 'REVIEW', 'run1', 'IMPLEMENT_FIXES', 'REVIEW', 'run2',
+      ...(verificationRequired ? ['VERIFY'] : []), 'audit2', 'DELIVER']);
+  });
+
+  test('missing checks, changed candidates and exhausted budget block delivery, verify=' + verificationRequired, async () => {
+    for (const cause of ['missing', 'audit', 'changed', 'failed']) {
+      let candidate = CANDIDATE;
+      const calls: Stage[] = [];
+      const result = await runWorkflow({ ...BASE, task: 'Gate', verificationRequired, maxRepairRounds: 0,
+        computeCandidate: () => candidate, validate: (_, mode) => {
+          if (cause === 'changed') candidate = { ...CANDIDATE, contentId: 'changed' };
+          if (cause === 'failed') return { status: 'FAIL', summary: cause };
+          return cause === 'missing' || cause === mode ? { status: 'INCOMPLETE', summary: cause } : validate();
+        }, runStage: async ({ stage }) => {
+          calls.push(stage);
+          return stage === 'IMPLEMENT' ? 'READY_FOR_REVIEW' : withEvidence(stage === 'REVIEW' ? 'CLEAN' : 'PASS');
+        } });
+      assert.equal(result.status, cause === 'failed' ? 'BLOCKED' : 'INCOMPLETE');
+      assert.equal(calls.includes('DELIVER'), false);
+      assert.equal(Boolean(result.checkpoint), verificationRequired && cause === 'missing');
+      if (result.checkpoint) {
+        const resumed = await runWorkflow({ ...BASE, task: 'Gate', checkpoint: result.checkpoint, maxRepairRounds: 0,
+          computeCandidate: () => CANDIDATE, validate: () => ({ status: 'INCOMPLETE', summary: 'still missing' }),
+          runStage: async () => assert.fail('missing evidence cannot advance') });
+        assert.ok(resumed.checkpoint);
+        assert.match(resumed.history.at(-1)!.report, /still missing/);
+      }
+    }
+  });
+}
+
+test('macOS UI revisions count actual focused and full commands through delivery and resume',
+  { skip: process.platform !== 'darwin' && 'macOS fallback fixture' }, async t => {
+    const { repository, git } = gitFixture(t);
+    const root = dirname(repository);
+    const log = join(root, 'commands');
+    const ui = 'src/main/java/com/shangin/fractal/ui';
+    mkdirSync(join(repository, ui), { recursive: true });
+    mkdirSync(join(repository, 'scripts/ci'), { recursive: true });
+    for (const file of ['mvnw', 'scripts/ci/run-fx-tests']) {
+      writeFileSync(join(repository, file), '#!/bin/sh\necho "' + file + ' $*" >> "' + log +
+        '"\necho "Tests run: 2, Failures: 0, Errors: 0, Skipped: 0"\n', { mode: 0o755 });
+    }
+    git('add', '--all');
+    git('commit', '-m', 'Synthetic command counters');
+    const baseRevision = git('rev-parse', 'HEAD');
+    const commands = () => readFileSync(log, 'utf8').trim().split('\n').map(line => line.trimEnd());
+    const focused = ['mvnw -Dtest=SceneTest test', 'scripts/ci/run-fx-tests MainMenuBarFxTest',
+      'scripts/ci/run-fx-tests --fallback MainMenuBarFxTest'];
+    const full = ['mvnw --batch-mode --no-transfer-progress test', 'scripts/ci/run-fx-tests', 'scripts/ci/run-fx-tests --fallback'];
+    for (const rounds of [0, 2]) {
+      writeFileSync(log, '');
+      const directory = mkdtempSync(join(root, 'run-'));
+      const reviewed = new Set<string>();
+      let paused = false;
+      const options = { ...BASE, task: 'UI', baseRevision, validate: validationGate(repository, directory, baseRevision, 5000),
+        computeCandidate: () => computeCandidateIdentity(repository, baseRevision),
+        runStage: async ({ stage, repairRound, candidate, validationSummary }: Request) => {
+          if (stage.startsWith('IMPLEMENT')) {
+            writeFileSync(join(repository, ui, 'Menu.java'), 'class Menu { int revision = ' + repairRound + '; }');
+            for (const command of focused) {
+              const [file, ...args] = command.split(' ');
+              assert.equal(spawnSync(join(repository, file), args, { cwd: repository }).status, 0);
+            }
+            return 'READY_FOR_REVIEW';
+          }
+          if (stage === 'REVIEW') {
+            reviewed.add(candidate!.contentId);
+            assert.deepEqual(commands(), Array(repairRound + 1).fill(focused).flat());
+            return repairRound < rounds ? 'FINDINGS' : withEvidence('CLEAN');
+          }
+          assert.equal(validationSummary, ['portable-suite', 'fx-suite', 'fx-fallback-suite']
+            .map(id => id + (paused ? ' CACHED' : ' FRESH')).join(', '));
+          if (stage === 'VERIFY' && !paused) { paused = true; return 'INCOMPLETE'; }
+          return stage === 'VERIFY' ? withEvidence('PASS') : 'DELIVERED';
+        } };
+      const first = await runWorkflow(options);
+      assert.ok(first.checkpoint, first.reason);
+      const resumed = await runWorkflow({ ...options, checkpoint: first.checkpoint });
+      assert.equal(resumed.status, 'DELIVERED', resumed.reason);
+      assert.equal(reviewed.size, rounds + 1);
+      assert.deepEqual(commands(), [...Array(rounds + 1).fill(focused).flat(), ...full]);
+      const records = JSON.parse(readFileSync(join(directory, 'evidence/checks.json'), 'utf8'));
+      assert.equal(records.length, 3);
+      rmSync(join(directory, 'evidence', records[0].log));
+      assert.equal(options.validate(options.computeCandidate(), 'audit').status, 'INCOMPLETE');
+    }
+  });
+
+test('a failure only in the full command blocks the first candidate and is rerun after repair',
+  { skip: process.platform === 'win32' && 'POSIX JavaFX wrapper' }, async t => {
+    const { repository, git } = gitFixture(t);
+    const runDirectory = mkdtempSync(join(dirname(repository), 'repair-'));
+    mkdirSync(join(repository, 'scripts/ci'), { recursive: true });
+    mkdirSync(join(repository, 'src'));
+    const pass = 'echo "Tests run: 1, Failures: 0, Errors: 0, Skipped: 0"\n';
+    writeFileSync(join(repository, 'scripts/ci/run-fx-tests'), '#!/bin/sh\n' + pass, { mode: 0o755 });
+    writeFileSync(join(repository, 'mvnw'), '#!/bin/sh\n' +
+      'if [ "$1" != "-Dtest=FocusedTest" ] && grep -q broken src/fixture; then exit 1; fi\n' + pass, { mode: 0o755 });
+    git('add', '--all');
+    git('commit', '-m', 'Synthetic regression');
+    const baseRevision = git('rev-parse', 'HEAD');
+    const stages: Stage[] = [];
+    const result = await runWorkflow({ ...BASE, task: 'Repair', baseRevision, verificationRequired: false,
+      validate: validationGate(repository, runDirectory, baseRevision, 5000, () => true),
+      computeCandidate: () => computeCandidateIdentity(repository, baseRevision),
+      runStage: async ({ stage, repairRound }) => {
+        stages.push(stage);
+        if (stage.startsWith('IMPLEMENT')) {
+          writeFileSync(join(repository, 'src/fixture'), repairRound ? 'fixed' : 'broken');
+          assert.equal(spawnSync('./mvnw', ['-Dtest=FocusedTest', 'test'], { cwd: repository }).status, 0);
+          return 'READY_FOR_REVIEW';
+        }
+        return stage === 'REVIEW' ? withEvidence('CLEAN') : 'DELIVERED';
+      } });
+    assert.equal(result.status, 'DELIVERED', result.reason);
+    assert.deepEqual(stages, ['IMPLEMENT', 'REVIEW', 'IMPLEMENT_FIXES', 'REVIEW', 'DELIVER']);
+    const records = JSON.parse(readFileSync(join(runDirectory, 'evidence/checks.json'), 'utf8'));
+    assert.deepEqual(records.map((entry: { result: string }) => entry.result), ['FAIL', 'PASS', 'PASS']);
+    assert.notEqual(records[0].candidate.contentId, records[1].candidate.contentId);
+  });
+
+test('macOS Surefire summaries accept only the opt-ins for that JavaFX mode', () => {
+  const totals = (tests: number, skipped: number) => 'Tests run: ' + tests + ', Failures: 0, Errors: 0, Skipped: ' + skipped;
+  const row = (name: string, tests: number, skipped: number) =>
+    '[WARNING] ' + totals(tests, skipped) + ', Time elapsed: 1 s -- in com.shangin.fractal.ui.' + name;
+  // Skipped classes from the 562-test macOS report and the isolated MainMenuBar run.
+  const normal = [row('DialogRoutingFallbackFxTest', 3, 3), row('FractalResizeFxTest', 65, 3),
+    row('MacContextMenuFxTest', 4, 1), row('JuliaGpuModeFxTest', 163, 1)].join('\n');
+  const menu = row('MainMenuBarFxTest', 45, 1);
+  assert.equal(coverageGap('fx-suite', totals(562, 8), normal, 'darwin'), false);
+  assert.equal(coverageGap('fx-fallback-suite', totals(45, 1), menu, 'darwin'), false);
+  assert.ok(coverageGap('fx-suite', totals(45, 1), menu, 'darwin'));
+  assert.ok(coverageGap('fx-suite', totals(562, 9), normal + '\n' + menu, 'darwin'));
+  assert.ok(coverageGap('fx-suite', totals(163, 2), row('JuliaGpuModeFxTest', 163, 2), 'darwin'));
+  assert.ok(coverageGap('fx-fallback-suite', totals(163, 1), row('JuliaGpuModeFxTest', 163, 1), 'darwin'));
+  assert.ok(coverageGap('fx-fallback-suite', totals(45, 2), row('MainMenuBarFxTest', 45, 2), 'darwin'));
+  assert.ok(coverageGap('fx-fallback-suite', totals(45, 1), menu, 'linux'));
+  assert.equal(coverageGap('fx-suite', totals(45, 1), menu, 'linux'), false);
+  assert.ok(coverageGap('fx-suite', totals(562, 8), normal.replace('.ui.', '.other.'), 'darwin'));
+  assert.ok(coverageGap('fx-suite', totals(562, 8), normal.replace('JuliaGpuModeFxTest', 'OtherFxTest'), 'darwin'));
+  assert.ok(coverageGap('fx-suite', totals(562, 9), normal + '\n' + row('JuliaGpuModeFxTest', 163, 1), 'darwin'));
+});
+
+test('packaging accepts only the named Windows-only skip on other hosts', () => {
+  const output = "test_package_cleanup_removes_read_only_launcher_before_next_build (__main__.PackageRuntimeContractTest) " +
+    "... skipped 'Windows read-only deletion semantics'\nRan 18 tests in 3.491s\n\nOK (skipped=1)\n";
+  for (const os of ['darwin', 'linux'] as const) {
+    assert.equal(coverageGap('packaging-tests', '', output, os), false);
+    assert.ok(coverageGap('packaging-tests', '', output.replace('skipped=1', 'skipped=2'), os));
+    assert.ok(coverageGap('packaging-tests', '', output.replace('test_package_cleanup', 'test_other'), os));
+    assert.ok(coverageGap('quality-tests', '', output, os));
+  }
+  assert.ok(coverageGap('packaging-tests', '', output, 'win32'));
+  assert.equal(coverageGap('packaging-tests', '', 'Ran 18 tests in 3.5s\nOK\n', 'win32'), false);
+});
+
+test('FP32 validation follows the probe, precision shader, kernel and gate', () => {
+  for (const path of ['main/resources/com/shangin/fractal/gpu/mandelbrot-precision.comp',
+    'main/java/com/shangin/fractal/gpu/VulkanMandelbrotKernel.java',
+    'main/java/com/shangin/fractal/gpu/MandelbrotPrecisionGate.java',
+    'test/java/com/shangin/fractal/gpu/VulkanMandelbrotProbe.java']) {
+    assert.deepEqual(requiredChecks(['src/' + path]), ['portable-suite', 'fx-suite', 'gpu-smoke', 'fp32-native'], path);
+  }
+  assert.ok(!requiredChecks(['src/main/java/com/shangin/fractal/gpu/GpuRuntime.java']).includes('fp32-native'));
+});
+
+test('unavailable desktop requires resumed independent verification and preserves all other checks', async t => {
+  const { repository, git } = gitFixture(t);
+  const root = dirname(repository);
+  const runDirectory = mkdtempSync(join(root, 'manual-fx-'));
+  const windows = process.platform === 'win32';
+  const wrapper = windows ? 'mvnw.cmd' : 'mvnw';
+  const pass = 'echo Tests run: 1, Failures: 0, Errors: 0, Skipped: 0';
+  writeFileSync(join(repository, wrapper), windows ? '@echo off\r\n' + pass + '\r\n' : '#!/bin/sh\n' + pass + '\n', { mode: 0o755 });
+  git('add', '--all');
+  git('commit', '-m', 'Synthetic Maven wrapper');
+  const baseRevision = git('rev-parse', 'HEAD');
+  mkdirSync(join(repository, 'src'));
+  writeFileSync(join(repository, 'src/GpuFixture.java'), 'class GpuFixture {}');
+  const calls: Request[] = [];
+  const options = { ...BASE, task: 'Desktop', baseRevision, maxRepairRounds: 0,
+    computeCandidate: () => computeCandidateIdentity(repository, baseRevision),
+    validate: validationGate(repository, runDirectory, baseRevision, 5000, () => false, 'darwin'),
+    runStage: async (request: Request) => {
+      calls.push(request);
+      if (request.stage === 'IMPLEMENT') return 'READY_FOR_REVIEW';
+      if (request.stage === 'REVIEW') return withEvidence('CLEAN');
+      if (request.stage === 'VERIFY') return withEvidence('PASS');
+      return 'DELIVERED';
+    } };
+  const skipped = await runWorkflow({ ...options, verificationRequired: false });
+  assert.equal(skipped.status, 'INCOMPLETE');
+  assert.equal(skipped.checkpoint, undefined);
+  const first = await runWorkflow(options);
+  assert.ok(first.checkpoint, first.reason);
+  const retry = await runWorkflow({ ...options, checkpoint: first.checkpoint });
+  assert.ok(retry.checkpoint);
+  assert.deepEqual(calls.map(r => r.stage), ['IMPLEMENT', 'REVIEW', 'IMPLEMENT', 'REVIEW']);
+  const resume = { ...options, checkpoint: retry.checkpoint, humanEvidence: 'External fx-suite results' };
+  const incomplete = await runWorkflow({ ...resume, runStage: async () => 'INCOMPLETE' });
+  assert.ok(incomplete.checkpoint);
+  const failed = await runWorkflow({ ...resume, runStage: async () => 'FAIL' });
+  assert.equal(failed.status, 'BLOCKED');
+  const accepted = await runWorkflow(resume);
+  assert.equal(accepted.status, 'DELIVERED', accepted.reason);
+  assert.deepEqual(calls.slice(4).map(r => r.stage), ['VERIFY', 'DELIVER']);
+  assert.equal(calls[4].humanEvidence, resume.humanEvidence);
+  assert.match(calls[4].validationSummary!, /fx-suite/);
+  assert.match(calls[4].validationSummary!, /gpu-smoke CACHED/);
+  assert.equal(calls[5].humanEvidence, undefined);
+  assert.deepEqual(calls[5].handoffs.map(h => h.status), ['CLEAN', 'PASS']);
+  const records = JSON.parse(readFileSync(join(runDirectory, 'evidence/checks.json'), 'utf8'));
+  const ids = records.map((e: { checkId: string }) => e.checkId);
+  assert.deepEqual(ids.filter((id: string) => id !== 'gpu-diagnostics'), ['portable-suite', 'gpu-smoke']);
+  const corrupted = await runWorkflow({ ...resume, runStage: async ({ stage }) => {
+    assert.equal(stage, 'VERIFY');
+    rmSync(join(runDirectory, 'evidence', records[ids.indexOf('gpu-smoke')].log));
+    return withEvidence('PASS');
+  } });
+  assert.equal(corrupted.status, 'INCOMPLETE');
+  assert.match(corrupted.reason, /Missing current gpu-smoke/);
+});
+
+test('desktop evidence cannot cover a new audit gap, failure or unexpected skip', async () => {
+  const paused = await scripted(['READY_FOR_REVIEW', 'CLEAN', 'INCOMPLETE']).result;
+  assert.ok(paused.checkpoint);
+  for (const issue of ['new fallback gap', 'failure', 'unexpected skip']) {
+    const stages: Stage[] = [];
+    const result = await runWorkflow({ ...BASE, task: 'Desktop', computeCandidate: () => CANDIDATE,
+      checkpoint: paused.checkpoint, humanEvidence: 'External fx-suite results',
+      validate: (_, mode) => {
+        if (mode === 'audit' && issue !== 'new fallback gap') {
+          return { status: issue === 'failure' ? 'FAIL' : 'INCOMPLETE', summary: issue };
+        }
+        return { status: 'ENVIRONMENT_UNAVAILABLE', summary: 'Missing desktop',
+          checks: mode === 'run' ? ['fx-suite'] : ['fx-suite', 'fx-fallback-suite'] };
+      },
+      runStage: async ({ stage }) => { stages.push(stage); return withEvidence('PASS'); } });
+    assert.equal(result.status, 'INCOMPLETE');
+    assert.match(result.reason, /Delivery evidence changed/);
+    assert.deepEqual(stages, ['VERIFY']);
+  }
+});
+
+test('GPU platform and device limits pause both native suites without spending repairs', async t => {
+  const { repository, git } = gitFixture(t);
+  const windows = process.platform === 'win32';
+  const root = dirname(repository);
+  const run = mkdtempSync(join(root, 'gpu-run-'));
+  const absent = 'GpuCapabilityReport[platform=MACOS, state=UNAVAILABLE, devices=[], selectedDevice=Optional.empty, ' +
+    'detail=GPU initialization failed: GpuException: No Vulkan 1.1 GPU with a compute queue found]';
+  const ready = 'GpuCapabilityReport[platform=MACOS, state=AVAILABLE, devices=[GPU], selectedDevice=Optional[GPU], detail=Ready]';
+  const totals = 'echo Tests run: 1, Failures: 0, Errors: 0, Skipped: 0';
+  // Change the simulated host without changing the candidate. Either native suite would fail.
+  mkdirSync(join(repository, 'ignored'), { recursive: true });
+  const device = join(repository, 'ignored/ready');
+  const wrapper = windows ? [
+    '@echo off', 'if "%1"=="-Pgpu-smoke" exit /b 1', 'if "%1"=="-Pfp32-native" exit /b 1',
+    'if not "%1"=="-Pgpu-diagnostics" goto portable',
+    'if exist ignored\\ready goto available', 'echo ' + absent, 'echo Native queue healthy: false', 'goto close',
+    ':available', 'echo ' + ready, 'echo Native queue healthy: true', ':close', 'echo Shutdown: CLOSED', 'exit /b 0',
+    ':portable', totals,
+  ].join('\r\n') : [
+    '#!/bin/sh', 'case "$1" in', '-Pgpu-smoke|-Pfp32-native) exit 1 ;;', '-Pgpu-diagnostics)',
+    'if test -f ignored/ready; then', 'echo "' + ready + '"', 'echo Native queue healthy: true',
+    'else', 'echo "' + absent + '"', 'echo Native queue healthy: false', 'fi', 'echo Shutdown: CLOSED ;;',
+    '*) ' + totals + ' ;;', 'esac',
+  ].join('\n');
+  writeFileSync(join(repository, windows ? 'mvnw.cmd' : 'mvnw'), wrapper, { mode: 0o755 });
+  git('add', '--all');
+  git('commit', '-m', 'Synthetic GPU profiles');
+  const baseRevision = git('rev-parse', 'HEAD');
+  mkdirSync(join(repository, 'src'));
+  writeFileSync(join(repository, 'src/GpuPrecisionNativeTest.java'), 'class GpuPrecisionNativeTest {}');
+  const calls: Request[] = [];
+  const options = { ...BASE, task: 'GPU', baseRevision, maxRepairRounds: 1,
+    computeCandidate: () => computeCandidateIdentity(repository, baseRevision),
+    validate: validationGate(repository, run, baseRevision, 5000, () => false, 'darwin'),
+    runStage: async (request: Request) => {
+      calls.push(request);
+      switch (request.stage) {
+        case 'IMPLEMENT': return 'READY_FOR_REVIEW';
+        case 'REVIEW': return withEvidence('CLEAN');
+        case 'VERIFY': return withEvidence('PASS');
+        case 'DELIVER': return 'DELIVERED';
+        case 'IMPLEMENT_FIXES': return 'BLOCKED';
+      }
+    } };
+  const linux = await runWorkflow({ ...options, validate: validationGate(repository, run, baseRevision, 5000, () => false, 'linux') });
+  assert.ok(linux.checkpoint, linux.reason);
+  assert.equal(linux.repairRounds, 0);
+  assert.match(linux.history.at(-1)!.report, /gpu-smoke, fp32-native/);
+  const records = () => JSON.parse(readFileSync(join(run, 'evidence/checks.json'), 'utf8')).map((e: {checkId: string}) => e.checkId);
+  assert.deepEqual(records(), ['portable-suite']);
+  const paused = await runWorkflow(options);
+  assert.ok(paused.checkpoint, paused.reason);
+  assert.equal(paused.repairRounds, 0);
+  assert.deepEqual(records(), ['portable-suite', 'gpu-diagnostics']);
+  const skipped = await runWorkflow({ ...options, verificationRequired: false });
+  assert.equal(skipped.status, 'INCOMPLETE');
+  assert.equal(skipped.checkpoint, undefined);
+  const resume = { ...options, checkpoint: paused.checkpoint, humanEvidence: 'External JavaFX, GPU smoke and FP32 results' };
+  const accepted = await runWorkflow(resume);
+  assert.equal(accepted.status, 'DELIVERED', accepted.reason);
+  assert.deepEqual(calls.slice(-2).map(r => r.stage), ['VERIFY', 'DELIVER']);
+  assert.match(calls.at(-2)!.validationSummary!, /gpu-smoke, fp32-native/);
+  assert.equal(calls.at(-2)!.humanEvidence, resume.humanEvidence);
+  writeFileSync(device, 'available');
+  const failed = await runWorkflow(resume);
+  assert.equal(failed.status, 'BLOCKED');
+  assert.equal(failed.repairRounds, 1);
+  assert.equal(calls.at(-1)!.stage, 'IMPLEMENT_FIXES');
+  assert.match(calls.at(-1)!.handoffs[0].report, /gpu-smoke/);
+  assert.equal(records().at(-1), 'gpu-smoke');
+});
+
+test('only explicit Vulkan discovery limits permit external GPU results', () => {
+  const report = (detail: string) => 'GpuCapabilityReport[platform=MACOS, state=UNAVAILABLE, devices=[], selectedDevice=Optional.empty, detail=GPU initialization failed: ' +
+    detail + ']\r\nNative queue healthy: false\r\nShutdown: CLOSED\r\n';
+  for (const reason of ['GpuException: Vulkan 1.1 or newer is required', 'GpuException: vkCreateInstance failed with VkResult -9',
+    'UnsatisfiedLinkError: Failed to dynamically load library: missing-moltenvk.dylib(error = null)',
+    'UnsatisfiedLinkError: Failed to dynamically load library: vulkan-1.dll']) {
+    assert.ok(gpuUnavailable(report(reason)));
+    assert.equal(gpuUnavailable(report(reason) + 'Native queue healthy: true\n'), false);
+    assert.equal(gpuUnavailable(report(reason).replace('UNAVAILABLE', 'AVAILABLE')), false);
+  }
+  for (const reason of ['GpuException: vkCreateDevice failed with VkResult -4', 'IllegalStateException: unexpected error',
+    'UnsatisfiedLinkError: Failed to dynamically load library: shaderc']) assert.equal(gpuUnavailable(report(reason)), false);
+  assert.equal(gpuUnavailable('BUILD FAILURE'), false);
+});
+
+test('TAP platform skips require the correct host, exact test, reason and totals', () => {
+  const mac = 'ok 1 - macOS UI revisions count actual focused and full commands through delivery and resume # SKIP macOS fallback fixture';
+  const posix = 'ok 2 - JavaFX wrapper environment exits yield INCOMPLETE, other nonzero exits FAIL # SKIP POSIX JavaFX wrapper';
+  const summary = '106 tests, 105 passed, 0 failed, 1 skipped';
+  const gap = (platform: NodeJS.Platform, log: string, totals = summary) => coverageGap('orchestrator-tests', totals, log, platform);
+  assert.equal(gap('linux', mac), false);
+  assert.equal(gap('win32', mac + '\r\n' + posix, '106 tests, 104 passed, 0 failed, 2 skipped'), false);
+  assert.ok(gap('darwin', mac));
+  assert.ok(gap('linux', posix));
+  assert.ok(gap('linux', mac.replace('macOS fallback fixture', 'unexpected')));
+  assert.ok(gap('win32', posix.replace('environment exits', 'other checks')));
+  assert.ok(gap('linux', mac + '\n' + mac, '106 tests, 104 passed, 0 failed, 2 skipped'));
+  assert.ok(gap('linux', mac, '106 tests, 104 passed, 0 failed, 1 skipped'));
+  assert.ok(gap('linux', mac, '106 tests, 106 passed, 0 failed, 0 skipped'));
+});
+
+test('Windows portable requires evidence for each skipped file permission method', () => {
+  const name = 'com.shangin.fractal.app.PreferencesStoreTest';
+  const method = 'explicitChoiceReplacesAFileThatCannotBeRead';
+  const total = 'Tests run: 7, Failures: 0, Errors: 0, Skipped: 1';
+  const row = total + ', Time elapsed: 0.1 s -- in ' + name;
+  const proof = 'Surefire assumption: ' + name + '#' + method + ': Needs POSIX file permissions';
+  const log = row + '\r\n' + proof + '\r\n';
+  for (const id of ['portable-suite', 'portable-clean']) {
+    assert.equal(coverageGap(id, total, log, 'win32'), false);
+    assert.ok(coverageGap(id, total, log, 'linux'));
+    assert.ok(coverageGap(id, total, log, 'darwin'));
+    assert.ok(coverageGap(id, total, row, 'win32'));
+    assert.ok(coverageGap(id, total, log.replace(method, 'unknown'), 'win32'));
+    assert.ok(coverageGap(id, total, log.replace('Needs POSIX file permissions', 'unexpected'), 'win32'));
+    assert.ok(coverageGap(id, total, log + proof, 'win32'));
+  }
 });

@@ -21,7 +21,7 @@ npm ci --prefix scripts/orchestration
 Common validation commands:
 
 ```sh
-node --test scripts/orchestration/test_task_orchestrator.ts scripts/orchestration/test_validation_evidence.ts
+node --test --test-reporter=tap scripts/orchestration/test_task_orchestrator.ts scripts/orchestration/test_validation_evidence.ts
 python3 -m unittest discover -s scripts/benchmarks -p 'test_*.py'
 python3 -m unittest discover -s scripts/publication -p 'test_*.py'
 python3 -m unittest discover -s scripts/quality -p 'test_*.py'
@@ -76,7 +76,7 @@ with and without arguments. The `ask` rules take precedence over `allow` rules
 and auto mode, so every unsandboxed run needs explicit confirmation.
 Non-interactive Claude sessions cannot confirm, so the wrapper does not run
 there; the agent reports JavaFX coverage as unverified and orchestrated
-workflows rely on the orchestrator-run checks before VERIFY. Keep the entries in project
+workflows rely on the orchestrator-run checks after CLEAN, also under `--skip-verification`. Keep the entries in project
 settings, not `~/.claude/settings.json`: orchestrated REVIEW/VERIFY pass
 `allowUnsandboxedCommands=false` through `--settings`, which makes Claude Code
 ignore project `excludedCommands` but not user-level ones, so a user-level entry

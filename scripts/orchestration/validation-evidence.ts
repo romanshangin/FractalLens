@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, statSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { arch, release, tmpdir, type } from 'node:os';
 import { basename, delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,6 +34,13 @@ export type CheckEvidence = {
   log: string;
   logHash: string;
 };
+// Only documented wrapper environment exits qualify, never timeouts or identity failures.
+export function fxEnvironmentLimit(entry: CheckEvidence): boolean {
+  return (entry.checkId === 'fx-suite' || entry.checkId === 'fx-fallback-suite')
+    && entry.result === 'INCOMPLETE' && entry.exitCode !== null
+    && Object.hasOwn(FX_ENVIRONMENT_EXITS, entry.exitCode) && entry.summary.startsWith('Environment limit,');
+}
+
 export type CheckContext = { version: 1; repository: string; runDirectory: string; baseRevision: string; stage: Stage };
 
 const digest = (value: string | Buffer): string => `sha256:${createHash('sha256').update(value).digest('hex')}`;
@@ -53,17 +60,31 @@ function mavenCommand(args: string[]): string[] {
 // fx-suite runs every *FxTest class through the POSIX JavaFX wrapper; fx-fallback-suite runs the
 // macOS JavaFX fallback routing classes in an isolated build without the AppKit bridge. Both need a
 // graphical session, so agent sandboxes without WindowServer access cannot run them.
-export const BUILTIN_CHECK_IDS = ['portable-suite', 'orchestrator-tests', 'git-diff-check', 'fx-suite', 'fx-fallback-suite'] as const;
+const discover = (directory: string) => ['python3', '-m', 'unittest', 'discover', '-s', 'scripts/' + directory, '-p', 'test_*.py'];
+const builtins: Record<string, string[]> = {
+  'portable-clean': mavenCommand(['--batch-mode', '--no-transfer-progress', 'clean', 'test']),
+  'gpu-diagnostics': mavenCommand(['-Pgpu-diagnostics', 'javafx:run']),
+  'gpu-smoke': mavenCommand(['-Pgpu-smoke', 'test']),
+  'fp32-native': mavenCommand(['-Pfp32-native', 'test']),
+  'benchmark-tests': discover('benchmarks'),
+  'publication-tests': discover('publication'),
+  'quality-tests': discover('quality'),
+  'packaging-tests': ['python3', 'scripts/packaging/test_package_runtime.py', '-v'],
+  'launcher-tests': ['python3', 'scripts/macos/test_macos_launcher.py'],
+  'hook-tests': ['python3', '.claude/hooks/test_guard_main_branch.py'],
+  'ci-tests': ['bash', 'scripts/ci/test-run-ci-tests'],
+  'ci-fx-tests': ['bash', 'scripts/ci/test-run-fx-tests'],
+  'ci-powershell': ['pwsh', '-File', 'scripts/ci/test-run-ci-tests.ps1'],
+  'portable-suite': mavenCommand(['--batch-mode', '--no-transfer-progress', 'test']),
+  'orchestrator-tests': [process.execPath, '--test', '--test-reporter=tap', 'scripts/orchestration/test_task_orchestrator.ts', 'scripts/orchestration/test_validation_evidence.ts'],
+  'git-diff-check': ['git', 'diff', '--check'],
+  'fx-suite': ['scripts/ci/run-fx-tests'],
+  'fx-fallback-suite': ['scripts/ci/run-fx-tests', '--fallback'],
+};
+export const BUILTIN_CHECK_IDS = Object.keys(builtins);
 
 export function checkDefinition(checkId: string, command: string[] = [], reusable = true): CheckDefinition {
   if (!/^[a-z][a-z0-9-]{0,79}$/.test(checkId)) throw new Error('Invalid check ID');
-  const builtins: Record<string, string[]> = {
-    'portable-suite': mavenCommand(['--batch-mode', '--no-transfer-progress', 'test']),
-    'orchestrator-tests': [process.execPath, '--test', 'scripts/orchestration/test_task_orchestrator.ts', 'scripts/orchestration/test_validation_evidence.ts'],
-    'git-diff-check': ['git', 'diff', '--check'],
-    'fx-suite': ['scripts/ci/run-fx-tests'],
-    'fx-fallback-suite': ['scripts/ci/run-fx-tests', '--fallback'],
-  };
   if (builtins[checkId] && command.length) throw new Error('Reserved check IDs cannot override their command');
   if (checkId === 'fx-suite' && process.platform === 'win32') throw new Error('fx-suite requires the POSIX JavaFX test wrapper');
   if (checkId === 'fx-fallback-suite' && process.platform !== 'darwin') throw new Error('fx-fallback-suite is macOS-only');
@@ -192,9 +213,83 @@ export function runCheck(options: RunCheckOptions): { evidence: CheckEvidence; c
   }
 }
 
+// Retain only the relevant assumption details with the immutable command log.
+// Later Maven runs can replace the reports before the delivery audit.
+const windowsAssumptions = new Map([
+  ['com.shangin.fractal.app.PreferencesStoreTest', new Map([
+    ['explicitChoiceReplacesAFileThatCannotBeRead', 'Needs POSIX file permissions'],
+  ])],
+  ['com.shangin.fractal.render.PersistentFrameStoreTest', new Map([
+    ['readOnlyStorageRestoresStoredFramesAndCalculatesNewOnes', 'Directory write permissions need a POSIX file system'],
+  ])],
+  ['com.shangin.fractal.render.PersistentRefinementStoreTest', new Map([
+    ['anUnreadableStoredAntialiasingIsKeptInsteadOfReplacedWithoutSamples', 'The file system must deny reading the stored AA'],
+    ['unchangedAntialiasingIsNotRewrittenButChangedAntialiasingIs', 'The file system must identify files to detect a rewrite'],
+    ['antialiasingColorsWithoutSamplesKeepTheStoredSamples', 'The file system must identify files to detect a rewrite'],
+  ])],
+]);
+
+export function captureWindowsAssumptions(repository: string): () => string {
+  const reports = [...windowsAssumptions].map(([name, methods]) => {
+    const file = join(repository, 'target', 'surefire-reports', 'TEST-' + name + '.xml');
+    const modified = () => statSync(file, { bigint: true, throwIfNoEntry: false })?.mtimeNs;
+    return { name, methods, file, modified, before: modified() };
+  });
+  return () => {
+    const lines: string[] = [];
+    for (const { name, methods, file, modified, before } of reports) {
+      const after = modified();
+      if (after === undefined || after === before) continue;
+      const xml = readFileSync(file, 'utf8');
+      // JUnit assumption aborts carry their reason on the first CDATA line, before the stack trace.
+      const aborted = /<testcase name="([^"]+)" classname="([^"]+)"[^>]*>\s*<skipped type="org\.opentest4j\.TestAbortedException"><!\[CDATA\[([^\r\n]+)\r?\n/g;
+      for (const [, method, className, firstLine] of xml.matchAll(aborted)) {
+        const reason = methods.get(method);
+        if (className === name && reason && firstLine === 'org.opentest4j.TestAbortedException: Assumption failed: ' + reason) {
+          lines.push('Surefire assumption: ' + name + '#' + method + ': ' + reason);
+        }
+      }
+    }
+    return lines.length ? '\n' + lines.join('\n') + '\n' : '';
+  };
+}
+
+export function windowsSkipsMatch(name: string, skipped: number, log: string): boolean {
+  const methods = windowsAssumptions.get(name);
+  if (!methods) return false;
+  const prefix = 'Surefire assumption: ' + name + '#';
+  const rows = log.split(/\r?\n/).filter(line => line.startsWith(prefix));
+  const expected = new Set([...methods].map(([method, reason]) => prefix + method + ': ' + reason));
+  return rows.length === skipped && rows.every(row => expected.delete(row));
+}
+
+function runsFullMavenTests(args: string[]): boolean {
+  if (!args.some(arg => /(^|[\\/])mvnw(\.cmd)?$/.test(arg))
+      || !args.some(arg => ['test', 'verify', 'install', 'package'].includes(arg))) return false;
+  const property = (name: string) => args.findLast(arg => arg === '-D' + name || arg.startsWith('-D' + name + '='));
+  const disabled = (name: string) => {
+    const value = property(name);
+    return value === '-D' + name || value === '-D' + name + '=true';
+  };
+  if (disabled('skipTests') || disabled('maven.test.skip')) return false;
+  const selector = property('test');
+  if (selector) return !/^-Dtest=[^*?]+$/.test(selector);
+  // These profiles constrain Surefire includes in pom.xml even without -Dtest.
+  return !args.some(arg => arg === '-Pgpu-smoke' || arg === '-Pfp32-native');
+}
+
 function recordCheck(options: RunCheckOptions, execution: { stopUnconfirmed: boolean }): { evidence: CheckEvidence; cached: boolean; stopUnconfirmed?: boolean } {
   const { context, definition, computeCandidate, fresh = false, timeoutMs = 30 * 60 * 1000 } = options;
   if (context.stage === 'REVIEW' || context.stage === 'DELIVER') throw new Error('This stage may read evidence but cannot write automated check evidence');
+  if (context.stage !== 'VERIFY') {
+    const args = definition.command;
+    const fx = args.findIndex(arg => /(^|[\\/])run-fx-tests$/.test(arg));
+    const selector = args[fx + (args[fx + 1] === '--fallback' ? 2 : 1)];
+    if ((fx >= 0 && !selector?.split(',').every(name => /^[A-Za-z0-9_.$]+FxTest(?:#[\w$+]+)?$/.test(name)))
+        || runsFullMavenTests(args)) {
+      throw new Error('Full suites require CLEAN; use explicit focused selectors during implementation');
+    }
+  }
   const candidate = computeCandidate();
   const environment = executionEnvironment(definition, context.repository);
   const hash = definitionHash(definition);
@@ -216,6 +311,8 @@ function recordCheck(options: RunCheckOptions, execution: { stopUnconfirmed: boo
     }
     const checkDirectory = mkdtempSync(join(directory, 'check-'));
     const log = join(checkDirectory, 'output.log');
+    const assumptions = process.platform === 'win32' && ['portable-suite', 'portable-clean'].includes(definition.checkId)
+      ? captureWindowsAssumptions(context.repository) : undefined;
     const descriptor = openSync(log, 'wx', 0o600);
     const exitFile = join(checkDirectory, 'exit.json');
     let supervisor;
@@ -239,6 +336,7 @@ function recordCheck(options: RunCheckOptions, execution: { stopUnconfirmed: boo
     const environmentLimit = fxWrapper && result && !result.error && !result.timedOut && !result.signal && result.code !== null
       ? FX_ENVIRONMENT_EXITS[result.code] : undefined;
     const status = !unchanged || !result || result.error || result.timedOut || result.signal || environmentLimit ? 'INCOMPLETE' : result.code === 0 ? 'PASS' : 'FAIL';
+    if (assumptions && status === 'PASS') appendFileSync(log, assumptions());
     const output = readFileSync(log);
     const text = output.toString('utf8');
     const nodeTestCommand = (definition.command[0] === process.execPath || /^(node|node\.exe)$/.test(basename(definition.command[0]))) && definition.command.includes('--test');
