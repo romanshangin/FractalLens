@@ -1700,10 +1700,9 @@ about 139 s longer and adds focused JavaFX checks before each review.
 **Limits.** The first live attempt stopped at the gate when
 `FractalDialogsFxTest.settingsValidationKeepsWrappedHintsFullyVisible` failed.
 The unchanged base failed 39 of 200 repetitions. The accepted run includes a
-separate test fix, after which 200 of 200 passed. That fix is not part of this
-change and had not been merged when this record was written. Until it lands,
-`fx-suite` can fail at random and spend a repair round. The control on
-revision 1 failed in
+separate test fix (`6b9980c`), after which 200 of 200 passed. It was merged
+afterwards together with a stricter wait after Reset (`4385799`), which was
+not part of the run. The control on revision 1 failed in
 `MacModalWindowsFxTest.videoSheetShrinksAfterHidingCompression`, which also
 failed on the unchanged base (2 of 60). That test race was fixed and merged
 afterwards in `c306f3c`. The JavaFX suite of that control ran to the end, and
