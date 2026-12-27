@@ -51,6 +51,10 @@ open. Release CI and packaging apply to the reviewed release candidate.
 - [ ] **M5.** For each selected [experiment](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks)
   link the control, candidate, correctness results, measurements and decision.
   Count only retained improvements that pass the linked promotion gates.
+  M5 also requires a documented decision with evidence for each
+  [test turnaround task](#test-turnaround) (TEST-WORKFLOW, TEST-PERFORMANCE
+  and TEST-CACHE). Record acceptance or explain rejection or deferral.
+  An unresolved task keeps M5 open.
 - [ ] **M6.** Pass the [3D foundation checks](docs/roadmap/BACKLOG.md#62-3d-fractals)
   with CPU reference scenes, camera round trips, cancellation, latency and
   memory results. Track each family and optional backend separately.
@@ -76,6 +80,9 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
+| TEST-WORKFLOW | M5 | High | Planned | - | [Review cycle](#test-workflow) — run focused checks before review and require full validation after CLEAN. |
+| TEST-PERFORMANCE | M5 | High | Planned | - | [Suite runtime](#test-performance) — measure end-to-end costs and test one optimization at a time. |
+| TEST-CACHE | M5 | High | Planned | TEST-WORKFLOW, TEST-PERFORMANCE | [Evidence reuse](#test-cache) — assess remaining duplicate runs before changing cache rules. |
 | MAGNET-I-MAC | M4 | Later | Implemented | - | [Magnet Type I](docs/roadmap/ACCEPTANCE.md#magnet-type-i) — check the CPU preset on the development Mac. |
 | FRACTALS-2D | M4 | Later | In progress | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — evaluate Lyapunov, IFS and L-systems separately. |
 | PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
@@ -122,6 +129,129 @@ tested configuration.
 bottleneck to select one CPU experiment at a time (9.2–9.5). Refresh the 9.1
 baseline for each experiment. P0.3 needs no repeat. Keep GPU research in order
 9.6 → 9.7 → 9.9, with 9.8 hardware and API alternatives last.
+
+### Test turnaround
+
+These proposals target time spent waiting for local validation across review
+rounds. Current [project rules](AGENTS.md) and [orchestration rules](docs/development/TASK_ORCHESTRATOR.md)
+apply until the corresponding changes land. Keep required CI on the reviewed
+commit. Measure fewer executions separately from faster individual runs.
+
+#### TEST-WORKFLOW
+
+Give reviewers a tested change quickly. Move the full regression run to the
+first clean review of each candidate. Cover manual sessions and both orchestrator
+executors. Update project rules, stage instructions, prompts, transitions and
+the documented handoff together.
+
+For planning, previous macOS runs took about 45 seconds for `portable-suite`,
+8.4 minutes for `fx-suite` (494–522 seconds) and about 50 seconds for
+`fx-fallback-suite` (`scripts/ci/run-fx-tests --fallback`, usually 49–63 seconds).
+
+- [ ] Define a selection table for source, test, build, script and documentation
+  edits. IMPLEMENT and IMPLEMENT_FIXES compile affected code, run focused
+  regression and subsystem checks, and report commands, results, selection
+  rationale and outstanding checks. For JavaFX, select only affected
+  `*FxTest` classes with explicit selectors, including in fallback mode.
+  Known task failures block handoff. Keep documentation-only changes exempt
+  from unrelated application runs.
+- [ ] Exercise two rounds of FINDINGS followed by CLEAN on a macOS UI change
+  requiring all three suites, starting without cached results. Show focused
+  checks after each fix and independent review of each revision. Count full
+  executions separately for `portable-suite`, `fx-suite` and `fx-fallback-suite`.
+  Require zero for each before CLEAN across all rounds and exactly one each
+  after CLEAN through delivery. Include equivalent direct commands in the
+  counts. Report selected tests and cache hits separately.
+- [ ] Require applicable portable, JavaFX, fallback, GPU and script results
+  before delivery, including the explicit skip-verification route. Preserve
+  desktop execution outside agent sandboxes, manual acceptance requirements
+  and independent VERIFY by default. Show reused and fresh results separately.
+- [ ] Inject a regression missed by focused tests. Demonstrate blocked delivery,
+  repair within the existing budget, fresh review and full validation of the
+  repaired candidate. Missing or skipped required checks must block delivery.
+- [ ] Test transition, resume and candidate-change cases in the orchestrator.
+  Document the equivalent manual sequence and compare elapsed validation time
+  for zero and two repair rounds against the original workflow.
+
+#### TEST-PERFORMANCE
+
+Reduce the elapsed time of a required full run with reuse disabled. Start on
+the development Mac. Keep platform conclusions separate and follow the
+[long-run protocol](docs/development/LONG_RUNS.md). Store raw logs privately.
+
+- [ ] Record the revision, environment, commands, selectors and power state.
+  Time portable, JavaFX with AppKit, fallback and GPU smoke individually
+  during one full baseline in workflow order. Record total elapsed time
+  and distinguish clean builds from warm repeats.
+- [ ] Break down wall time by compilation, native build, isolated copy,
+  JVM and toolkit startup, test execution and teardown. Rank costly classes
+  using Surefire reports alongside elapsed times. Record passes, failures
+  and skips per suite. Exclude skipped tests from coverage claims.
+- [ ] Select the largest measured cost. Define the affected classes or
+  smallest representative subset and the timing metric before testing.
+  Try one change at a time, such as reducing repeated
+  fixture setup or scheduling independent CPU tests concurrently. Preserve
+  JavaFX lifecycle isolation and avoid concurrent desktop or GPU contention.
+- [ ] Run at least five pairs on that subset, alternating which version runs
+  first. For each pair subtract candidate time from control time. Require
+  the median paired saving to exceed the range (maximum minus minimum) of
+  the subset's control times from those same pairs. Report selectors, paired
+  savings, median, range, peak memory and failures. Check for order dependence
+  and flaky tests.
+- [ ] For the finalist, time one full validation after CLEAN under baseline
+  conditions. Use the required validation run for this comparison. Compare
+  total and per-suite times, test identities, assertions, reference frames,
+  skips and platform coverage. Investigate apparent slowdowns before retaining
+  a change. A confirmed regression blocks retention. A measurable full-suite
+  speedup is optional for an individual change.
+- [ ] Record a retain, reject or inconclusive decision with sanitized results
+  in the [benchmark index](benchmarks/README.md) and linked report. Retain
+  only reproducible improvements meeting the subset threshold without
+  coverage loss, new instability or resource budget violations.
+- [ ] Assess retained changes together using measured full runs. For each
+  suite and the total workflow separately, compare median times before and
+  after the combined changes using at least three comparable runs per version.
+  Required runs from other tasks may contribute timing data if workload,
+  environment and build state match and unrelated changes do not affect
+  timing. Record the revisions and exclusions. Mark the aggregate speedup
+  unconfirmed if data are insufficient or the saving does not exceed the
+  larger of the two observed ranges. Never add up isolated class savings
+  to claim a full-run improvement.
+
+#### TEST-CACHE
+
+Reuse a successful automated check across revisions only when its effective
+inputs are demonstrably unchanged. Keep full candidate identity for review,
+verification, resume guards and delivery. Scope reuse to the existing evidence
+store and preserve the original execution record.
+
+- [ ] Use the revised workflow and timing results to quantify remaining
+  repeated runs with unchanged inputs. Record expected savings and the cost
+  of maintaining dependency rules. If the benefit is insufficient, document
+  the decision and keep exact candidate matching. The remaining checks apply
+  only if cross-revision reuse proceeds.
+- [ ] Update [AGENTS.md](AGENTS.md), [TASK_ORCHESTRATOR.md](docs/development/TASK_ORCHESTRATOR.md),
+  all affected stage skills and executor prompts together with the evidence
+  implementation. Test that both executors accept the same eligible results
+  and still reject stale handoffs.
+- [ ] Inventory inputs for portable, JavaFX, fallback, GPU and script checks.
+  Include transitive source and test dependencies, resources, native code,
+  fixtures, files read at runtime, build configuration and wrapper scripts.
+  Default to full candidate matching for unknown dependencies or custom checks.
+- [ ] Version each input definition. Include file paths, contents, additions,
+  deletions, renames and relevant modes. Preserve base, command, environment,
+  toolchain, device and log integrity checks. Explain each hit or miss and
+  link a hit to the original candidate, check and execution time.
+- [ ] Prove a hit after an unrelated roadmap typo and a miss for a check
+  that reads the edited document. Test changes to one test class, CSS, a
+  shared renderer and the Maven build. Invalidate every affected suite,
+  including consumers of shared inputs.
+- [ ] Reject reuse for incomplete input discovery, changed definitions,
+  tampered logs, a later matching failure, missing required coverage or
+  disabled reuse. Test changes during execution and stale records on resume.
+- [ ] Compare reuse decisions with fresh runs on the same revisions. Record
+  executions avoided and time saved. Verify that a changed candidate still
+  requires fresh review and cannot inherit a previous verification verdict.
 
 ### Comparison mode
 
