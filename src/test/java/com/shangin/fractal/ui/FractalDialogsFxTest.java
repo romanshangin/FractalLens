@@ -590,7 +590,7 @@ class FractalDialogsFxTest {
         var dialog = fx(() -> FractalDialogs.settingsDialog(owner, SettingsWindow.Values.defaults()));
         try {
             fx(() -> { dialog.show(); return null; });
-            // Window resizes reach the scene asynchronously; each check runs after the queued resize.
+            // Window resizes reach the scene asynchronously; each check waits for the resized scene.
             double[] initial = fx(() -> {
                 var window = dialog.getDialogPane().getScene().getWindow();
                 assertNoTruncatedLabels(dialog.getDialogPane(), "initial");
@@ -600,7 +600,7 @@ class FractalDialogsFxTest {
                 assertTrue(dialog.getDialogPane().lookup("#dialog-validation-error").isVisible());
                 return new double[] {window.getWidth(), window.getHeight()};
             });
-            fx(() -> null);
+            awaitValidationResize(dialog);
             fx(() -> {
                 var pane = dialog.getDialogPane();
                 var window = pane.getScene().getWindow();
@@ -613,7 +613,7 @@ class FractalDialogsFxTest {
                 assertFalse(pane.lookup("#dialog-validation-error").isVisible());
                 return null;
             });
-            fx(() -> null);
+            awaitValidationResize(dialog);
             fx(() -> {
                 var window = dialog.getDialogPane().getScene().getWindow();
                 assertNoTruncatedLabels(dialog.getDialogPane(), "corrected");
@@ -625,7 +625,7 @@ class FractalDialogsFxTest {
                 ((Button) dialog.getDialogPane().lookupButton(reset)).fire();
                 return null;
             });
-            fx(() -> null);
+            awaitValidationResize(dialog);
             fx(() -> {
                 var window = dialog.getDialogPane().getScene().getWindow();
                 assertNoTruncatedLabels(dialog.getDialogPane(), "reset");
@@ -633,6 +633,18 @@ class FractalDialogsFxTest {
                 return null;
             });
         } finally { fx(() -> { dialog.close(); return null; }); }
+    }
+
+    /** Waits until the scene has the height its content needs at the current width. */
+    private static void awaitValidationResize(Dialog<?> dialog) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!fx(() -> {
+            var pane = dialog.getDialogPane();
+            return Math.abs(pane.getScene().getHeight() - pane.prefHeight(pane.getWidth())) <= 1;
+        })) {
+            assertTrue(System.nanoTime() < deadline, "The window did not reach its validation height");
+            Thread.sleep(5);
+        }
     }
 
     /** Fails when a laid-out label shows less than its text, for example with an ellipsis. */
