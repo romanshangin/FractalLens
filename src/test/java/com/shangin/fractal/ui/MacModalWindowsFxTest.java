@@ -63,8 +63,9 @@ class MacModalWindowsFxTest {
     private static VideoLayout videoLayout(MacJuliaVideoSheet sheet) throws Exception {
         return fx(() -> {
             var panel = AppKitParameterProbe.field(sheet, "panel");
-            var content = (MemorySegment) AppKitMenuProbe.message(panel, "contentView", ADDRESS);
-            AppKitMenuProbe.message(content, "layoutSubtreeIfNeeded", null);
+            // New rows grow the content at once, but AppKit resizes the window in its next display cycle.
+            // Run that pending window layout here: this action can come before the display cycle.
+            AppKitMenuProbe.message(panel, "layoutIfNeeded", null);
             var format = AppKitParameterProbe.screenFrame(AppKitParameterProbe.choice(sheet, 0));
             var duration = AppKitParameterProbe.screenFrame(AppKitParameterProbe.textField(sheet, 0));
             return new VideoLayout(AppKitParameterProbe.screenFrame(panel).height(),
