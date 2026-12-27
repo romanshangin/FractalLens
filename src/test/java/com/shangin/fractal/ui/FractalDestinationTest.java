@@ -1,5 +1,6 @@
 package com.shangin.fractal.ui;
 
+import com.shangin.fractal.scene.SceneGallery;
 import com.shangin.fractal.formula.*;
 import com.shangin.fractal.math.Viewport;
 import org.junit.jupiter.api.Test;
@@ -8,6 +9,21 @@ import java.io.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FractalDestinationTest {
+    @Test
+    void magnetHomeAndGalleryIncludeBothDomesAndSideExtremes() throws IOException {
+        var camera = new FractalCamera(FractalPreset.MAGNET_I_V1);
+        var overview = SceneGallery.loadBundled().entries().stream()
+                .filter(entry -> entry.id().equals("magnet-i-overview")).findFirst().orElseThrow();
+        assertEquals(FractalPreset.MAGNET_I_V1.defaultViewport(), overview.scene().viewport());
+        for (int width : new int[]{601, 801, 1201, 1601}) {
+            camera.reset(width, 801);
+            var home = camera.viewport();
+            // Outer boundary samples from a scan at 0.02 spacing, with a small framing margin.
+            assertTrue(home.minImaginary() < -2.2 && home.maxImaginary() > 2.2);
+            assertTrue(home.minReal(width, 801) < -0.5 && home.maxReal(width, 801) > 3.1);
+        }
+    }
+
     @Test
     void allDestinationsHaveVisibleStructureAndSurviveNavigation() throws IOException {
         int w = 240, h = 160, columns = 4;

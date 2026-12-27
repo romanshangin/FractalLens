@@ -172,7 +172,7 @@ The native JavaFX regression checks can be run with
 | File | Export PNG… (⌘⇧E), Journey Video…; on Windows/Linux, or without the AppKit bridge, also Settings… (Ctrl+, / ⌘,); on Windows/Linux also Quit (Ctrl+Q) |
 | Edit | Standard text editing commands for focused text fields |
 | View | Zoom In (⌘+, also ⌘=), Zoom Out (⌘−), Reset View (⌘0), Go to Coordinates… (⌘L), Open Second View, Close Active View, Link Navigation, Copy Scene Preset (⌘⇧C), Apply Scene Preset from Clipboard (⌘⇧V), Enter/Exit Full Screen (⌃⌘F) |
-| Fractal | Mandelbrot, Julia, Multibrot, Burning Ship, Tricorn, Newton (z³ − 1), Burning Ship Julia, Nova (z³ − 1) |
+| Fractal | Mandelbrot, Julia, Multibrot, Burning Ship, Tricorn, Newton (z³ − 1), Burning Ship Julia, Nova (z³ − 1), Magnet Type I |
 | Go to | Interesting Places… (⌘⇧G), then the curated views of the current fractal |
 | Color | Palette presets, Edit Palette… (⌘⇧P), Orbit Trap, Histogram Coloring, Animate Palette, Reset Colors to Defaults |
 | Render | Edit Julia Parameters…, Edit Nova Parameters…, Explore Julia Parameters…, Julia GPU |
@@ -275,7 +275,7 @@ view opens. Turning it on moves the inactive view to the center and pixel spacin
 one. Pan and zoom in either view then move both, during the gesture too. Only the location is
 shared: fractal, Julia constant, palette, iterations and quality stay separate.
 
-- Mandelbrot, Multibrot (z³), Tricorn and Nova can be linked with each other, as can Julia, Newton and
+- Mandelbrot, Multibrot (z³), Tricorn, Nova and Magnet Type I can be linked with each other, as can Julia, Newton and
   Burning Ship Julia. Burning Ship links only with itself. For another pair, or a place that the other view cannot
   show, a message explains it and nothing changes.
 - A move happens in both views or in neither. A gesture stops at the precision limit of either

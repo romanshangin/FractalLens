@@ -104,3 +104,38 @@ Nova scenes. The Julia variant of Nova is not implemented.
 Central Disc, Upper Chain and Western Antenna were framed locally at R = 1.
 Go to changes the viewport using the current R. The gallery shows the home view
 and the first two, and restores R = 1.
+
+## Magnet Type I
+
+The [Type I map](https://www.paulbourke.net/fractals/magnet/) uses each pixel
+as c, starts at zero and iterates `z ← ((z² + c − 1)/(2z + c − 2))²`.
+There are no editable constants. Reset View fits a 4.5 by 4.5 region centered
+at (1.3, 0). This leaves room around both domes (|Im c| ≈ 2.17) and the
+side boundaries (Re c ≈ −0.46 to 3.06). The preset and cache key is `MAGNET_I_V1`.
+
+Track w = z − 1 directly. With q = w²/(2w + c), the next w is q(2 + q).
+This preserves small distances to the fixed point. Stop at |w| ≤ 1e−8
+or |z| ≥ R = max(16, 2|c| + 4), including the last allowed step.
+The latter guarantees escape. For r = |z| ≥ R the numerator has magnitude
+at least r² − r/2 and the denominator at most 2.5r, so the next magnitude
+is at least ((r − 0.5)/2.5)² > 2r. A denominator with both components
+below four ULPs at 2 in magnitude is numerically singular. This allows for
+grid rounding at c = 2. Stop before dividing.
+Singular and undecided pixels use the interior color.
+
+Both terminal outcomes use the palette. Interpolate the last step in log
+distance to 1 for convergence or log radius (starting at least at 1) for
+escape. For fractional step count t, map convergence to 48t/(t + 12)
+and escape to 72 + 48t/(t + 12). The smooth-value bands [0, 48) and
+[72, 120) stay separate at every iteration limit and occupy distinct
+parts of the default gradient. Custom colors, scale, offset, histogram
+and orbit traps can still produce similar colors across basins.
+Traps sample each completed iterate, excluding the common start. The real
+coefficients and start allow conjugate reflection. The CPU path supports
+palette changes, histogram, AA and PNG. In addition to the viewport check,
+require 16 ULPs at 2 per pixel for the first denominator c − 2. No GPU
+or deep zoom. Link navigation with other compatible parameter planes.
+
+Upper Crown, Eastern Islands and Western Rim are local selections along
+the boundaries of the two basins. The gallery includes the fitted region
+at vertical span 4.5 and the first two destinations.

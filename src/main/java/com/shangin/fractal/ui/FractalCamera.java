@@ -116,7 +116,7 @@ public final class FractalCamera {
 
     private Plane plane() {
         return switch (preset) {
-            case MANDELBROT, MULTIBROT_CUBIC, TRICORN, NOVA_CUBIC_V1 -> Plane.PARAMETER;
+            case MANDELBROT, MULTIBROT_CUBIC, TRICORN, NOVA_CUBIC_V1, MAGNET_I_V1 -> Plane.PARAMETER;
             case BURNING_SHIP -> Plane.REFLECTED_PARAMETER;
             case JULIA, NEWTON_CUBIC_V1, BURNING_SHIP_JULIA -> Plane.INITIAL_VALUE;
         };

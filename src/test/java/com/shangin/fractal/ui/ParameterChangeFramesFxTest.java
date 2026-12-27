@@ -43,6 +43,15 @@ class ParameterChangeFramesFxTest {
     static void stop() { Platform.exit(); }
 
     @ParameterizedTest
+    @EnumSource(InteractiveRenderMode.class)
+    void switchingToMagnetNeverExposesPixelsFromBothSets(InteractiveRenderMode mode) throws Exception {
+        try (var window = new Window(FractalPreset.MANDELBROT, mode)) {
+            window.assertReplacedWithoutMixing(() -> window.view.setFractal(FractalPreset.MAGNET_I_V1), mode);
+            assertEquals(FractalPreset.MAGNET_I_V1, fx(window.view::sceneSnapshot).fractal());
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({
             "NOVA_CUBIC_V1,BASE_ONLY", "NOVA_CUBIC_V1,FAST", "NOVA_CUBIC_V1,REFINED",
             "JULIA,BASE_ONLY", "JULIA,FAST", "JULIA,REFINED", "BURNING_SHIP_JULIA,BASE_ONLY"})

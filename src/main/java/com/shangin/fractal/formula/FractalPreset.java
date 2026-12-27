@@ -69,6 +69,14 @@ public enum FractalPreset {
             new Viewport("-0.55", "0", "1.8"),
             2.6,
             1.8,
+            16.0),
+
+    MAGNET_I_V1(
+            "Magnet Type I",
+            MagnetFormula::new,
+            new Viewport("1.3", "0", "4.5"),
+            4.5,
+            4.5,
             16.0);
 
     private final String displayName;
@@ -123,6 +131,8 @@ public enum FractalPreset {
     public boolean hasSufficientDirectPrecision(Viewport viewport, int width, int height) {
         if (!viewport.hasSufficientPrecision(width, height, minimumUlpsPerPixel)) return false;
         double step = Math.min(viewport.realUnitsPerPixel(width, height), viewport.imaginaryUnitsPerPixel(height));
+        // Magnet starts with the denominator c − 2.
+        if (this == MAGNET_I_V1) return step / Math.ulp(2.0) >= minimumUlpsPerPixel;
         // Nova adds c to values near 1, so tiny coordinates need the spacing of doubles at 1.
         if (this == NOVA_CUBIC_V1) return step / Math.ulp(1.0) >= minimumUlpsPerPixel;
         if (!usesJuliaParameters()) return true;
