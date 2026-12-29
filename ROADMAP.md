@@ -81,7 +81,7 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| TEST-PERFORMANCE | M5 | High | Planned | - | [Suite runtime](#test-performance) — measure end-to-end costs and test one optimization at a time. |
+| TEST-PERFORMANCE | M5 | High | In progress | - | [Suite runtime](#test-performance) — collect three comparable full runs per version to assess the retained change. |
 | TEST-CACHE | M5 | High | Planned | TEST-PERFORMANCE | [Evidence reuse](#test-cache) — assess remaining duplicate runs before changing cache rules. |
 | FRACTALS-2D | M4 | Later | In progress | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — evaluate Lyapunov, IFS and L-systems separately. |
 | PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
@@ -145,33 +145,35 @@ development Mac. [Other hosts](docs/roadmap/ACCEPTANCE.md#test-workflow) stay op
 Reduce the elapsed time of a required full run with reuse disabled. Start on
 the development Mac. Keep platform conclusions separate and follow the
 [long-run protocol](docs/development/LONG_RUNS.md). Store raw logs privately.
+The [baseline and first retained change](benchmarks/TEST_SUITE_RUNTIME.md)
+cover the development Mac.
 
-- [ ] Record the revision, environment, commands, selectors and power state.
+- [x] Record the revision, environment, commands, selectors and power state.
   Time portable, JavaFX with AppKit, fallback and GPU smoke individually
   during one full baseline in workflow order. Record total elapsed time
   and distinguish clean builds from warm repeats.
-- [ ] Break down wall time by compilation, native build, isolated copy,
+- [x] Break down wall time by compilation, native build, isolated copy,
   JVM and toolkit startup, test execution and teardown. Rank costly classes
   using Surefire reports alongside elapsed times. Record passes, failures
   and skips per suite. Exclude skipped tests from coverage claims.
-- [ ] Select the largest measured cost. Define the affected classes or
+- [x] Select the largest measured cost. Define the affected classes or
   smallest representative subset and the timing metric before testing.
   Try one change at a time, such as reducing repeated
   fixture setup or scheduling independent CPU tests concurrently. Preserve
   JavaFX lifecycle isolation and avoid concurrent desktop or GPU contention.
-- [ ] Run at least five pairs on that subset, alternating which version runs
+- [x] Run at least five pairs on that subset, alternating which version runs
   first. For each pair subtract candidate time from control time. Require
   the median paired saving to exceed the range (maximum minus minimum) of
   the subset's control times from those same pairs. Report selectors, paired
   savings, median, range, peak memory and failures. Check for order dependence
   and flaky tests.
-- [ ] For the finalist, time one full validation after CLEAN under baseline
+- [x] For the finalist, time one full validation after CLEAN under baseline
   conditions. Use the required validation run for this comparison. Compare
   total and per-suite times, test identities, assertions, reference frames,
   skips and platform coverage. Investigate apparent slowdowns before retaining
   a change. A confirmed regression blocks retention. A measurable full-suite
   speedup is optional for an individual change.
-- [ ] Record a retain, reject or inconclusive decision with sanitized results
+- [x] Record a retain, reject or inconclusive decision with sanitized results
   in the [benchmark index](benchmarks/README.md) and linked report. Retain
   only reproducible improvements meeting the subset threshold without
   coverage loss, new instability or resource budget violations.

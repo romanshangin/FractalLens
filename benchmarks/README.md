@@ -93,6 +93,7 @@ no measurements. [Policy](../docs/platform/MACOS_RUN.md#javafx-startup-and-prism
 | Explore Julia Parameters latency on M3 Pro Retina: warm drag input → published frame 12–21 ms median (26–32 ms p95), frames every 10–17 ms; first frame after opening ~170 ms (kernel creation ~100 ms); click/drag arrival 7–10 s limited by pacing; per frame at 3360x2000 GPU dispatch 6.5 ms, CPU bright-point filter 3.6 ms, readback + copy + Prism paint ~4 ms; follow-up GPU bright-point pass retained (bit-exact; 3360x2000 frame 12.4 → 6.6 ms, one 120 Hz pulse; first frame after opening slower); direct GPU presentation inconclusive, not prototyped | [Results](JULIA_EXPLORER_LATENCY_RESULTS.md) | [Summary](JULIA_EXPLORER_LATENCY_SUMMARY.csv) |
 | Concurrent CPU views on M3 Pro met all latency, worker and memory limits | [COMPARE-CHECK](COMPARISON_CHECK_RESULTS.md) | Paired p95, resource measurements and resize samples |
 | Comparison mode budget on M3 Pro: two unmodified views run up to 24 calculation threads against 13 for one and complete 1.2–1.9x slower; limits set before implementation | [Results and limits](COMPARISON_BUDGET.md#results-on-the-development-mac) | Selected numerical tables in report |
+| Test suite baseline of 606.6 s on M3 Pro. Faster setup glides in four JavaFX test methods save a median 24.86 s on their 13 cases (control range 1.01 s). Retained after one full validation of 579.3 s without a regression. Full-run speedup unconfirmed | [Results](TEST_SUITE_RUNTIME.md) | Selected numerical tables in report |
 | Vulkan host-visible buffer consolidation (maintenance): GPU output unchanged against the CPU reference; three alternating A/B pairs on M3 Pro (battery power) show no detected steady-state or first-frame latency regression for the Mandelbrot, resident, Julia preview and palette kernels (deltas in both directions, within pair-to-pair spread); the first resident allocation in a JVM is about 1.6 ms slower (3.57 → 5.18 ms median, all three pairs); no speedup claimed | [Validation](VULKAN_HOST_BUFFER_VALIDATION.md) | Selected numerical table in report |
 
 Selected campaigns contain retained summaries/provenance only; omitted-input
@@ -113,7 +114,7 @@ incomplete platform gates remain recorded.
 
 ## Retained file inventory
 
-The inventory lists the 139 selected evidence/protocol files, excluding this index. No
+The inventory lists the 140 selected evidence/protocol files, excluding this index. No
 raw log file is included.
 
 - [AA_MEMORY_VALIDATION.md](AA_MEMORY_VALIDATION.md)
@@ -167,6 +168,7 @@ raw log file is included.
 - [RETAINED_SNAPSHOT_PREPARATION_SAMPLES.csv](RETAINED_SNAPSHOT_PREPARATION_SAMPLES.csv)
 - [SERIES_APPROXIMATION_RESULTS.md](SERIES_APPROXIMATION_RESULTS.md)
 - [SPACE_SWITCH_VALIDATION.md](SPACE_SWITCH_VALIDATION.md)
+- [TEST_SUITE_RUNTIME.md](TEST_SUITE_RUNTIME.md)
 - [UNCERTAIN_DEEP_ESCAPES_RESULTS.md](UNCERTAIN_DEEP_ESCAPES_RESULTS.md)
 - [VALIDITY_MASK_OPTIMIZATION.md](VALIDITY_MASK_OPTIMIZATION.md)
 - [VIEWPORT_PRECISION_RESULTS.md](VIEWPORT_PRECISION_RESULTS.md)
