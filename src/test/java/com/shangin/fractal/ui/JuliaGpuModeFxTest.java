@@ -3312,6 +3312,18 @@ class JuliaGpuModeFxTest {
         map.fireEvent(pointer(map, MouseEvent.MOUSE_RELEASED, x, y, false));
     }
 
+    /**
+     * Shortens a click's glide where the settled point only sets up the state under test. The default
+     * pacing and every speed preset are covered by the tests that follow the marker.
+     */
+    private static void speedUpClicks(JuliaExplorer explorer) throws Exception {
+        fx(() -> {
+            var choice = (ChoiceBox<?>) explorer.getScene().lookup("#julia-click-speed");
+            choice.getSelectionModel().select(choice.getItems().indexOf(JuliaClickSpeed.VERY_FAST));
+            return null;
+        });
+    }
+
     private static JuliaExplorer openExplorer(MainWindow window) throws Exception {
         return fx(() -> {
             window.item("Render", JuliaExplorer.TITLE).fire();
@@ -3522,6 +3534,7 @@ class JuliaGpuModeFxTest {
             awaitExactFrame(window);
             var initial = fx(window.view::sceneSnapshot);
             var map = openExplorer(window);
+            speedUpClicks(map);
             var target = JuliaExplorer.point(143, 90);
             var gate = settleWithGatedExactFrame(window, map, drag, 143, 90);
             int gpuCalls = window.runtime.calls();
@@ -4075,6 +4088,7 @@ class JuliaGpuModeFxTest {
     void mapKeepsDraftAndContinuesOnCpu(String cause) throws Exception {
         try (var window = new MainWindow()) {
             var map = openExplorer(window);
+            speedUpClicks(map);
             awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.showsJuliaGpuFrame()));
             var initial = fx(window.view::sceneSnapshot);
             var errors = new AtomicReference<Throwable>();
@@ -4119,6 +4133,7 @@ class JuliaGpuModeFxTest {
     void ownedMapSurvivesFocusClicksAndPause(boolean dark) throws Exception {
         try (var window = new MainWindow()) {
             var map = openExplorer(window);
+            speedUpClicks(map);
             awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && map.isFocused() && mapVisible(map)));
             fx(() -> {
                 map.getScene().getPreferences().setColorScheme(dark ? ColorScheme.DARK : ColorScheme.LIGHT);
@@ -4486,6 +4501,7 @@ class JuliaGpuModeFxTest {
                 return javafx.stage.Window.getWindows().stream().filter(JuliaExplorer.class::isInstance)
                         .map(JuliaExplorer.class::cast).findFirst().orElseThrow();
             });
+            speedUpClicks(map);
             awaitCondition(() -> fx(() -> window.view.isLatencyIdle() && window.view.canExportPng()));
             var root = fx(() -> map.map());
             var marker = fx(() -> (javafx.scene.shape.Circle) root.getChildrenUnmodifiable().get(1));

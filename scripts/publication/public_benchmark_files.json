@@ -58,6 +58,7 @@
   "benchmarks/SPARE_FRAME_STORAGE_RESULTS.md",
   "benchmarks/STAGE_A_RETENTION_VALIDATION.md",
   "benchmarks/STAGE_B_PERSISTENCE_VALIDATION.md",
+  "benchmarks/TEST_SUITE_RUNTIME.md",
   "benchmarks/TIMING_GATE_V2.md",
   "benchmarks/UNCERTAIN_DEEP_ESCAPES_RESULTS.md",
   "benchmarks/VALIDITY_MASK_OPTIMIZATION.md",
