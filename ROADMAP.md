@@ -54,7 +54,8 @@ open. Release CI and packaging apply to the reviewed release candidate.
   M5 also requires a documented decision with evidence for each
   [test turnaround task](#test-turnaround) (TEST-WORKFLOW, TEST-PERFORMANCE
   and TEST-CACHE). Record acceptance or explain rejection or deferral.
-  TEST-WORKFLOW is [accepted](docs/roadmap/COMPLETED.md#review-workflow-on-macos).
+  [TEST-WORKFLOW](docs/roadmap/COMPLETED.md#review-workflow-on-macos) and
+  [TEST-PERFORMANCE](docs/roadmap/COMPLETED.md#test-suite-runtime-on-macos) are accepted.
   An unresolved task keeps M5 open.
 - [ ] **M6.** Pass the [3D foundation checks](docs/roadmap/BACKLOG.md#62-3d-fractals)
   with CPU reference scenes, camera round trips, cancellation, latency and
@@ -81,8 +82,7 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| TEST-PERFORMANCE | M5 | High | In progress | - | [Suite runtime](#test-performance) — collect three comparable full runs per version to assess the retained change. |
-| TEST-CACHE | M5 | High | Planned | TEST-PERFORMANCE | [Evidence reuse](#test-cache) — assess remaining duplicate runs before changing cache rules. |
+| TEST-CACHE | M5 | High | Planned | - | [Evidence reuse](#test-cache) — assess remaining duplicate runs before changing cache rules. |
 | FRACTALS-2D | M4 | Later | In progress | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — evaluate Lyapunov, IFS and L-systems separately. |
 | PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
 | FRACTALS-3D | M6 | Later | Planned | - | [3D families](docs/roadmap/BACKLOG.md#62-3d-fractals) — define the camera and rendering contract before Mandelbulb or Mandelbox. |
@@ -140,52 +140,10 @@ The [review workflow](docs/development/TASK_ORCHESTRATOR.md#post-clean-validatio
 is [accepted](docs/roadmap/COMPLETED.md#review-workflow-on-macos) on the
 development Mac. [Other hosts](docs/roadmap/ACCEPTANCE.md#test-workflow) stay open.
 
-#### TEST-PERFORMANCE
-
-Reduce the elapsed time of a required full run with reuse disabled. Start on
-the development Mac. Keep platform conclusions separate and follow the
-[long-run protocol](docs/development/LONG_RUNS.md). Store raw logs privately.
-The [baseline and first retained change](benchmarks/TEST_SUITE_RUNTIME.md)
-cover the development Mac.
-
-- [x] Record the revision, environment, commands, selectors and power state.
-  Time portable, JavaFX with AppKit, fallback and GPU smoke individually
-  during one full baseline in workflow order. Record total elapsed time
-  and distinguish clean builds from warm repeats.
-- [x] Break down wall time by compilation, native build, isolated copy,
-  JVM and toolkit startup, test execution and teardown. Rank costly classes
-  using Surefire reports alongside elapsed times. Record passes, failures
-  and skips per suite. Exclude skipped tests from coverage claims.
-- [x] Select the largest measured cost. Define the affected classes or
-  smallest representative subset and the timing metric before testing.
-  Try one change at a time, such as reducing repeated
-  fixture setup or scheduling independent CPU tests concurrently. Preserve
-  JavaFX lifecycle isolation and avoid concurrent desktop or GPU contention.
-- [x] Run at least five pairs on that subset, alternating which version runs
-  first. For each pair subtract candidate time from control time. Require
-  the median paired saving to exceed the range (maximum minus minimum) of
-  the subset's control times from those same pairs. Report selectors, paired
-  savings, median, range, peak memory and failures. Check for order dependence
-  and flaky tests.
-- [x] For the finalist, time one full validation after CLEAN under baseline
-  conditions. Use the required validation run for this comparison. Compare
-  total and per-suite times, test identities, assertions, reference frames,
-  skips and platform coverage. Investigate apparent slowdowns before retaining
-  a change. A confirmed regression blocks retention. A measurable full-suite
-  speedup is optional for an individual change.
-- [x] Record a retain, reject or inconclusive decision with sanitized results
-  in the [benchmark index](benchmarks/README.md) and linked report. Retain
-  only reproducible improvements meeting the subset threshold without
-  coverage loss, new instability or resource budget violations.
-- [ ] Assess retained changes together using measured full runs. For each
-  suite and the total workflow separately, compare median times before and
-  after the combined changes using at least three comparable runs per version.
-  Required runs from other tasks may contribute timing data if workload,
-  environment and build state match and unrelated changes do not affect
-  timing. Record the revisions and exclusions. Mark the aggregate speedup
-  unconfirmed if data are insufficient or the saving does not exceed the
-  larger of the two observed ranges. Never add up isolated class savings
-  to claim a full-run improvement.
+A full run on the development Mac takes a median
+[580.1 s instead of 606.6 s](docs/roadmap/COMPLETED.md#test-suite-runtime-on-macos).
+[Other hosts](docs/roadmap/ACCEPTANCE.md#test-performance) are not measured and
+[further suite optimizations](docs/roadmap/BACKLOG.md#test-suite-runtime) are deferred.
 
 #### TEST-CACHE
 
@@ -194,8 +152,8 @@ inputs are demonstrably unchanged. Keep full candidate identity for review,
 verification, resume guards and delivery. Scope reuse to the existing evidence
 store and preserve the original execution record.
 
-- [ ] Use the revised workflow and timing results to quantify remaining
-  repeated runs with unchanged inputs. Record expected savings and the cost
+- [ ] Use the revised workflow and [timing results](benchmarks/TEST_SUITE_RUNTIME.md)
+  to quantify remaining repeated runs with unchanged inputs. Record expected savings and the cost
   of maintaining dependency rules. If the benefit is insufficient, document
   the decision and keep exact candidate matching. The remaining checks apply
   only if cross-revision reuse proceeds.

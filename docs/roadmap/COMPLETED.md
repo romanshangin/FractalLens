@@ -1731,6 +1731,71 @@ PASS, the full-suite component for zero repairs stays at 599 s. For two repairs
 it goes from 1,797 s to 599 s. This excludes focused checks and overhead.
 These estimates do not establish measured elapsed savings or faster suites.
 
+## Test suite runtime on macOS
+
+**TEST-PERFORMANCE.** Accepted on the development Mac on 2026-12-29. The
+[report](../../benchmarks/TEST_SUITE_RUNTIME.md) holds the method, commands,
+measurements and exclusions. See the [remaining platforms](ACCEPTANCE.md#test-performance).
+
+Goal: reduce the elapsed time of a required full run with reuse disabled.
+
+- [x] Record the revision, environment, commands, selectors and power state.
+  Time portable, JavaFX with AppKit, fallback and GPU smoke individually
+  during one full baseline in workflow order. Record total elapsed time
+  and distinguish clean builds from warm repeats.
+- [x] Break down wall time by compilation, native build, isolated copy,
+  JVM and toolkit startup, test execution and teardown. Rank costly classes
+  using Surefire reports alongside elapsed times. Record passes, failures
+  and skips per suite. Exclude skipped tests from coverage claims.
+- [x] Select the largest measured cost. Define the affected classes or
+  smallest representative subset and the timing metric before testing.
+  Try one change at a time, such as reducing repeated
+  fixture setup or scheduling independent CPU tests concurrently. Preserve
+  JavaFX lifecycle isolation and avoid concurrent desktop or GPU contention.
+- [x] Run at least five pairs on that subset, alternating which version runs
+  first. For each pair subtract candidate time from control time. Require
+  the median paired saving to exceed the range (maximum minus minimum) of
+  the subset's control times from those same pairs. Report selectors, paired
+  savings, median, range, peak memory and failures. Check for order dependence
+  and flaky tests.
+- [x] For the finalist, time one full validation after CLEAN under baseline
+  conditions. Use the required validation run for this comparison. Compare
+  total and per-suite times, test identities, assertions, reference frames,
+  skips and platform coverage. Investigate apparent slowdowns before retaining
+  a change. A confirmed regression blocks retention. A measurable full-suite
+  speedup is optional for an individual change.
+- [x] Record a retain, reject or inconclusive decision with sanitized results
+  in the [benchmark index](../../benchmarks/README.md) and linked report. Retain
+  only reproducible improvements meeting the subset threshold without
+  coverage loss, new instability or resource budget violations.
+- [x] Assess retained changes together using measured full runs. For each
+  suite and the total workflow separately, compare median times before and
+  after the combined changes using at least three comparable runs per version.
+  Required runs from other tasks may contribute timing data if workload,
+  environment and build state match and unrelated changes do not affect
+  timing. Record the revisions and exclusions. Mark the aggregate speedup
+  unconfirmed if data are insufficient or the saving does not exceed the
+  larger of the two observed ranges. Never add up isolated class savings
+  to claim a full-run improvement.
+
+**Result.** Three full runs per version, `cf7aec9` before and `90c8efb` after
+the change to four test methods in `JuliaGpuModeFxTest`:
+
+| Suite | Median before | Median after | Saving | Larger range | Speedup |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Portable | 44.9 s | 44.7 s | 0.1 s | 1.7 s | Unconfirmed |
+| JavaFX with AppKit | 500.8 s | 476.6 s | 24.2 s | 5.1 s | Confirmed |
+| JavaFX fallback | 47.9 s | 47.5 s | 0.4 s | 2.4 s | Unconfirmed |
+| GPU smoke | 11.8 s | 11.4 s | 0.4 s | 0.6 s | Unconfirmed |
+| Total | 606.6 s | 580.1 s | 26.5 s | 4.5 s | Confirmed |
+
+Savings come from unrounded times. All runs passed with the same test and skip
+counts.
+
+**Decision.** Keep the change. It shortens a full run by about 4%. The JavaFX
+suite still takes most of the time. [Further candidates](BACKLOG.md#test-suite-runtime)
+are deferred and do not block TEST-CACHE.
+
 ## Codebase maintenance
 
 - [x] Share input rules between AppKit and JavaFX. Start with Julia parameter

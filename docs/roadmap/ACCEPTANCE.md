@@ -15,6 +15,15 @@ These checks need other hosts and do not block TEST-CACHE.
 - [ ] **Host without a Vulkan device.** Confirm that a GPU change pauses for
   external results without consuming a repair round.
 
+## TEST-PERFORMANCE
+
+Accepted on the [development Mac](COMPLETED.md#test-suite-runtime-on-macos).
+These checks need other hosts and do not block TEST-CACHE.
+
+- [ ] **Windows and Linux.** Time at least three comparable full runs of
+  `cf7aec9` and `90c8efb` with the suites available on that host. Report each
+  platform separately under the [same threshold](../../benchmarks/TEST_SUITE_RUNTIME.md#combined-assessment).
+
 ## Comparison view pausing
 
 [Independent views](COMPLETED.md#independent-views-on-macos), accepted on the

@@ -61,3 +61,11 @@ implementation; do not assume existing escape-time, deep-zoom or cache rules app
 - [ ] **Deferred:** MP4 on Windows through Media Foundation; an optional
   user-installed `ffmpeg` for Linux and WebM; APNG; Histogram coloring with normalization frozen across the
   video.
+
+## Test suite runtime
+
+- [ ] **Deferred:** avoid comparing each decoded frame with every other
+  reference frame in `JuliaEditorIntegrationFxTest`. One profiling run
+  attributed about 12 s of its 41 s to this step. Keep the check that
+  detects swapped or repeated frames. Measure at least five alternating pairs
+  under the [recorded method](../../benchmarks/TEST_SUITE_RUNTIME.md#paired-comparison).
