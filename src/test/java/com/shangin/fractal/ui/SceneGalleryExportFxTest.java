@@ -9,6 +9,7 @@ import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
@@ -28,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Places opened from the gallery export through the application's own PNG export path. */
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
+@Tag("parallel-desktop")
 class SceneGalleryExportFxTest {
     private static final int WIDTH = 160;
     private static final int HEIGHT = 100;

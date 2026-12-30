@@ -142,17 +142,19 @@ Review the resulting diff for scope, accidental formatting churn, debug logging,
 temporary benchmark code, generated files, commented-out code, stale TODOs, and
 unrelated dependency changes.
 
-For orchestrated tasks, run automated self-validation through the supplied
-`scripts/orchestration/check.ts` context so execution evidence is retained. Reuse a sufficient
-current PASS under the `AGENTS.md` evidence rules; do not rerun it merely for
-confidence. Required checks must cover the final candidate. Any later candidate
-edit invalidates earlier evidence, including edits to tests or documentation.
+Run automated self-validation through `scripts/orchestration/check.ts` so execution
+evidence is retained for later stages: with the supplied context in orchestrated
+tasks, without `--context` in a separate session. Reuse a sufficient current PASS
+under the `AGENTS.md` evidence rules; do not rerun it merely for confidence. The
+runner decides whether an earlier PASS still applies after an edit.
 Report reused and freshly executed checks separately.
 
 Implementation-time checks are developer self-validation. Run the tests and
 checks required to establish that the implementation is ready for independent
-review, using the focused selection table in `AGENTS.md` on every round.
-Compile affected code and run the selected regression and subsystem checks.
+review, using the focused selection table in `AGENTS.md`. Compile affected code
+and run the selected regression and subsystem checks. In a repair round select
+them from the files changed since the reviewed revision and repeat every check
+that failed. Do not repeat checks of unaffected areas.
 Reserve full suites and their direct equivalents for after CLEAN. Do not defer basic regression-test development
 or immediately relevant checks until independent verification.
 

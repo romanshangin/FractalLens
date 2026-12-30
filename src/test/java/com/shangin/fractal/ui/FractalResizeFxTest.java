@@ -29,6 +29,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -42,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Opt-in integration checks: mvn -Dfractal.fx.tests=true -Dtest=FractalResizeFxTest test */
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
+@Tag("parallel-desktop")
 class FractalResizeFxTest {
     @org.junit.jupiter.api.io.TempDir
     java.nio.file.Path temporaryDirectory;

@@ -26,6 +26,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -56,6 +57,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** UX-16 acceptance: displayed estimates, live progress and recovery from a really full volume. */
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
+@Tag("parallel-desktop")
 class JuliaExportEstimateFxTest {
     private static final long FILE_ALLOWANCE = 2 * 1024 * 1024;
     private static final Pattern FRAMES = Pattern.compile("(\\d+) of (\\d+) frames complete");

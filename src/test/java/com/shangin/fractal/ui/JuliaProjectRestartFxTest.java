@@ -12,6 +12,7 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.condition.OS;
@@ -29,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Exercise implicit exit with the real application lifecycle and isolated session data. */
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
+@Tag("parallel-desktop")
 public class JuliaProjectRestartFxTest {
     @Test void closingTheLastWindowPublishesTheDraftBeforeRestart(@TempDir Path home) throws Exception {
         launch(JuliaProjectRestartFxTest.class, home, 30, "write");

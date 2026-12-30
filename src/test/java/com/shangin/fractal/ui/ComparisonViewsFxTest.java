@@ -29,6 +29,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
@@ -55,6 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Opt-in integration checks of two independent or linked views in the main window. */
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
+@Tag("parallel-desktop")
 class ComparisonViewsFxTest {
     /** Every pixel stays inside the set, so the frame cannot finish before the test cancels it. */
     private static final FractalScene ENDLESS = FractalScene.create(FractalPreset.JULIA, PalettePreset.ICE)
@@ -1499,6 +1501,7 @@ class ComparisonViewsFxTest {
     }
 
     @Test
+    @Tag("exclusive-desktop")
     void aCancelledExportKeepsTheViewChosenMeanwhile() throws Exception {
         FractalView left = views().getFirst();
         FractalView right = open();

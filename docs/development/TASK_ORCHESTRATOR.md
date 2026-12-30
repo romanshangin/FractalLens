@@ -230,15 +230,19 @@ v1 does not classify risk or decide whether verification is required.
 Manual sessions and both executors use the [selection table](../../AGENTS.md#targeted-tests).
 Keep the controller under [temporary sleep inhibition](LONG_RUNS.md) for long runs.
 
-1. Compile and run focused checks on each revision. Report why they were
+1. Compile and run focused checks. After a repair select them from the files
+   changed since the reviewed revision and repeat every check that failed.
+   Report why they were
    selected, commands, separate fresh and cached results, skips and pending
    checks. Use explicit affected JavaFX classes in normal and fallback mode.
-   Run the desktop wrapper directly outside sandboxes. A direct run counts
-   even without a registry record. Known task failures block handoff.
-2. Independently review the complete revision. For FINDINGS, fix, repeat
-   focused checks and obtain a new review. Reserve full suites for CLEAN.
+   Run the desktop wrapper directly outside sandboxes. It records its own
+   result in the [shared store](#sessions-without-the-orchestrator); a direct run
+   counts even without a registry record. Known task failures block handoff.
+2. Independently review the complete revision. For FINDINGS, fix, run the
+   focused checks of the repair and obtain a new review. Reserve full suites for CLEAN.
 3. On CLEAN, run or substantiate all applicable full checks on that identity.
-   For manual work run the commands in AGENTS.md during independent verification,
+   For manual work run the checks that `check.ts --status` lists as missing during
+   independent verification,
    or collect them separately before requesting delivery if VERIFY is explicitly
    skipped. Keep commands, results, coverage, environment and identity together.
    Never use a focused selector as evidence of a full run.
@@ -273,6 +277,48 @@ Keep the controller under [temporary sleep inhibition](LONG_RUNS.md) for long ru
    integrity without executing more checks. Keep required CI on the reviewed commit.
 
 ## Automated check evidence and reuse
+
+### Sessions without the orchestrator
+
+Without `--context`, `check.ts` keeps its registry and logs in
+`fractallens-checks` inside the Git directory of the current checkout. Every
+session in that checkout shares them, whichever stage it runs. Git never tracks
+this directory, and a linked worktree has its own.
+
+```sh
+node scripts/orchestration/check.ts --status
+node scripts/orchestration/check.ts --check portable-suite
+node scripts/orchestration/check.ts -- ./mvnw --batch-mode --no-transfer-progress -Dtest=SceneHistoryTest test
+scripts/ci/run-fx-tests MainMenuBarFxTest
+```
+
+`--status` runs and writes nothing. It prints the candidate identity, each check
+that `requiredChecks` selects as `PASS`, `MISSING`, `NOT REUSABLE`, `COVERAGE GAP`
+or its failed result, and the other current results. It exits with 1 unless every
+required check shows `PASS`. `NOT REUSABLE` marks a PASS recorded with
+`--no-reuse`: verification repeats that check, and delivery accepts it only from
+the report of that verification. Path
+rules have the limits described in [the validation sequence](#post-clean-validation).
+For a missing check it says why no result applies.
+`--base` replaces the default, `main` or, without a local `main`, `origin/main`. `--check` defaults to `focused`.
+
+Entries have the stage `STANDALONE`. The CLEAN gate for full suites applies by
+rule here, not by code. The runner prints the log path at the start, shows errors
+and the end of the log after a failure and returns the exit code of the command.
+`run-fx-tests` hands itself over to the runner when Node.js 24 or later and one
+of these bases are available and otherwise runs directly without a record. The variable
+`FRACTALLENS_CHECK_ACTIVE` marks commands that the runner started.
+
+Coverage runs (`-Dfractal.coverage` or `-Pcoverage`) are recorded but always executed, because
+they add to `target/jacoco.exec`.
+
+The store keeps the latest 100 results. One check runs at a time per checkout. A
+lock left by an interrupted session is taken over once the recorded runner and
+its supervisor have ended. `--status` ignores such a lock and leaves it in place.
+The Codex workspace sandbox cannot write the Git directory, so run these commands
+with escalation there.
+
+### Orchestrated checks
 
 Each stage receives a private `check-context.json` path and a compact summary of
 current automated execution evidence. Run developer self-validation and missing
@@ -335,22 +381,36 @@ Harness checks identity before/after execution, captures exit/stdout/stderr and
 atomically appends private `evidence/checks.json`. Fields: `checkId`, `candidate`,
 `checkDefinitionHash`, argument-array `command`, `environment`, original `stage`,
 UTC `timestamp`, `result`, `exitCode`, `reusable`, `summary`, relative `log`,
-`logHash`. Logs stay private/out of prompts. Maven totals retain skips; Node uses
+`logHash`; Maven tests and the JavaFX wrapper add `applicationInputs`. Logs stay private/out of prompts. Maven totals retain skips; Node uses
 outer reporter totals, not nested diagnostics. Other commands need log coverage
 inspection. Exit zero with skips does not pass skipped tests.
 
 Identical calls return `CACHED PASS` without execution only for the latest matching
-reusable PASS, intact log and unchanged candidate/definition/environment. Only
-execution creates records; cache hits retain stage/time. Base/merge-base/content
-(tracked or nonignored)/executable-definition changes invalidate reuse; staging/
-committing identical content and ignored outputs do not. Old records remain for
+reusable PASS, intact log and unchanged definition/environment. The files must
+match as follows:
+
+- Maven runs limited to `clean`, `compile`, `test-compile` and `test`, and
+  `scripts/ci/run-fx-tests`: the same `applicationInputs`. This hash covers path,
+  mode and content of every tracked or nonignored untracked file, whether or not
+  it differs from the base. Only `*.md` files outside `src/` and `.mvn/` are left
+  out. Edits to them and a moved base therefore keep the result. The portable
+  `BuildInputsTest` fails if a build or test source names a Markdown file or if
+  those two directories contain one.
+- Every other check: the exact candidate, because publication, roadmap and
+  orchestrator tests read documentation.
+
+This selects check results only. A documentation edit still changes the candidate
+identity, so review, verification and delivery handoffs become stale as before.
+Only execution creates records; cache hits retain stage/time. Staging/
+committing identical content and ignored outputs keep every result. Old records remain for
 diagnosis, not current evidence. Later same-key failure supersedes PASS;
 FAIL/INCOMPLETE never skip execution.
 
 Strict environment hash: OS/release, architecture, Node version/path, `java -version`
 output of the JDK the Maven Wrapper selects (`JAVA_HOME`, else `java` on `PATH`,
 probed outside the repository), `.mvn/wrapper/maven-wrapper.properties` (the pinned
-Maven version), executable bytes, PATH/PATHEXT, JAVA/JDK/MAVEN/MVN, CLASSPATH, NODE,
+Maven version), executable bytes, the resolved locations of the tools that checks take
+from `PATH` (not `PATH` itself, which agent applications extend), PATHEXT, JAVA/JDK/MAVEN/MVN, CLASSPATH, NODE,
 LD/DYLD, locale, timezone/display identifiers. Values/raw probe output stay inside
 a private digest. Computing it never executes candidate files: the orchestrator
 reads evidence before every stage, including read-only REVIEW, with its own
@@ -387,7 +447,7 @@ instead of the entry.
 
 The stages keep distinct responsibilities:
 
-- IMPLEMENT/IMPLEMENT_FIXES: compile and focused regression/subsystem checks only. Later edits, including docs/tests, invalidate evidence.
+- IMPLEMENT/IMPLEMENT_FIXES: compile and focused regression/subsystem checks only; after a failure only those affected by the repair, plus the failed ones.
 - REVIEW: inspect code/tests/shared evidence; do not repeat valid PASS for confidence.
   Read-only diagnostics for concrete suspected findings are allowed; report them.
   REVIEW cannot write harness records.

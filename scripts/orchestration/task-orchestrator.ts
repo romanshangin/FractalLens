@@ -102,48 +102,50 @@ export function prepareBase(repository: string, baseRef: string): {
   } };
 }
 
-export function computeCandidateIdentity(repository: string, base = 'origin/main'): CandidateIdentity {
-  const git = (...args: string[]): Buffer => {
+function candidateGit(repository: string): (...args: string[]) => Buffer {
+  return (...args) => {
     const result = spawnSync('git', ['--no-optional-locks', ...args], { cwd: repository, maxBuffer: 64 * 1024 * 1024 });
     if (result.error || result.status !== 0) throw new Error('Cannot establish Git candidate state');
     return result.stdout;
   };
-  const baseRevision = git('rev-parse', '--verify', '--end-of-options', `${base}^{commit}`).toString().trim();
-  const mergeBase = git('merge-base', baseRevision, 'HEAD').toString().trim();
-  const decodePaths = (bytes: Buffer): string => {
-    const decoded = bytes.toString('utf8');
-    if (!Buffer.from(decoded).equals(bytes)) throw new Error('Non-UTF-8 candidate paths are unsupported');
-    return decoded;
-  };
+}
+
+function decodePaths(bytes: Buffer): string[] {
+  const decoded = bytes.toString('utf8');
+  if (!Buffer.from(decoded).equals(bytes)) throw new Error('Non-UTF-8 candidate paths are unsupported');
+  return decoded.split('\0').filter(Boolean);
+}
+
+// Files of the checkout and a canonical line per path: its mode and content hash.
+function inspectCheckout(repository: string): {
+  tracked: string[]; untracked: string[]; record: (path: string) => string | undefined;
+} {
+  const git = candidateGit(repository);
   const tracked = new Map<string, string>();
-  if (decodePaths(git('ls-files', '-v', '-z')).split('\0').some(entry => /^[a-zS] /.test(entry))) {
+  if (decodePaths(git('ls-files', '-v', '-z')).some(entry => /^[a-zS] /.test(entry))) {
     throw new Error('Assume-unchanged and skip-worktree paths are unsupported candidates');
   }
-  const stageEntries = decodePaths(git('ls-files', '--stage', '-z')).split('\0').filter(Boolean);
+  const stageEntries = decodePaths(git('ls-files', '--stage', '-z'));
   for (const entry of stageEntries) {
     const separator = entry.indexOf('\t');
     const [mode, , stage] = entry.slice(0, separator).split(' ');
     if (stage !== '0' || mode === '160000') throw new Error('Unmerged paths and submodules are unsupported candidates');
     tracked.set(entry.slice(separator + 1), mode);
   }
-  const changedTrackedPaths = decodePaths(git('diff', '--no-renames', '--name-only', '-z', baseRevision)).split('\0').filter(Boolean);
-  const paths = new Set([...changedTrackedPaths, ...decodePaths(git('ls-files', '--others', '--exclude-standard', '-z')).split('\0').filter(Boolean)]);
+  const untracked = decodePaths(git('ls-files', '--others', '--exclude-standard', '-z'));
   const fileMode = spawnSync('git', ['config', '--bool', '--get', 'core.filemode'], { cwd: repository, encoding: 'utf8' });
   if (fileMode.error || (fileMode.status !== 0 && fileMode.status !== 1)) throw new Error('Cannot establish Git file-mode policy');
   const observeExecutable = fileMode.stdout.trim() !== 'false';
   const symlinkPolicy = spawnSync('git', ['config', '--bool', '--get', 'core.symlinks'], { cwd: repository, encoding: 'utf8' });
   if (symlinkPolicy.error || (symlinkPolicy.status !== 0 && symlinkPolicy.status !== 1)) throw new Error('Cannot establish Git symlink policy');
   const root = realpathSync(repository);
-  const hash = createHash('sha256').update('fractallens-working-tree-v2\n');
-  for (const path of [...paths].sort()) {
+  // One line per path; undefined for a path that is absent from the checkout.
+  const record = (path: string): string | undefined => {
     const file = join(root, path);
     let stat;
     try { stat = lstatSync(file); }
     catch (error) {
-      if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) {
-        hash.update(JSON.stringify([path, 'deleted']) + '\n');
-        continue;
-      }
+      if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return undefined;
       throw error;
     }
     const parent = relative(root, realpathSync(dirname(file)));
@@ -154,9 +156,38 @@ export function computeCandidateIdentity(repository: string, base = 'origin/main
     const mode = stat.isSymbolicLink() || (symlinkPolicy.stdout.trim() === 'false' && tracked.get(path) === '120000') ? '120000'
       : observeExecutable ? (stat.mode & 0o111 ? '100755' : '100644') : tracked.get(path) ?? '100644';
     const bytes = stat.isSymbolicLink() ? readlinkSync(file, { encoding: 'buffer' }) : readFileSync(file);
-    hash.update(JSON.stringify([path, mode, createHash('sha256').update(bytes).digest('hex')]) + '\n');
+    return JSON.stringify([path, mode, createHash('sha256').update(bytes).digest('hex')]) + '\n';
+  };
+  return { tracked: [...tracked.keys()], untracked, record };
+}
+
+export function computeCandidateIdentity(repository: string, base = 'origin/main'): CandidateIdentity {
+  const git = candidateGit(repository);
+  const baseRevision = git('rev-parse', '--verify', '--end-of-options', `${base}^{commit}`).toString().trim();
+  const mergeBase = git('merge-base', baseRevision, 'HEAD').toString().trim();
+  const { untracked, record } = inspectCheckout(repository);
+  const changed = decodePaths(git('diff', '--no-renames', '--name-only', '-z', baseRevision));
+  const hash = createHash('sha256').update('fractallens-working-tree-v2\n');
+  for (const path of [...new Set([...changed, ...untracked])].sort()) {
+    hash.update(record(path) ?? JSON.stringify([path, 'deleted']) + '\n');
   }
   return Object.freeze({ baseRevision, mergeBase, contentId: `sha256:${hash.digest('hex')}` });
+}
+
+// Markdown that neither builds nor application tests read. Inside src/ and .mvn/ it is an input,
+// because BuildInputsTest rejects it there.
+const isDocumentation = (path: string): boolean => /\.md$/i.test(path) && !/^(src|\.mvn)\//.test(path);
+
+// Identifies what application builds and tests can read, whatever the base: every file of the
+// checkout except documentation. BuildInputsTest checks that they read none.
+// It only selects reusable check results and never replaces the candidate identity.
+export function computeApplicationInputs(repository: string): string {
+  const { tracked, untracked, record } = inspectCheckout(repository);
+  const hash = createHash('sha256').update('fractallens-application-inputs-v1\n');
+  for (const path of [...new Set([...tracked, ...untracked])].filter(path => !isDocumentation(path)).sort()) {
+    hash.update(record(path) ?? '');
+  }
+  return `sha256:${hash.digest('hex')}`;
 }
 
 function sameCandidate(a: CandidateIdentity | undefined, b: CandidateIdentity): boolean {
@@ -465,7 +496,7 @@ const BUILD_PATH = /^(src\/main\/java\/module-info\.java$|\.mvn\/|pom\.xml$|mvnw
 const FX_RELEVANT_PATH = new RegExp(`^src/|^scripts/macos/|${BUILD_PATH.source}`);
 const FX_FALLBACK_RELEVANT_PATH = new RegExp(`^src/(main|test)/java/com/shangin/fractal/(ui|app)/|^src/main/macos/|^scripts/macos/|${BUILD_PATH.source}`);
 
-function candidatePaths(repository: string, baseRevision: string): string[] {
+export function candidatePaths(repository: string, baseRevision: string): string[] {
   const paths = (...args: string[]): string[] => {
     const result = spawnSync('git', ['--no-optional-locks', ...args], { cwd: repository, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     if (result.error || result.status !== 0) throw new Error('Cannot list candidate paths');
@@ -489,7 +520,7 @@ export function fxSuiteSupported(platform: NodeJS.Platform = process.platform, e
 }
 
 export function requiredChecks(paths: string[], platform: NodeJS.Platform = process.platform): string[] {
-  const executablePaths = paths.filter(path => !/\.md$/i.test(path));
+  const executablePaths = paths.filter(path => !isDocumentation(path));
   const changed = (pattern: RegExp) => executablePaths.some(path => pattern.test(path));
   const checks: string[] = [];
   if (changed(BUILD_PATH) || changed(/^scripts\/(macos\/build-macos-menu|ci\/run-ci-tests(\.ps1)?)$/)) {
@@ -562,7 +593,13 @@ function nodeCoverageGap(summary: string, log: string, platform: NodeJS.Platform
     for (const title of ['CLI resumes a private checkpoint from VERIFY and consumes it after delivery',
       'CLI runs and resumes a Claude Code workflow with the executor saved in its checkpoint',
       'CLI rejects changed source, branch, remote base, locked runs and policy overrides before execution',
-      'CLI consumes a checkpoint when resumed execution fails, without blind retry']) {
+      'CLI consumes a checkpoint when resumed execution fails, without blind retry',
+      'Maven evidence survives Markdown and base changes but no other edit',
+      'Markdown edits during a Maven run keep its result while source edits do not',
+      'sessions without the orchestrator share results in the Git directory',
+      'the shared store recovers from an interrupted session but never from a running one',
+      'simultaneous callers never run checks side by side after an interrupted session',
+      'the shared store keeps a bounded number of results']) {
       allowed.add(title + ' # SKIP Executable fixture uses a POSIX shebang');
     }
     for (const title of ['timeouts stop the whole check process tree before evidence is recorded',
@@ -662,7 +699,8 @@ export function validationGate(repository: string, runDirectory: string, baseRev
         results.push(checkId + (result.cached ? ' CACHED' : ' FRESH'));
         console.log('Validation: ' + checkId + (result.cached ? ' CACHED ' : ' FRESH ') + entry.result + ' ' + consoleText(entry.summary));
       }
-      if (!entry || !sameCandidate(candidate, entry.candidate)) return { status: 'INCOMPLETE', summary: 'Missing current ' + checkId };
+      // runCheck and currentEvidence return only entries that cover this candidate.
+      if (!entry) return { status: 'INCOMPLETE', summary: 'Missing current ' + checkId };
       const summary = checkId + ': ' + entry.summary + ' (' + entry.log + ')';
       if (fxEnvironmentLimit(entry)) {
         unavailable.push(checkId);
@@ -718,7 +756,7 @@ export function stagePrompt(request: Request, repository: string, executor: Exec
       : '',
     `Repair round: ${request.repairRound} of at most ${request.maxRepairRounds}.`,
     request.candidate ? `Orchestrator-computed candidate (do not invent or recompute an alternative ID): ${JSON.stringify(request.candidate)}` : '',
-    request.checkContext && canRunChecks ? `Automated validation runner: ${JSON.stringify(process.execPath)} ${JSON.stringify(join(repository, 'scripts/orchestration/check.ts'))} --context ${JSON.stringify(request.checkContext)} --check <checkId>. Built-ins: ${BUILTIN_CHECK_IDS.join(', ')}. Other automated checks: descriptive ID followed by -- <executable> <arguments>. Use this runner to retain execution evidence except for direct desktop wrapper commands required by AGENTS.md; never write evidence JSON by hand. A matching PASS returns CACHED PASS without execution. Use --fresh for a concrete diagnostic reason; use --no-reuse for changing external, desktop, hardware or benchmark assumptions. Edits after a check invalidate its evidence.` : '',
+    request.checkContext && canRunChecks ? `Automated validation runner: ${JSON.stringify(process.execPath)} ${JSON.stringify(join(repository, 'scripts/orchestration/check.ts'))} --context ${JSON.stringify(request.checkContext)} --check <checkId>. Built-ins: ${BUILTIN_CHECK_IDS.join(', ')}. Other automated checks: descriptive ID followed by -- <executable> <arguments>. Use this runner to retain execution evidence except for direct desktop wrapper commands required by AGENTS.md; never write evidence JSON by hand. A matching PASS returns CACHED PASS without execution. Use --fresh for a concrete diagnostic reason; use --no-reuse for changing external, desktop, hardware or benchmark assumptions. After an edit call the runner again: it reuses Maven and JavaFX results when only Markdown changed and reruns other checks.` : '',
     request.validationSummary ? 'Post-CLEAN controller checks: ' + request.validationSummary : '',
     request.evidence ? `Automated execution evidence for the current candidate and environment (inspect coverage and skips):\n${evidenceSummary(request.evidence)}\nDo not rerun a valid PASS merely for general confidence. State reused versus freshly executed checks. Evidence never substitutes for CLEAN review or authorizes delivery.` : '',
     request.checkContext ? `Full automated check registry: ${join(dirname(dirname(request.checkContext)), 'evidence', 'checks.json')}. The registry and referenced check output logs are shared between roles; other roles' private prompts/execution logs remain out of scope.` : '',
@@ -730,7 +768,7 @@ export function stagePrompt(request: Request, repository: string, executor: Exec
     ROLES[request.stage].sandbox === 'read-only' ? 'Repository access is read-only and escalation is disabled. If required checks need unavailable writes, network or desktop access, report INCOMPLETE; do not broaden permissions or claim a skipped check passed.' : '',
     request.stage === 'VERIFY' ? 'You may create normal build, test, and diagnostic artifacts required by verification. Do not modify candidate source, tests, build configuration, dependencies, documentation, or other validation-relevant content. The orchestrator verifies candidate identity after this stage. Escalation is disabled; report INCOMPLETE if required access is unavailable. Keep artifacts in ignored build directories or outside the repository.' : '',
     request.stage === 'VERIFY' && request.humanEvidence ? `Human verification evidence for this candidate (assess coverage and remaining gaps; this is not an automatic PASS). For each unavailable desktop or GPU suite require the exact candidate, command, platform, GPU and driver where relevant, results and skip details. Summarize accepted external checks in the delivery handoff:\n${request.humanEvidence}` : '',
-    request.stage === 'IMPLEMENT_FIXES' ? 'Fix the task-related findings or failures in the latest handoffs. Preserve the task branch.' : '',
+    request.stage === 'IMPLEMENT_FIXES' ? 'Fix the task-related findings or failures in the latest handoffs. Preserve the task branch. Select focused checks from the files this repair changes and repeat every check that failed; do not repeat checks of unaffected areas.' : '',
     request.stage === 'REVIEW' && request.handoffs.length > 1 ? 'Re-review the complete current diff. Check closure of every previous finding/failure below; historical CLEAN/FAIL reports are evidence, not current acceptance.' : '',
     request.stage === 'REVIEW' || request.stage === 'VERIFY' ? `For CLEAN or PASS, include exactly one fenced delivery-handoff block containing JSON. ${fencedBlockInstruction('delivery-handoff', '{"checks":["<concise command/result/coverage summary>"],"limitations":[]}')}\nDo not include candidate IDs; the orchestrator attaches them after checking repository state. Keep the block under 6000 characters, each array at most 16 strings of at most 512 characters. Full details belong outside this compact block.` : '',
     `After the report, include exactly one fenced stage-summary block for the operator console containing JSON. ${fencedBlockInstruction('stage-summary', SUMMARY_GUIDANCE[request.stage][0])}\nContent: ${SUMMARY_GUIDANCE[request.stage][1]}. Keep it under 6000 characters, each array at most 16 entries, each kind at most 32 and each text at most 512 characters. It is informational and never replaces the status or the required report.`,

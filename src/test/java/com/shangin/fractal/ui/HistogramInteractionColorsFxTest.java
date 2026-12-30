@@ -30,6 +30,7 @@ import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,6 +57,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * last completed frame's histogram, and the completed frame shows only its own mapping.
  */
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
+@Tag("parallel-desktop")
 class HistogramInteractionColorsFxTest {
 
     private static final int WIDTH = 80;

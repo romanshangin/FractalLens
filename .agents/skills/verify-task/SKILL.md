@@ -12,8 +12,10 @@ disable-model-invocation: true
 
 ## Post-CLEAN validation
 
-Require CLEAN on this candidate first. Apply the AGENTS.md selection table,
-including full checks after each repair. Inspect skips and report required
+Require CLEAN on this candidate first. Apply the AGENTS.md selection table to the
+complete candidate, also after a repair. In a separate session start with
+`node scripts/orchestration/check.ts --status` and run only the checks it does not
+list as `PASS`, through the same runner. Inspect skips and report required
 results by command, separating fresh runs from cache hits. On resume recheck
 identity and evidence. Missing required coverage blocks PASS.
 
@@ -110,8 +112,8 @@ Follow the testing rules, subsystem constraints, and acceptance criteria in
   shared registry records and referenced check logs for coverage and skips.
   Run missing checks through the supplied `scripts/orchestration/check.ts` context in an
   orchestrated task. Replace stale, insufficient or suspicious evidence;
-  explain any forced rerun. Standalone verification without harness evidence
-  must execute the required checks.
+  explain any forced rerun. Standalone verification must execute required checks
+  that have no current recorded evidence.
 - For missing checks, start with the nearest targeted tests, then the required
   portable and subsystem-specific checks from `AGENTS.md`.
 - Validate observable output, frame contents, fallback behavior, or visible UI

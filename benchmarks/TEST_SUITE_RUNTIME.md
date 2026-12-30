@@ -240,10 +240,98 @@ cannot come from it, because that suite skips the changed class. These runs
 neither show nor exclude a small difference in JavaFX peak memory. In the
 paired runs the candidate used less.
 
+## Parallel JavaFX classes
+
+Measured on 2026-12-29 on the same Mac with the same tools, external power, Low
+Power Mode off and no recorded thermal warning. The base is `1a432f2`. Its test
+code equals the "after" version above, whose median is the comparison value.
+
+The complete JavaFX suite now has two phases. Every class keeps its own JVM.
+Classes that need a focused window, native menus or the clipboard run one at a
+time. The 22 classes tagged `parallel-desktop` then run in three JVMs. Methods
+tagged `exclusive-desktop` stay in the first phase.
+
+The candidate also stops comparing a decoded video frame with a wrong reference
+once their difference is settled. The assertion in `JuliaEditorIntegrationFxTest`
+is equivalent. [Paired runs](#wrong-frame-comparison) measure its effect.
+
+```shell
+scripts/ci/run-fx-tests --fresh
+```
+
+| Run | First phase, Maven | Second phase, Maven | Command, elapsed | Tests | Skipped |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 107 s | 171 s | 281.0 s | 562 | 8 |
+| 2 | 104 s | 164 s | 271.2 s | 562 | 8 |
+| 3 | 103 s | 166 s | 272.6 s | 562 | 8 |
+
+The median fell from 476.6 s to 272.6 s, by 204.0 s or 43%. The ranges are 5.1 s
+and 9.8 s. All three runs passed, and test and skip counts per class are the
+same in each. The total matches the earlier runs. Individual test names were not
+compared. `JuliaGpuModeFxTest` alone takes 130 s, so more JVMs would gain little.
+
+Limits of this comparison: the earlier runs were not repeated in alternation with
+the new ones. Power and thermal state were checked by hand between runs, not
+sampled. Peak memory was not measured. The machine was in normal desktop use.
+
+### Failures before the final version
+
+- With every class in three JVMs, seven tests failed because windows competed for
+  focus and the clipboard. This led to the first phase.
+- The first complete run with recorded evidence failed one MP4 case of
+  `JuliaEditorIntegrationFxTest`. The test waited to see five completed frames.
+  A probe showed that the whole export takes about 0.4 s and gives the window
+  about two progress updates. A short delay on the JavaFX thread is enough to
+  miss them. The failure itself was not reproduced with the probe. The test now
+  starts the export and edits or cancels in one JavaFX action, as soon as the
+  output is being written. It also passed with 24 busy processes on 12 cores.
+- The next run failed three `MacContextMenuFxTest` cases with "Native menu test
+  window must have desktop focus". The class runs first and alone, so no other
+  test held the focus. It passed when repeated. It needs a desktop where no
+  other application takes the focus, as before.
+
+### Wrong-frame comparison
+
+`JuliaEditorIntegrationFxTest` compares every decoded frame with every other
+reference frame to detect swapped or repeated ones. The control computes the full
+mean error each time. The candidate stops once the error exceeds that of the
+correct frame. Both decide the same. A temporary system property selected the
+version within one build and was removed afterwards.
+
+Measured on 2026-12-29 under the conditions above, with the
+[paired method](#paired-comparison): one unmeasured run per version, then five
+pairs in alternating order. The value is the Surefire class time in seconds.
+
+```shell
+scripts/ci/run-fx-tests --fresh JuliaEditorIntegrationFxTest -Dfractal.measure.control=<true|false>
+```
+
+| Pair | First | Control | Candidate | Saved |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | Control | 35.19 | 30.15 | 5.04 |
+| 2 | Candidate | 35.30 | 30.38 | 4.92 |
+| 3 | Control | 35.64 | 30.24 | 5.40 |
+| 4 | Candidate | 35.42 | 30.40 | 5.02 |
+| 5 | Control | 35.29 | 30.25 | 5.04 |
+
+The median saving is 5.04 s, 14% of the control median of 35.30 s. The control
+range is 0.45 s and the candidate range 0.25 s. Every pair favors the candidate.
+**Decision:** retain.
+
+Pair 2 replaces an invalid one, whose control run failed after 89.53 s. The
+candidate value of that pair was 30.45 s. The replacement ran after the other
+pairs, following a rebuild and another unmeasured control run.
+
+The failure is in the application process, which both versions share. After
+a cancelled GIF export the main view did not settle on the selected keyframe
+within 60 s. The cause is unknown. Another 107 runs of the export scenario, four
+to six at a time, did not repeat it. The test now reports the view state when
+this wait fails. In one of 61 runs of the preceding editing scenario the process
+did not exit in time, after JavaFX failed in `Screen.notifySettingsChanged`
+during shutdown. Both are [open](../docs/roadmap/ACCEPTANCE.md#test-cache).
+
 ## Outstanding
 
 - [Other hosts](../docs/roadmap/ACCEPTANCE.md#test-performance) are not measured.
-
-The next candidate, [deferred](../docs/roadmap/BACKLOG.md#test-suite-runtime), is
-`JuliaEditorIntegrationFxTest`. Comparing each decoded frame with every other
-reference frame took about 12 s of its 41 s in a separate profiling run. It needs its own paired comparison.
+- The portable, fallback and GPU smoke suites are unchanged and were not timed
+  again.
