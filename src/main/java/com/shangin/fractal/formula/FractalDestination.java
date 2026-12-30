@@ -44,6 +44,10 @@ public record FractalDestination(String name, Viewport viewport) {
                     point("Upper Crown", "0.65", "1.15", "0.65"),
                     point("Eastern Islands", "2.05", "0.65", "0.6"),
                     point("Western Rim", "-0.25", "0.5", "0.4"));
+            case LYAPUNOV_V1 -> List.of(
+                    point("Upper Swallow", "2.9", "3.77", "0.25"),
+                    point("Eastern Swallow", "3.79", "2.86", "0.3"),
+                    point("Leaf", "2.6", "2.7", "1"));
             case TRICORN -> List.of(
                     point("Western Branch", "-1.25", "0", "0.625"),
                     point("Western Miniature", "-1.756", "0", "0.1"),

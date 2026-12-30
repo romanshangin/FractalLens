@@ -23,8 +23,10 @@ implementation; do not assume existing escape-time, deep-zoom or cache rules app
   [Windows and Linux checks](ACCEPTANCE.md#magnet-type-i) remain open.
 - [ ] **Magnet Type II:** deferred. Define its parameters, convergence, escape
   and singularity rules separately before implementation.
-- [ ] **Lyapunov:** parameter-plane rendering with configurable symbol sequence,
-  transient/measurement iterations and stable numerical classification.
+- **Lyapunov:** the [logistic map plane](../architecture/FRACTAL_DESTINATIONS.md#lyapunov)
+  is implemented for the CPU with an editable symbol sequence, warm-up and
+  measured iterations and a fixed rule for stable, neutral and unbounded orbits.
+  [Acceptance](ACCEPTANCE.md#lyapunov) remains open.
 - [ ] **Barnsley Fern / IFS:** weighted affine transforms, reproducible seeded
   point generation and progressive density/point rendering with bounded storage.
 - [ ] **L-system:** configurable axiom, production rules, generation limit,

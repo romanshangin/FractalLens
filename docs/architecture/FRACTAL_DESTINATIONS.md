@@ -139,3 +139,54 @@ or deep zoom. Link navigation with other compatible parameter planes.
 Upper Crown, Eastern Islands and Western Rim are local selections along
 the boundaries of the two basins. The gallery includes the fitted region
 at vertical span 4.5 and the first two destinations.
+
+## Lyapunov
+
+The [Markus–Lyapunov plane](https://en.wikipedia.org/wiki/Lyapunov_fractal) of the
+logistic map `x ← r·x(1 − x)`, started at its critical point `x₀ = 1/2`. The rate r
+follows a repeating sequence of the letters A and B. A is the horizontal
+coordinate (Real in Go to Coordinates) and B the vertical one (Imaginary).
+The preset and cache key is `LYAPUNOV_V1`. Reset View fits the square from 2 to 4 on
+both axes and keeps the parameters.
+
+Render → Edit Lyapunov Parameters changes three values:
+
+- **Sequence:** 2 to 32 letters, using both A and B, `AB` by default.
+- **Warm-up iterations:** 1 to 10000 discarded steps, 200 by default. Zero is
+  excluded because the multiplier at x₀ is zero for every pixel.
+- **Measured iterations:** 1 to 10000 steps, 400 by default, rounded up to whole
+  sequences. Surplus letters would bias the exponent and shift region boundaries.
+
+These counts replace the scene's iteration settings, so the iteration limit does
+not grow with zoom and Settings has no effect on the image. The badge shows the total.
+
+The exponent λ is the mean of `ln|r(1 − 2x)|` over the measured steps. The
+multipliers are collected in a product. Binary exponents of extreme rates and
+of the product are split off before a multiplication leaves the binary64 range,
+with one `StrictMath` logarithm per pixel, so results do not depend on the
+platform. Pixels fall into three classes:
+
+- **Stable,** λ < −1e−12: palette value `120·2|λ|/(1 + 2|λ|)`. It is 0 at
+  the neutral boundary, 60 at λ = −1/2 and 120 for superstable orbits (λ = −∞).
+- **Neutral or chaotic,** λ ≥ −1e−12: interior color. Rounding could decide the sign
+  of smaller exponents.
+- **Unbounded:** interior color. Once |x| exceeds 1 + 2/min(|A|, |B|), every further
+  step at least doubles it. If a rate is zero, the orbit ends at 0 and is superstable.
+
+For rates from 0 to 4 rounding keeps x within [0, 1]. A chaotic transient can
+outlast the warm-up near region boundaries. Such pixels may change class with a
+longer warm-up. The start selects one attractor where several coexist.
+
+Direct binary64 CPU rendering supports palette, histogram, AA and PNG output.
+Navigation stops at the direct precision limit. The orbit is a single real number,
+so orbit traps are unsupported: they are disabled in the Color menu, choosing
+Lyapunov turns the trap off, and a scene read with one is shown without it. The
+trap stays off after switching to another fractal. Undo restores it. Deep zoom and
+GPU rendering are unsupported. The coordinate plane differs from those of all
+other presets, so navigation links only two Lyapunov views. Frame and AA cache
+identities include all three parameters. Journey Video keeps the parameters of a
+keyframe until the next one.
+
+Upper Swallow, Eastern Swallow and Leaf were framed locally for `AB`. Go to changes
+the viewport using the current sequence. The gallery shows the home view, Upper
+Swallow and Zircon City, a view of the well-known sequence `BBBBBBAAAAAA` framed locally.

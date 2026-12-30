@@ -111,7 +111,7 @@ public final class FractalCamera {
     }
 
     private enum Plane {
-        PARAMETER, REFLECTED_PARAMETER, INITIAL_VALUE
+        PARAMETER, REFLECTED_PARAMETER, INITIAL_VALUE, LOGISTIC_RATES
     }
 
     private Plane plane() {
@@ -119,6 +119,7 @@ public final class FractalCamera {
             case MANDELBROT, MULTIBROT_CUBIC, TRICORN, NOVA_CUBIC_V1, MAGNET_I_V1 -> Plane.PARAMETER;
             case BURNING_SHIP -> Plane.REFLECTED_PARAMETER;
             case JULIA, NEWTON_CUBIC_V1, BURNING_SHIP_JULIA -> Plane.INITIAL_VALUE;
+            case LYAPUNOV_V1 -> Plane.LOGISTIC_RATES;
         };
     }
 

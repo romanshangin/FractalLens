@@ -284,6 +284,31 @@ class FractalSceneJsonTest {
     }
 
     @Test
+    void lyapunovParametersAreRequiredOnlyForThatFractalAndRejectedWhenInvalid() {
+        var ice = com.shangin.fractal.coloring.PalettePreset.ICE;
+        var parameters = new LyapunovParameters("BBBBBBAAAAAA", 50, 90);
+        var lyapunov = FractalScene.create(com.shangin.fractal.formula.FractalPreset.LYAPUNOV_V1, ice);
+        var mandelbrot = FractalScene.create(com.shangin.fractal.formula.FractalPreset.MANDELBROT, ice);
+        for (var scene : java.util.List.of(lyapunov, lyapunov.withLyapunovParameters(parameters),
+                mandelbrot, mandelbrot.withLyapunovParameters(parameters))) {
+            assertEquals(scene, FractalSceneJson.read(FractalSceneJson.write(scene)));
+        }
+        assertFalse(FractalSceneJson.write(mandelbrot).contains("lyapunov"));
+
+        String json = FractalSceneJson.write(lyapunov.withLyapunovParameters(parameters));
+        for (String[] damage : new String[][] {
+                {"\"lyapunovParameters\"", "\"other\""}, {"BBBBBBAAAAAA", "BBBBBB"}, {"BBBBBBAAAAAA", "ABX"},
+                {"\"warmupIterations\": 50", "\"warmupIterations\": 0"},
+                {"\"warmupIterations\": 50", "\"warmupIterations\": 1.5"},
+                {"\"measuredIterations\": 90", "\"measuredIterations\": 10001"},
+                {", \"measuredIterations\": 90", ""}}) {
+            String text = json.replace(damage[0], damage[1]);
+            assertNotEquals(json, text);
+            assertThrows(IllegalArgumentException.class, () -> FractalSceneJson.read(text), damage[1]);
+        }
+    }
+
+    @Test
     void negativeZeroIsWrittenAsTheZeroItReadsBackAs() {
         FractalScene scene = FractalScene.create(com.shangin.fractal.formula.FractalPreset.JULIA,
                 com.shangin.fractal.coloring.PalettePreset.ICE)

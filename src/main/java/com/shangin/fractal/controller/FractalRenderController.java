@@ -316,7 +316,7 @@ public final class FractalRenderController implements AutoCloseable {
      */
     public boolean supports(FractalScene scene, RenderTarget target) {
         return renderService.supports(new RenderJob(FormulaDefinition.forScene(scene), scene.viewport(),
-                target.width(), target.height(), scene.iterations().maxIterations(
+                target.width(), target.height(), scene.maxIterations(
                         scene.fractal().defaultViewport().scaleExact(), scene.viewport().scaleExact())));
     }
 
@@ -568,7 +568,7 @@ public final class FractalRenderController implements AutoCloseable {
             RetainedLimit retained = retainedLimit();
             if (retained != null && formula.equals(retained.formula())) return retained.maxIterations();
         }
-        return scene.iterations().maxIterations(defaultViewport.scaleExact(), scene.viewport().scaleExact());
+        return scene.maxIterations(defaultViewport.scaleExact(), scene.viewport().scaleExact());
     }
 
     /** The limit that a resize or pan of the current frame keeps, or {@code null} before the first frame. */

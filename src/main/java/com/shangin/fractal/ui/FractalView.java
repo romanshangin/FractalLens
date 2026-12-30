@@ -22,6 +22,7 @@ import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.SceneHistory;
 import com.shangin.fractal.scene.IterationSettings;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.LyapunovParameters;
 import com.shangin.fractal.scene.NovaParameters;
 import com.shangin.fractal.scene.AntialiasSettings;
 import com.shangin.fractal.scene.WidePreviewSettings;
@@ -255,8 +256,8 @@ public class FractalView extends StackPane {
                 closeLoadingScreen();
             }
         });
-        // Progressive tiles of another fractal, Julia constant or Nova relaxation never appear
-        // over the previous one's image. Julia GPU and map frames replace it whole instead.
+        // Progressive tiles of another fractal, Julia constant, Nova relaxation or Lyapunov
+        // parameters never appear over the previous one's image. Julia GPU and map frames replace it whole instead.
         fractalSurface.setOnSetReplaced(() -> showLoadingScreen(true));
         fractalSurface.setOnWidePreviewChanged(modeIndicator::setWidePreview);
         // The map's marker follows the displayed frame: a map frame, or the exact frame a
@@ -859,6 +860,16 @@ public class FractalView extends StackPane {
         dismissContextMenu();
         changeScene(scene.withNovaParameters(parameters));
         if (scene.fractal() == FractalPreset.NOVA_CUBIC_V1) {
+            renderController.cancelCurrent();
+            fractalSurface.invalidateRefinement();
+            recalculate();
+        }
+    }
+
+    void setLyapunovParameters(LyapunovParameters parameters) {
+        dismissContextMenu();
+        changeScene(scene.withLyapunovParameters(parameters));
+        if (scene.fractal() == FractalPreset.LYAPUNOV_V1) {
             renderController.cancelCurrent();
             fractalSurface.invalidateRefinement();
             recalculate();

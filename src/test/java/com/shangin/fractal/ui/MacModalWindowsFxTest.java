@@ -8,6 +8,7 @@ import com.shangin.fractal.scene.AntialiasSettings;
 import com.shangin.fractal.scene.InteractiveRenderMode;
 import com.shangin.fractal.scene.IterationSettings;
 import com.shangin.fractal.scene.JuliaVideoTiming;
+import com.shangin.fractal.scene.LyapunovParameters;
 import com.shangin.fractal.scene.WidePreviewSettings;
 import javafx.application.Platform;
 import javafx.scene.Scene;
@@ -104,6 +105,50 @@ class MacModalWindowsFxTest {
             if (!switchToGif) assertEquals(initial.height(), compact.height(), 1.0, trace);
             assertAll(() -> assertTrue(compact.height() < expanded.height(), trace),
                     () -> assertEquals(initial.rowDistance(), compact.rowDistance(), 1.0, trace));
+        } finally {
+            fx(() -> { sheet.close(); return null; });
+        }
+    }
+
+    private record RowLayout(double height, double firstGap, double secondGap) {
+        void assertEvenRows() { assertEquals(secondGap, firstGap, 1.0, toString()); }
+    }
+
+    private static RowLayout lyapunovLayout(MacLyapunovSheet sheet) throws Exception {
+        return fx(() -> {
+            var panel = AppKitParameterProbe.field(sheet, "panel");
+            AppKitMenuProbe.message(panel, "layoutIfNeeded", null);
+            var sequence = AppKitParameterProbe.screenFrame(AppKitParameterProbe.textField(sheet, 0));
+            var warmup = AppKitParameterProbe.screenFrame(AppKitParameterProbe.textField(sheet, 1));
+            var measured = AppKitParameterProbe.screenFrame(AppKitParameterProbe.textField(sheet, 2));
+            return new RowLayout(AppKitParameterProbe.screenFrame(panel).height(),
+                    Math.abs(sequence.y() - warmup.y()), Math.abs(warmup.y() - measured.y()));
+        });
+    }
+
+    @Test void lyapunovSheetKeepsEvenRowsAroundTheError() throws Exception {
+        var sheet = fx(() -> MacLyapunovSheet.show(owner, LyapunovParameters.DEFAULT, ignored -> {}));
+        try {
+            var initial = lyapunovLayout(sheet);
+            initial.assertEvenRows();
+            for (String recovery : List.of("resetChoices", "choiceChanged")) {
+                fx(() -> {
+                    AppKitParameterProbe.setText(AppKitParameterProbe.textField(sheet, 0), "ABC");
+                    AppKitParameterProbe.action(sheet, "apply");
+                    return null;
+                });
+                var invalid = lyapunovLayout(sheet);
+                invalid.assertEvenRows();
+                assertTrue(invalid.height() > initial.height(), initial + " -> " + invalid);
+                fx(() -> {
+                    AppKitParameterProbe.setText(AppKitParameterProbe.textField(sheet, 0), "AB");
+                    AppKitParameterProbe.action(sheet, recovery);
+                    return null;
+                });
+                var recovered = lyapunovLayout(sheet);
+                recovered.assertEvenRows();
+                assertEquals(initial.height(), recovered.height(), 1.0, recovery);
+            }
         } finally {
             fx(() -> { sheet.close(); return null; });
         }

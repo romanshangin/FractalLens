@@ -22,6 +22,7 @@ public final class FractalSceneJson {
     public static final int CURRENT_SCHEMA_VERSION = 2;
     private static final String BURNING_SHIP_JULIA_FIELD = "burningShipJuliaParameters";
     private static final String NOVA_FIELD = "novaParameters";
+    private static final String LYAPUNOV_FIELD = "lyapunovParameters";
     private static final int MAX_JSON_LENGTH = 1_048_576;
     private static final int MAX_PALETTE_STOPS = 4_096;
     /**
@@ -56,6 +57,13 @@ public final class FractalSceneJson {
                 || !scene.novaParameters().equals(NovaParameters.DEFAULT)) {
             json.append("  \"").append(NOVA_FIELD).append("\": {\"relaxation\": ")
                     .append(number(scene.novaParameters().relaxation())).append("},\n");
+        }
+        if (scene.fractal() == FractalPreset.LYAPUNOV_V1
+                || !scene.lyapunovParameters().equals(LyapunovParameters.DEFAULT)) {
+            LyapunovParameters lyapunov = scene.lyapunovParameters();
+            json.append("  \"").append(LYAPUNOV_FIELD).append("\": {\"sequence\": ").append(quoted(lyapunov.sequence()))
+                    .append(", \"warmupIterations\": ").append(lyapunov.warmupIterations())
+                    .append(", \"measuredIterations\": ").append(lyapunov.measuredIterations()).append("},\n");
         }
         json.append("  \"viewport\": {\n")
                 .append("    \"centerReal\": ").append(decimal(scene.viewport().center().real())).append(",\n")
@@ -152,7 +160,8 @@ public final class FractalSceneJson {
                 false,
                 OrbitTrap.NONE);
         return new FractalScene(fractal, viewport, iterations, coloring, new AntialiasSettings(),
-                new JuliaParameters(), burningShipJuliaParameters(root, fractal), novaParameters(root, fractal));
+                new JuliaParameters(), burningShipJuliaParameters(root, fractal), novaParameters(root, fractal),
+                lyapunovParameters(root, fractal));
     }
 
     private static FractalScene readVersion2(Map<String, Object> root) {
@@ -213,7 +222,8 @@ public final class FractalSceneJson {
         JuliaParameters julia = root.containsKey("juliaParameters")
                 ? juliaParameters(root, "juliaParameters") : new JuliaParameters();
         return new FractalScene(fractal, viewport, iterations, coloring, antialiasing, julia,
-                burningShipJuliaParameters(root, fractal), novaParameters(root, fractal));
+                burningShipJuliaParameters(root, fractal), novaParameters(root, fractal),
+                lyapunovParameters(root, fractal));
     }
 
     /** The constant may be absent only from scenes that do not show it. */
@@ -227,6 +237,17 @@ public final class FractalSceneJson {
         if (fractal != FractalPreset.NOVA_CUBIC_V1 && !root.containsKey(NOVA_FIELD)) return NovaParameters.DEFAULT;
         return new NovaParameters(decimalNumber(
                 required(object(required(root, NOVA_FIELD), NOVA_FIELD), "relaxation"), "nova relaxation"));
+    }
+
+    private static LyapunovParameters lyapunovParameters(Map<String, Object> root, FractalPreset fractal) {
+        if (fractal != FractalPreset.LYAPUNOV_V1 && !root.containsKey(LYAPUNOV_FIELD)) return LyapunovParameters.DEFAULT;
+        return lyapunovParameters(object(required(root, LYAPUNOV_FIELD), LYAPUNOV_FIELD));
+    }
+
+    static LyapunovParameters lyapunovParameters(Map<String, Object> object) {
+        return new LyapunovParameters(string(required(object, "sequence"), "lyapunov sequence"),
+                integer(required(object, "warmupIterations"), "warmupIterations"),
+                integer(required(object, "measuredIterations"), "measuredIterations"));
     }
 
     private static JuliaParameters juliaParameters(Map<String, Object> root, String field) {

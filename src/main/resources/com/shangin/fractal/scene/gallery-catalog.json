@@ -260,6 +260,33 @@
       "fractal": "MAGNET_I_V1",
       "viewport": {"centerReal": "2.05", "centerImaginary": "0.65", "scale": "0.6"},
       "coloring": {"palette": "COPPER"}
+    },
+    {
+      "id": "lyapunov-overview",
+      "name": "Lyapunov",
+      "description": "Stable orbits of a logistic map that alternates two growth rates. Black is chaos.",
+      "fractal": "LYAPUNOV_V1",
+      "lyapunovParameters": {"sequence": "AB", "warmupIterations": 200, "measuredIterations": 400},
+      "viewport": {"centerReal": "3", "centerImaginary": "3", "scale": "2"},
+      "coloring": {"palette": "ICE"}
+    },
+    {
+      "id": "lyapunov-zircon-city",
+      "name": "Zircon City",
+      "description": "Towers of stability rising from chaos for a sequence of six B and six A.",
+      "fractal": "LYAPUNOV_V1",
+      "lyapunovParameters": {"sequence": "BBBBBBAAAAAA", "warmupIterations": 200, "measuredIterations": 400},
+      "viewport": {"centerReal": "2.95", "centerImaginary": "3.7", "scale": "0.6"},
+      "coloring": {"palette": "PLASMA"}
+    },
+    {
+      "id": "lyapunov-upper-swallow",
+      "name": "Swallow",
+      "description": "A window of stability with curved wings, crossed by superstable lines.",
+      "fractal": "LYAPUNOV_V1",
+      "lyapunovParameters": {"sequence": "AB", "warmupIterations": 200, "measuredIterations": 400},
+      "viewport": {"centerReal": "2.9", "centerImaginary": "3.77", "scale": "0.25"},
+      "coloring": {"palette": "COPPER"}
     }
   ]
 }
