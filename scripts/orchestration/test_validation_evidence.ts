@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test, { type TestContext } from 'node:test';
-import { coverageGap, computeCandidateIdentity, createCodexRunner, runWorkflow, stagePrompt } from './task-orchestrator.ts';
+import { coverageGap, computeApplicationInputs, computeCandidateIdentity, createCodexRunner, runWorkflow, stagePrompt } from './task-orchestrator.ts';
 import { main as checkMain } from './check.ts';
-import { captureWindowsAssumptions, checkDefinition, checkEnvironment, currentEvidence, definitionHash, evidenceSummary, fxEnvironmentLimit, ProcessStopUnconfirmedError, runCheck } from './validation-evidence.ts';
+import { captureWindowsAssumptions, checkDefinition, checkEnvironment, currentEvidence, definitionHash, evidenceSummary, fxEnvironmentLimit, ProcessStopUnconfirmedError, readsNoMarkdown, runCheck } from './validation-evidence.ts';
 import type { CheckContext, CheckDefinition } from './validation-evidence.ts';
 import type { CandidateIdentity } from './task-orchestrator.ts';
 
@@ -506,4 +506,221 @@ test('Windows skips require the exact first CDATA line of a JUnit assumption abo
     assert.equal(snapshot(), '');
     rmSync(file);
   }
+});
+
+// Stands in for the Maven Wrapper: counts its runs in ignored output and exits as told.
+function fakeMaven(f: ReturnType<typeof fixture>) {
+  writeFileSync(join(f.repository, 'mvnw'), `#!/bin/sh
+echo run >>ignored/maven
+echo "Tests run: 4, Failures: 0, Errors: 0, Skipped: 0"
+if [ -e ignored/exit ]; then echo "[ERROR] SyntheticTest.fails"; exit "$(cat ignored/exit)"; fi
+`, { mode: 0o755 });
+  f.git('add', '--all');
+  f.git('commit', '-m', 'Synthetic Maven Wrapper');
+  const log = join(f.repository, 'ignored/maven');
+  return () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').length : 0;
+}
+
+test('only Maven tests and the JavaFX wrapper are independent of Markdown', () => {
+  const accepts = (...command: string[]) => readsNoMarkdown({ checkId: 'synthetic', command, reusable: true });
+  assert.ok(accepts('./mvnw', '--batch-mode', '--no-transfer-progress', '-Dtest=SceneTest', 'test'));
+  assert.ok(accepts('./mvnw', '-Pgpu-smoke', 'clean', 'test'));
+  assert.ok(accepts('C:\\Windows\\System32\\cmd.exe', '/d', '/c', 'mvnw.cmd', '--batch-mode', 'test'));
+  assert.ok(accepts('scripts/ci/run-fx-tests', 'MainMenuBarFxTest'));
+  for (const command of [['./mvnw', 'verify'], ['./mvnw', 'exec:java', 'test'], ['./mvnw', '-f', 'other.xml', 'test'], ['./mvnw', 'compile'],
+    ['sh', './mvnw', 'test'], ['python3', '-m', 'unittest'], ['git', 'diff', '--check']]) {
+    assert.ok(!accepts(...command), command.join(' '));
+  }
+  for (const id of ['portable-suite', 'portable-clean', 'gpu-smoke', 'fp32-native']) assert.ok(readsNoMarkdown(checkDefinition(id)), id);
+  for (const id of ['orchestrator-tests', 'publication-tests', 'quality-tests', 'git-diff-check', 'gpu-diagnostics']) {
+    assert.ok(!readsNoMarkdown(checkDefinition(id)), id);
+  }
+});
+
+test('Maven evidence survives Markdown and base changes but no other edit', { skip: process.platform === 'win32' && 'Executable fixture uses a POSIX shebang' }, t => {
+  const f = fixture(t);
+  const runs = fakeMaven(f);
+  const definition = checkDefinition('synthetic-maven', ['./mvnw', '-Dtest=SyntheticTest', 'test']);
+  const exact = checkDefinition('synthetic-exact', [process.execPath, 'check.cjs']);
+  const maven = (stage: CheckContext['stage'] = 'IMPLEMENT_FIXES') => f.run({ definition, context: { ...f.context, stage } });
+  assert.equal(maven().cached, false);
+  f.run({ definition: exact });
+
+  writeFileSync(join(f.repository, 'NOTES.md'), 'A documentation repair\n');
+  assert.equal(maven().cached, true);
+  assert.equal(f.run({ definition: exact }).cached, false, 'other checks may read documentation');
+  assert.deepEqual(currentEvidence(f.runDirectory, f.computeCandidate(), f.repository).map(entry => entry.checkId).sort(), ['synthetic-exact', 'synthetic-maven']);
+  f.git('add', '--all');
+  f.git('commit', '-m', 'Synthetic documentation');
+  const moved = computeCandidateIdentity(f.repository, 'HEAD');
+  assert.equal(f.run({ definition, computeCandidate: () => moved }).cached, true, 'the base is no input of a test run');
+  assert.equal(runs(), 1);
+
+  const source = join(f.repository, 'Source.java');
+  const edits: [string, () => void][] = [
+    ['added file', () => writeFileSync(source, 'class Source {}\n')],
+    ['changed content', () => writeFileSync(source, 'class Source { }\n')],
+    ['changed mode', () => chmodSync(source, 0o755)],
+    ['data file', () => writeFileSync(join(f.repository, 'fixture.csv'), '1\n')],
+    ['deleted tracked file', () => rmSync(join(f.repository, 'check.cjs'))],
+  ];
+  for (const [index, [name, edit]] of edits.entries()) {
+    edit();
+    assert.equal(currentEvidence(f.runDirectory, f.computeCandidate(), f.repository).length, 0, name);
+    assert.equal(maven().cached, false, name);
+    assert.equal(runs(), index + 2, name);
+  }
+  const before = computeApplicationInputs(f.repository);
+  writeFileSync(join(f.repository, 'ignored/output'), 'Build output\n');
+  assert.equal(computeApplicationInputs(f.repository), before);
+
+  writeFileSync(join(f.repository, 'ignored/exit'), '1');
+  assert.equal(f.run({ definition, fresh: true }).evidence.result, 'FAIL');
+  writeFileSync(join(f.repository, 'NOTES.md'), 'Another edit\n');
+  assert.equal(currentEvidence(f.runDirectory, f.computeCandidate(), f.repository)[0].result, 'FAIL', 'a later failure still counts after a documentation edit');
+  assert.equal(maven().cached, false);
+});
+
+test('Markdown edits during a Maven run keep its result while source edits do not', { skip: process.platform === 'win32' && 'Executable fixture uses a POSIX shebang' }, t => {
+  const f = fixture(t);
+  for (const [file, result] of [['during.md', 'PASS'], ['During.java', 'INCOMPLETE']]) {
+    writeFileSync(join(f.repository, 'mvnw'), `#!/bin/sh\necho edited >>${file}\necho "Tests run: 1, Failures: 0, Errors: 0, Skipped: 0"\n`, { mode: 0o755 });
+    assert.equal(f.run({ definition: checkDefinition('synthetic-maven', ['./mvnw', 'test', '-Dtest=A']) }).evidence.result, result, file);
+  }
+});
+
+test('sessions without the orchestrator share results in the Git directory', { skip: process.platform === 'win32' && 'Executable fixture uses a POSIX shebang' }, t => {
+  const f = fixture(t);
+  const runs = fakeMaven(f);
+  const runner = fileURLToPath(new URL('./check.ts', import.meta.url));
+  const check = (...args: string[]) => spawnSync(process.execPath, [runner, '--base', 'HEAD', ...args], { cwd: join(f.repository, 'ignored'), encoding: 'utf8' });
+  const candidate = f.computeCandidate();
+  mkdirSync(join(f.repository, 'src'));
+  writeFileSync(join(f.repository, 'src/Source.java'), 'class Source {}\n');
+
+  const missing = check('--status');
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /MISSING portable-suite: no recorded result/);
+  assert.equal(existsSync(join(f.repository, '.git/fractallens-checks')), false, '--status must not write');
+
+  const focused = ['--', './mvnw', '-Dtest=SyntheticTest', 'test'];
+  assert.match(check(...focused).stdout, /^PASS focused\nTests run: 4/m);
+  assert.match(check(...focused).stdout, /^CACHED PASS focused\n/m);
+  assert.equal(runs(), 1);
+  const suite = check('--check', 'portable-suite');
+  assert.equal(suite.status, 0, suite.stderr);
+  assert.match(check('--status').stdout, /PASS portable-suite \| Tests run: 4/);
+  writeFileSync(join(f.repository, 'REVIEW.md'), 'A documentation repair\n');
+  assert.match(check('--check', 'portable-suite').stdout, /^CACHED PASS portable-suite/m);
+  assert.equal(runs(), 2);
+  // Checked by BuildInputsTest, so it must run again.
+  writeFileSync(join(f.repository, 'src/NOTES.md'), 'Markdown in the build input\n');
+  assert.match(check('--status').stdout, /MISSING portable-suite: build or test inputs changed/);
+  rmSync(join(f.repository, 'src/NOTES.md'));
+  assert.match(check('--no-reuse', '--check', 'portable-suite').stdout, /^PASS portable-suite/m);
+  const unrepeatable = check('--status');
+  assert.equal(unrepeatable.status, 1);
+  assert.match(unrepeatable.stdout, /NOT REUSABLE portable-suite/);
+  writeFileSync(join(f.repository, 'src/Source.java'), 'class Source { int changed; }\n');
+  assert.match(check('--status').stdout, /MISSING portable-suite: build or test inputs changed since the PASS of /);
+  rmSync(join(f.repository, 'REVIEW.md'));
+  rmSync(join(f.repository, 'src'), { recursive: true });
+  assert.deepEqual(f.computeCandidate(), candidate, 'the store is no part of the candidate');
+
+  writeFileSync(join(f.repository, 'ignored/exit'), '4');
+  const failed = check('--fresh', ...focused);
+  assert.equal(failed.status, 4, 'the exit code of the command must survive');
+  assert.match(failed.stdout, /^FAIL focused[\s\S]*\[ERROR\] SyntheticTest\.fails/m);
+  assert.equal(check('--status', '--check', 'portable-suite').status, 1);
+  assert.equal(check('--base', 'missing', '--status').status, 1);
+});
+
+test('the shared store recovers from an interrupted session but never from a running one', { skip: process.platform === 'win32' && 'Executable fixture uses a POSIX shebang' }, t => {
+  const f = fixture(t);
+  const runs = fakeMaven(f);
+  const lock = join(f.runDirectory, 'evidence/active.lock');
+  const checkDirectory = join(f.runDirectory, 'evidence/check-interrupted');
+  const run = () => f.run({ context: { ...f.context, stage: 'STANDALONE' }, definition: checkDefinition('synthetic-maven', ['./mvnw', 'test']) });
+  const gone = spawnSync(process.execPath, ['--version']).pid;
+  mkdirSync(checkDirectory, { recursive: true });
+  const abandon = (owner?: number, supervisor?: number) => {
+    rmSync(lock, { recursive: true, force: true });
+    mkdirSync(lock);
+    if (owner !== undefined) writeFileSync(join(lock, 'owner.json'), JSON.stringify({ pid: owner, checkDirectory }));
+    if (supervisor !== undefined) writeFileSync(join(checkDirectory, 'supervisor.pid'), String(supervisor));
+  };
+  abandon(process.pid, gone);
+  assert.throws(run, /Another check is running/);
+  abandon(gone, process.pid);
+  assert.throws(run, /Another check is running/, 'the command may outlive the session that started it');
+  abandon();
+  assert.throws(run, /Another check is running/);
+  assert.equal(runs(), 0);
+  const current = (recoverable: boolean) => currentEvidence(f.runDirectory, f.computeCandidate(), f.repository, recoverable);
+  assert.throws(() => current(true), /still active/);
+  abandon(gone, gone);
+  assert.throws(() => current(false), /still active/, 'an orchestrated run stops at any lock');
+  assert.deepEqual(current(true), []);
+  assert.equal(existsSync(lock), true, 'readers must not remove the lock');
+  const takeover = `${lock}.takeover`;
+  mkdirSync(takeover);
+  assert.throws(run, /Another check is running.*takeover/, 'only one caller may take a lock over');
+  assert.equal(existsSync(lock), true);
+  rmSync(takeover, { recursive: true });
+  assert.equal(run().evidence.result, 'PASS');
+  assert.equal(existsSync(lock) || existsSync(takeover), false);
+});
+
+test('simultaneous callers never run checks side by side after an interrupted session', { skip: process.platform === 'win32' && 'Executable fixture uses a POSIX shebang' }, async t => {
+  const f = fixture(t);
+  // mkdir fails if another command is still running.
+  writeFileSync(join(f.repository, 'mvnw'), '#!/bin/sh\nmkdir ignored/running || { echo >>ignored/overlap; exit 9; }\nsleep 0.2\nrmdir ignored/running\necho "Tests run: 1, Failures: 0, Errors: 0, Skipped: 0"\n', { mode: 0o755 });
+  const evidence = join(f.repository, '.git/fractallens-checks/evidence');
+  const checkDirectory = join(evidence, 'check-interrupted');
+  const gone = spawnSync(process.execPath, ['--version']).pid;
+  mkdirSync(checkDirectory, { recursive: true });
+  writeFileSync(join(checkDirectory, 'supervisor.pid'), String(gone));
+  const runner = fileURLToPath(new URL('./check.ts', import.meta.url));
+  for (let round = 0; round < 5; round++) {
+    mkdirSync(join(evidence, 'active.lock'));
+    writeFileSync(join(evidence, 'active.lock/owner.json'), JSON.stringify({ pid: gone, checkDirectory }));
+    const outcomes = await Promise.all(Array.from({ length: 6 }, () => new Promise<string>(done => {
+      const child = spawn(process.execPath, [runner, '--base', 'HEAD', '--fresh', '--', './mvnw', 'test'], { cwd: f.repository });
+      let output = '';
+      child.stdout.on('data', chunk => { output += chunk; });
+      child.stderr.on('data', chunk => { output += chunk; });
+      child.on('close', () => done(output));
+    })));
+    assert.ok(outcomes.some(output => /^PASS focused$/m.test(output)), outcomes.join('\n'));
+    for (const output of outcomes) assert.match(output, /^PASS focused$|Another check is running/m);
+    assert.equal(existsSync(join(evidence, 'active.lock')), false);
+  }
+  assert.equal(existsSync(join(f.repository, 'ignored/overlap')), false);
+});
+
+test('coverage runs are recorded but never replaced by an earlier result', () => {
+  const reusable = (...args: string[]) => checkDefinition('coverage', ['./mvnw', ...args, 'test']).reusable;
+  for (const args of [['-Dfractal.coverage=true'], ['-Dfractal.coverage'], ['-D', 'fractal.coverage=true'], ['--define=fractal.coverage=true'],
+    ['-Pcoverage'], ['-Pgpu-smoke,coverage'], ['-P', '+coverage,gpu-smoke'], ['-P?coverage'], ['--activate-profiles', 'coverage'], ['--activate-profiles=coverage']]) {
+    assert.equal(reusable(...args), false, args.join(' '));
+  }
+  for (const args of [['-Dfractal.coverage=false'], ['-P!coverage'], ['-P-coverage'], ['-Pgpu-smoke'], ['-Pcoverage-report']]) {
+    assert.equal(reusable(...args), true, args.join(' '));
+  }
+});
+
+test('the shared store keeps a bounded number of results', { skip: process.platform === 'win32' && 'Executable fixture uses a POSIX shebang' }, t => {
+  const f = fixture(t);
+  fakeMaven(f);
+  const context: CheckContext = { ...f.context, stage: 'STANDALONE' };
+  const definition = checkDefinition('synthetic-maven', ['./mvnw', 'test']);
+  const first = f.run({ context, definition }).evidence;
+  const registry = join(f.runDirectory, 'evidence/checks.json');
+  writeFileSync(registry, JSON.stringify([first, ...Array(99).fill({ ...first, log: 'check-other/output.log' })]));
+  const latest = f.run({ context, definition, fresh: true }).evidence;
+  const entries = JSON.parse(readFileSync(registry, 'utf8'));
+  assert.equal(entries.length, 100);
+  assert.equal(entries.at(-1).log, latest.log);
+  assert.equal(existsSync(join(f.runDirectory, 'evidence', first.log)), false);
+  assert.equal(existsSync(join(f.runDirectory, 'evidence', latest.log)), true);
 });

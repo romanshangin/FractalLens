@@ -20,6 +20,7 @@ import javafx.stage.Screen;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
@@ -43,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * size is unchanged, is a valid exact hit.
  */
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
+@Tag("parallel-desktop")
 class PersistentFrameDisplayScaleFxTest {
 
     private static final String FRAME_SUFFIX = ".frame";

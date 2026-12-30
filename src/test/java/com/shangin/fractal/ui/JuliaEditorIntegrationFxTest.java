@@ -4,6 +4,7 @@ import com.shangin.fractal.export.JuliaVideoMp4Export;
 import com.shangin.fractal.scene.JuliaVideo;
 import com.shangin.fractal.scene.JuliaVideoJobManifest;
 import com.shangin.fractal.scene.JuliaVideoTimeline;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
@@ -32,6 +33,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * This process then decodes both published files and compares them with the saved projects.
  */
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
+@Tag("parallel-desktop")
 class JuliaEditorIntegrationFxTest {
     @ParameterizedTest
     @ValueSource(strings = {"gif", "mp4"})
@@ -82,9 +84,9 @@ class JuliaEditorIntegrationFxTest {
                 for (int other = 0; other < references.size(); other++) {
                     // Holds and the return leg repeat frames.
                     if (Arrays.equals(references.get(other), references.get(frame))) continue;
-                    double wrong = meanColorError(references.get(other), actual);
-                    assertTrue(error < wrong, file.getFileName() + " frame " + frame + " (" + error
-                            + ") matches frame " + other + " (" + wrong + ")");
+                    if (colorErrorExceeds(references.get(other), actual, error)) continue;
+                    fail(file.getFileName() + " frame " + frame + " (" + error + ") matches frame " + other
+                            + " (" + meanColorError(references.get(other), actual) + ")");
                 }
             }
         }
@@ -95,12 +97,27 @@ class JuliaEditorIntegrationFxTest {
     private static double meanColorError(int[] expected, int[] actual) {
         assertEquals(expected.length, actual.length);
         long error = 0;
-        for (int i = 0; i < expected.length; i++) {
-            for (int shift = 0; shift < 24; shift += 8) {
-                error += Math.abs(((actual[i] >>> shift) & 255) - ((expected[i] >>> shift) & 255));
-            }
-        }
+        for (int i = 0; i < expected.length; i++) error += colorError(expected[i], actual[i]);
         return (double) error / (3 * expected.length);
+    }
+
+    /** Whether {@link #meanColorError} is above the limit; stops at the pixel that settles it. */
+    private static boolean colorErrorExceeds(int[] expected, int[] actual, double limit) {
+        assertEquals(expected.length, actual.length);
+        long error = 0;
+        for (int i = 0; i < expected.length; i++) {
+            error += colorError(expected[i], actual[i]);
+            if ((double) error / (3 * expected.length) > limit) return true;
+        }
+        return false;
+    }
+
+    private static int colorError(int expected, int actual) {
+        int error = 0;
+        for (int shift = 0; shift < 24; shift += 8) {
+            error += Math.abs(((actual >>> shift) & 255) - ((expected >>> shift) & 255));
+        }
+        return error;
     }
 
     private interface Decoded extends AutoCloseable {

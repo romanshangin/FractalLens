@@ -304,22 +304,30 @@ change persistent sleep settings or leave a detached keep-awake process.
 
 ### Targeted tests
 
-Run nearest tests first during development:
+Run nearest tests first during development. In sessions outside the orchestrator
+start Maven and script checks through the check runner, so later stages can
+[reuse the result](#reusing-automated-execution-evidence):
 
 ```shell
-./mvnw -Dtest=RelevantTest test
+node scripts/orchestration/check.ts -- ./mvnw --batch-mode --no-transfer-progress -Dtest=RelevantTest test
 ```
 
 Separate multiple classes with commas. Use the union of applicable rows,
 including deletions and both sides of moves. The task can require extra checks.
 
-| Change | IMPLEMENT and each IMPLEMENT_FIXES | After independent CLEAN, before delivery |
+| Change | IMPLEMENT and IMPLEMENT_FIXES | After independent CLEAN, before delivery |
 | --- | --- | --- |
 | Source, resources or native code | Compile affected code, nearest regression and affected subsystem tests | Portable, full JavaFX, applicable fallback, GPU, native, benchmark and visible acceptance |
 | Tests under src/ | Compile and run changed tests and affected neighbors, including failure paths | Same suites as source |
 | Maven, dependencies, module or build wrappers | Clean compile/test-compile and selected build and behavior checks | Clean portable, affected script suites, JavaFX and applicable fallback |
 | Scripts and hooks | Matching script tests below and focused reproducer | Require matching results, plus build rows for build wrappers |
 | Documentation only | Check requirements, links, roadmap and publication hygiene | Confirm hygiene, no unrelated application suites |
+
+After a failed review or validation, apply the table to the files changed since
+the reviewed revision and repeat every check that failed. Do not repeat checks
+of unaffected areas. Their earlier results remain developer evidence, and the
+full suites after CLEAN cover the complete candidate. A repair limited to
+Markdown needs no application test.
 
 Before CLEAN never run full portable, FX or fallback suites, including direct
 equivalents. Use explicit affected class selectors in both JavaFX modes, e.g.
@@ -333,21 +341,24 @@ After CLEAN follow [the validation sequence](docs/development/TASK_ORCHESTRATOR.
 even when independent VERIFY is explicitly skipped. Require all applicable
 results for this candidate, including manual acceptance. A missing, skipped or
 failed required check blocks delivery. Repairs require focused checks, a fresh
-independent review and full validation of the new candidate.
+independent review and full validation of the new candidate. Suites whose
+recorded PASS still covers the new candidate are not repeated.
 
 ### Portable test suite
 
 After CLEAN and before delivery for changes under `src/` (production, resources including CSS,
-shaders/native sources, tests), or to `pom.xml`, `.mvn/`, `mvnw`, `mvnw.cmd`, run:
+shaders/native sources, tests), or to `pom.xml`, `.mvn/`, `mvnw`, `mvnw.cmd`, run
+`./mvnw test` as the recorded check:
 
 ```shell
-./mvnw test
+node scripts/orchestration/check.ts --check portable-suite
 ```
 
-After build/dependency/module changes or possible stale output, use:
+After build/dependency/module changes or possible stale output, use
+`./mvnw clean test`:
 
 ```shell
-./mvnw clean test
+node scripts/orchestration/check.ts --check portable-clean
 ```
 
 Targeted tests never replace this suite. Also run applicable opt-in JavaFX, GPU,
@@ -381,12 +392,29 @@ Identify unrun platform-specific script tests.
 
 ### Reusing automated execution evidence
 
-Orchestrated checks may reuse earlier PASS only for the exact current candidate,
-check definition and environment with intact logs, through
-`scripts/orchestration/check.ts` ("Automated check evidence and reuse" in
-`docs/development/TASK_ORCHESTRATOR.md`); prose handoffs are insufficient. Do not
-repeat valid PASS for confidence alone. Reuse waives no portable, subsystem,
-visible or independent-review requirement; a required skip is not PASS.
+`scripts/orchestration/check.ts` records automated checks and returns a matching
+earlier PASS without running it. It serves orchestrated stages and separate
+sessions alike. All sessions in one checkout share the results, and
+`scripts/ci/run-fx-tests` records there by itself. Before running a required
+check in any stage, list what is current and what is missing:
+
+```shell
+node scripts/orchestration/check.ts --status
+```
+
+A PASS is reusable only with the same check definition, environment and intact
+log. Maven tests and the JavaFX wrapper also need identical files except
+Markdown outside `src/` and `.mvn/`, which neither the build nor a test reads
+(`BuildInputsTest`). A
+changed base alone does not invalidate them. Every other check needs the exact
+candidate. A `--no-reuse` result shows as `NOT REUSABLE`; verification runs
+that check again. See "Automated check evidence and reuse" in
+`docs/development/TASK_ORCHESTRATOR.md`.
+
+Prose handoffs are insufficient. Do not repeat valid PASS for confidence alone,
+and never waive a required check by hand because an edit looks harmless: let the
+runner decide. Reuse waives no portable, subsystem, visible or
+independent-review requirement; a required skip is not PASS.
 
 ### JavaFX and visible behavior
 
@@ -412,11 +440,20 @@ scripts/ci/run-fx-tests RelevantFxTest
 
 Without a selector it runs every `*FxTest`; further arguments may only be
 `-Dfractal.<name>=<value>` properties (for example `-Dfractal.fx.fullscreen=true`).
+It returns a recorded PASS that still applies; `--fresh` as the first argument
+repeats the run.
+
+On a Mac with at least 8 cores the complete suite has two phases, and every class
+keeps its own JVM. The first phase runs one class at a time. The second runs
+classes tagged `parallel-desktop` in three JVMs. Tag a new class only if it needs
+neither a focused window, native menus or panels, nor the system clipboard, and
+passes repeatedly in the complete suite. Tag its methods that need real focus
+`exclusive-desktop`; they stay in the first phase. Untagged classes run there too.
 On macOS, `scripts/ci/run-fx-tests --fallback [<selector>]` checks the JavaFX
 fallback without the AppKit bridge: it builds an isolated copy of the candidate
 with `-P'!macos-native-menu' -Dfractal.fallback.tests=true` and defaults to the
 fallback routing classes from `docs/platform/MACOS_UI.md`.
-It runs `./mvnw --batch-mode --no-transfer-progress -Dfractal.fx.tests=true
+Each phase runs `./mvnw --batch-mode --no-transfer-progress -Dfractal.fx.tests=true
 -Djavafx.cachedir=<fresh temp dir> -DreuseForks=false -Dtest=<selector> test`,
 under system and display sleep inhibition (macOS `caffeinate -di`; Linux
 `systemd-inhibit` with `gnome-session-inhibit`, refusing to start without

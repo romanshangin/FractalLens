@@ -24,6 +24,26 @@ These checks need other hosts.
   `cf7aec9` and `90c8efb` with the suites available on that host. Report each
   platform separately under the [same threshold](../../benchmarks/TEST_SUITE_RUNTIME.md#combined-assessment).
 
+## TEST-CACHE
+
+[Implemented](COMPLETED.md#shared-check-results-and-parallel-javafx-suite) on the
+development Mac.
+
+- [ ] **Development Mac.** Pass an independent review and all required suites on
+  the same candidate.
+- [ ] **Intermittent failures of `JuliaEditorIntegrationFxTest`.** Two
+  [unexplained failures](../../benchmarks/TEST_SUITE_RUNTIME.md#wrong-frame-comparison)
+  occurred once each: a keyframe missing from the main view after a cancelled
+  export, and an application process that did not exit. On the next occurrence use
+  the reported view state to decide between a test and a product defect.
+- [ ] **First real task.** Record executions and reused results from implementation
+  to delivery in separate sessions, including one repair round.
+- [ ] **Reuse decisions.** Compare them with fresh runs on the same revisions.
+  Record executions avoided and time saved. Verify that a changed candidate
+  still requires fresh review and cannot inherit a verification verdict.
+- [ ] **Windows and Linux.** Run `check.ts` without `--context`, repeat an
+  unchanged check and recover from an interrupted run.
+
 ## Comparison view pausing
 
 [Independent views](COMPLETED.md#independent-views-on-macos), accepted on the

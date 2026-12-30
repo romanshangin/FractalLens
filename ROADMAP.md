@@ -56,8 +56,10 @@ open. Release CI and packaging apply to the reviewed release candidate.
   and TEST-CACHE). Record acceptance or explain rejection or deferral.
   [TEST-WORKFLOW](docs/roadmap/COMPLETED.md#review-workflow-on-macos) and
   [TEST-PERFORMANCE](docs/roadmap/COMPLETED.md#test-suite-runtime-on-macos) are accepted.
-  TEST-CACHE is [deferred](docs/roadmap/COMPLETED.md#evidence-reuse-decision).
-  All three decisions are recorded. The experiments keep M5 open.
+  TEST-CACHE was deferred, then reopened. It is
+  [implemented](docs/roadmap/COMPLETED.md#shared-check-results-and-parallel-javafx-suite)
+  with [open checks](docs/roadmap/ACCEPTANCE.md#test-cache). They and the
+  experiments keep M5 open.
 - [ ] **M6.** Pass the [3D foundation checks](docs/roadmap/BACKLOG.md#62-3d-fractals)
   with CPU reference scenes, camera round trips, cancellation, latency and
   memory results. Track each family and optional backend separately.
@@ -142,13 +144,15 @@ development Mac. [Other hosts](docs/roadmap/ACCEPTANCE.md#test-workflow) stay op
 
 A full run on the development Mac takes a median
 [580.1 s instead of 606.6 s](docs/roadmap/COMPLETED.md#test-suite-runtime-on-macos).
-[Other hosts](docs/roadmap/ACCEPTANCE.md#test-performance) are not measured and
-[further suite optimizations](docs/roadmap/BACKLOG.md#test-suite-runtime) are deferred.
+Parallel JavaFX classes then cut that suite from a median
+[476.6 s to 272.6 s](benchmarks/TEST_SUITE_RUNTIME.md#parallel-javafx-classes).
+[Other hosts](docs/roadmap/ACCEPTANCE.md#test-performance) are not measured.
 
-Cross-revision evidence reuse (TEST-CACHE) is
-[deferred](docs/roadmap/COMPLETED.md#evidence-reuse-decision). Evidence stays tied
-to the exact candidate. The [backlog](docs/roadmap/BACKLOG.md#cross-revision-evidence-reuse)
-keeps the requirements and the condition for reopening it.
+Separate sessions share recorded check results, and Maven and JavaFX results
+survive edits to Markdown (TEST-CACHE).
+[Open checks](docs/roadmap/ACCEPTANCE.md#test-cache) remain. The
+[backlog](docs/roadmap/BACKLOG.md#cross-revision-evidence-reuse) keeps narrower
+input rules.
 
 ### Comparison mode
 

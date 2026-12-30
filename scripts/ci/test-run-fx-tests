@@ -2,6 +2,8 @@
 # Contract test for scripts/ci/run-fx-tests using a fake Maven Wrapper.
 
 set -eu
+# This test may itself be a recorded check. Its wrapper calls must still record their own results.
+unset FRACTALLENS_CHECK_ACTIVE
 
 readonly wrapper="$(cd "$(dirname "$0")" && pwd)/run-fx-tests"
 fixture="$(mktemp -d "${TMPDIR:-/tmp}/fractallens-fx-wrapper-test.XXXXXX")"
@@ -18,14 +20,21 @@ printf 'working-directory=%s\n' "$PWD" >>"$FAKE_MVNW_RECORD"
 for path in src/Tracked.java src/Untracked.java target/Stale.class; do
     if [[ -e $path ]]; then printf 'present=%s\n' "$path" >>"$FAKE_MVNW_RECORD"; fi
 done
+printf 'run\n' >>"$FAKE_MVNW_RECORD.runs"
 if [[ -n ${FAKE_MVNW_OUTPUT:-} ]]; then printf '%s\n' "$FAKE_MVNW_OUTPUT"; fi
+if [[ -n ${FAKE_MVNW_SCREEN_LOST:-} && "$*" == *'-Dgroups=parallel-desktop'* ]]; then
+    echo 'java.lang.IndexOutOfBoundsException at com.sun.glass.ui.Screen.getMainScreen'
+    exit 1
+fi
+if [[ -z ${FAKE_MVNW_SILENT:-} ]]; then printf '[INFO] Tests run: %s, Failures: 0, Errors: 0, Skipped: %s\n' ${FAKE_MVNW_TOTALS:-5 1}; fi
+if [[ -n ${FAKE_MVNW_EXIT_FIRST:-} && "$*" == *'-Dgroups=!'* ]]; then exit "$FAKE_MVNW_EXIT_FIRST"; fi
 if [[ -n ${FAKE_MVNW_SLEEP:-} ]]; then printf 'started\n' >>"$FAKE_MVNW_RECORD"; sleep "$FAKE_MVNW_SLEEP"; fi
 exit "${FAKE_MVNW_EXIT:-0}"
 EOF
 chmod +x "$repository/mvnw"
 printf 'class Tracked {}\n' >"$repository/src/Tracked.java"
 printf 'target/\n' >"$repository/.gitignore"
-git -C "$repository" init -q
+git -C "$repository" init -q -b main
 git -C "$repository" add --all
 git -C "$repository" -c user.name=Synthetic -c user.email=noreply@example.org -c commit.gpgsign=false commit -q -m 'Synthetic base'
 printf 'class Untracked {}\n' >"$repository/src/Untracked.java"
@@ -35,7 +44,7 @@ printf '#!/bin/sh\necho Linux\n' >"$fixture/bin/uname"
 chmod +x "$fixture/bin/uname"
 # Simulated Linux hosts see only these tools, so real host inhibitors cannot leak in.
 mkdir -p "$fixture/linux" "$fixture/inhibitors"
-for tool in bash env dirname mktemp rm tee grep sed cat sleep; do
+for tool in bash env dirname mktemp rm tee grep sed cat sleep tail; do
     ln -s "$(command -v "$tool")" "$fixture/linux/$tool"
 done
 cp "$fixture/bin/uname" "$fixture/linux/uname"
@@ -66,7 +75,7 @@ fail() {
 }
 
 run() {
-    rm -f "$record"
+    rm -f "$record" "$record.runs"
     set +e
     (cd "$repository" && scripts/ci/run-fx-tests "$@") >"$fixture/console" 2>&1
     status=$?
@@ -84,10 +93,60 @@ for expected in --batch-mode -Dfractal.fx.tests=true -DreuseForks=false '-Dtest=
 done
 working_directory="$(sed -n 's/^working-directory=//p' "$record")"
 [[ $(cd "$working_directory" && pwd -P) == "$(cd "$repository" && pwd -P)" ]] || fail "default run left the repository"
-cache="$(sed -n 's/^-Djavafx.cachedir=//p' "$record")"
-[[ $cache == *fractallens-fx-run.* ]] || fail "unexpected JavaFX cache directory"
+# The path ends in a placeholder that Surefire resolves per JVM. The wrapper owns its parent.
+cache_directory() {
+    local cache
+    cache="$(sed -n 's/^-Djavafx.cachedir=//p' "$record")"
+    [[ $cache == *fractallens-fx-run.*'/${surefire.forkNumber}' ]] || fail "unexpected JavaFX cache directory"
+    printf '%s\n' "${cache%/*}"
+}
+cache="$(cache_directory)"
 [[ ! -e $cache ]] || fail "JavaFX cache directory was not removed"
 ! grep -q 'macos-native-menu\|fractal.fallback.tests' "$record" || fail "default run used fallback options"
+
+runs() {
+    wc -l <"$record.runs" | tr -d ' '
+}
+
+# The complete suite: two phases on a Mac with enough cores, one phase elsewhere.
+printf '#!/bin/sh\necho "$FAKE_CORES"\n' >"$fixture/bin/sysctl"
+printf '#!/bin/sh\necho Darwin\n' >"$fixture/bin/uname"
+printf '#!/bin/sh\nshift\nexec "$@"\n' >"$fixture/bin/caffeinate"
+chmod +x "$fixture/bin/sysctl" "$fixture/bin/caffeinate"
+mac() {
+    PATH="$fixture/bin:$PATH" FAKE_CORES="${FAKE_CORES:-12}" run "$@"
+}
+mac
+[[ $status -eq 0 && $(runs) -eq 2 ]] || fail "complete suite on a Mac exited with $status after $(runs) phases"
+recorded '-Dgroups=parallel-desktop & !exclusive-desktop' || fail "parallel phase misses its tags"
+recorded -DforkCount=3 || fail "parallel phase does not use several JVMs"
+recorded -DreuseForks=false || fail "parallel phase shares JVMs between classes"
+[[ $(tail -n 1 "$fixture/console") == 'Tests run: 10, Failures: 0, Errors: 0, Skipped: 2' ]] || fail "phase totals were not added"
+FAKE_MVNW_EXIT_FIRST=1 mac
+[[ $status -eq 1 && $(runs) -eq 2 ]] || fail "failure of the first phase was lost or hid the second"
+FAKE_MVNW_EXIT=1 mac
+[[ $status -eq 1 ]] || fail "failure of the second phase was lost"
+FAKE_MVNW_SILENT=1 mac
+[[ $status -eq 1 ]] || fail "a phase without tests passed"
+for phase_totals in '0 0' '4 4'; do
+    FAKE_MVNW_TOTALS=$phase_totals mac
+    [[ $status -eq 1 ]] || fail "a phase with $phase_totals tests run and skipped passed"
+done
+FAKE_MVNW_EXIT=1 FAKE_MVNW_OUTPUT='java.lang.IndexOutOfBoundsException at com.sun.glass.ui.Screen.getMainScreen' mac
+[[ $status -eq 4 && $(runs) -eq 1 ]] || fail "missing screen exited with $status after $(runs) phases, expected 4 after one"
+FAKE_MVNW_SCREEN_LOST=1 mac
+[[ $status -eq 4 && $(runs) -eq 2 ]] || fail "screen lost in the second phase exited with $status, expected 4"
+FAKE_MVNW_EXIT_FIRST=1 FAKE_MVNW_SCREEN_LOST=1 mac
+[[ $status -eq 1 ]] || fail "a lost screen turned the failure of the first phase into $status, expected 1"
+FAKE_CORES=4 mac
+[[ $status -eq 0 && $(runs) -eq 1 ]] || fail "a small Mac ran $(runs) phases"
+for arguments in MainMenuBarFxTest -Dfractal.fx.fullscreen=true --fallback; do
+    mac "$arguments"
+    [[ $status -eq 0 ]] || fail "$arguments exited with $status"
+    if [[ $arguments == -D* ]]; then expected=2; else expected=1; fi
+    [[ $(runs) -eq $expected ]] || fail "$arguments ran $(runs) phases, expected $expected"
+done
+printf '#!/bin/sh\necho Linux\n' >"$fixture/bin/uname"
 
 run 'MainMenuBarFxTest,FractalResizeFxTest#resize*+zoom*' -Dfractal.fx.fullscreen=true
 [[ $status -eq 0 ]] || fail "selector run exited with $status"
@@ -149,6 +208,41 @@ if [[ $(uname -s) == Darwin ]]; then
     recorded '-Dtest=DialogRoutingFallbackFxTest' || fail "fallback selector not forwarded"
 fi
 
+# With the check runner present, results are recorded and reused across sessions.
+if node -e 'process.exit(parseInt(process.versions.node) >= 24 ? 0 : 1)' 2>/dev/null; then
+    mkdir -p "$repository/scripts/orchestration"
+    cp "$(dirname "$wrapper")"/../orchestration/{check,check-supervisor,process-tree,task-orchestrator,validation-evidence}.ts \
+        "$(dirname "$wrapper")"/../orchestration/package.json "$repository/scripts/orchestration/"
+    run MainMenuBarFxTest
+    [[ $status -eq 0 && $(runs) -eq 1 ]] || fail "recorded run exited with $status"
+    recorded '-Dtest=MainMenuBarFxTest' || fail "recorded run lost its selector"
+    printf 'Documentation\n' >"$repository/NOTES.md"
+    run MainMenuBarFxTest
+    [[ $status -eq 0 && ! -e $record ]] || fail "matching run was repeated"
+    grep -q '^CACHED PASS fx-focused$' "$fixture/console" || fail "reuse was not reported"
+    run --fresh MainMenuBarFxTest
+    [[ $status -eq 0 && $(runs) -eq 1 ]] || fail "--fresh did not repeat the run"
+    printf 'class Changed {}\n' >"$repository/src/Untracked.java"
+    FAKE_MVNW_EXIT=7 run MainMenuBarFxTest
+    [[ $status -eq 7 ]] || fail "recorded failure exited with $status, expected 7"
+    FAKE_MVNW_EXIT=1 FAKE_MVNW_OUTPUT='at com.sun.glass.ui.Screen.getMainScreen' run MainMenuBarFxTest
+    [[ $status -eq 4 ]] || fail "recorded environment limit exited with $status, expected 4"
+    run MainMenuBarFxTest -X
+    [[ $status -eq 2 && ! -e $record ]] || fail "invalid argument reached the check runner"
+    run -Dfractal.coverage=true
+    run -Dfractal.coverage=true
+    [[ $status -eq 0 && -e $record ]] || fail "a coverage run was replaced by an earlier result"
+    git -C "$repository" branch -q -m feature
+    git -C "$repository" update-ref refs/remotes/origin/main HEAD
+    run --fresh MainMenuBarFxTest
+    [[ $status -eq 0 && $(runs) -eq 1 ]] || fail "clone without a local main exited with $status"
+    grep -q '^PASS fx-focused$' "$fixture/console" || fail "clone without a local main recorded nothing"
+    git -C "$repository" update-ref -d refs/remotes/origin/main
+    run MainMenuBarFxTest
+    [[ $status -eq 0 && $(runs) -eq 1 ]] || fail "clone without any main exited with $status"
+    rm -r "$repository/scripts/orchestration"
+fi
+
 # A timeout terminates the whole tree with SIGTERM; the wrapper must still clean up.
 rm -f "$record"
 set -m
@@ -160,7 +254,7 @@ for ((attempt = 0; attempt < 100; attempt++)); do
     sleep 0.1
 done
 grep -q '^started$' "$record" || fail "fake Maven did not start"
-cache="$(sed -n 's/^-Djavafx.cachedir=//p' "$record")"
+cache="$(cache_directory)"
 kill -TERM -- "-$group"
 set +e
 wait "$group"

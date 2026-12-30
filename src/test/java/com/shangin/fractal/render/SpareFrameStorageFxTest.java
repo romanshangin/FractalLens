@@ -10,6 +10,7 @@ import com.shangin.fractal.ui.BaselineInputAccess;
 import javafx.application.Platform;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -30,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * antialiasing retained from its source, while fresh frames take spare storage.
  */
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
+@Tag("parallel-desktop")
 class SpareFrameStorageFxTest {
     private static final int WIDTH = 640;
     private static final int HEIGHT = 420;

@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Runs the opt-in JavaFX integration tests with the project's required flags.
 #
-# Usage: scripts/ci/run-fx-tests [--fallback] [<test-selector>] [-Dfractal.<name>=<value> ...]
+# Usage: scripts/ci/run-fx-tests [--fresh] [--fallback] [<test-selector>] [-Dfractal.<name>=<value> ...]
+#
+# With Node.js 24 or later the run goes through scripts/orchestration/check.ts, which records the
+# result for all sessions in this checkout and returns a matching earlier PASS without running
+# anything (docs/development/TASK_ORCHESTRATOR.md). --fresh repeats the run. Test output goes to
+# the log named at the start.
 #
 # The selector defaults to every *FxTest class. --fallback (macOS only) instead
 # checks the JavaFX fallback without the AppKit bridge: it copies the candidate
@@ -16,6 +21,11 @@
 # command instead of arbitrary Maven runs: macOS agent sandboxes (Claude Code,
 # Codex) deny WindowServer access, so JavaFX sees no screens inside them.
 #
+# On a Mac with at least 8 cores the complete suite runs in two phases. The first runs one
+# test JVM at a time. The second runs the tests tagged parallel-desktop, except those tagged
+# exclusive-desktop, in three JVMs. Every class still gets its own JVM in both phases. Other
+# hosts, selectors and --fallback use one JVM at a time.
+#
 # Exit codes: 2 usage, 3 no Linux display, 4 JavaFX found no screen, 5 no Linux sleep
 # inhibitors; any other nonzero code is a test failure (a test command's own 3-5 becomes 1).
 
@@ -25,11 +35,18 @@ readonly selector_pattern='^[A-Za-z0-9_*.,#+$-]+$'
 readonly property_pattern='^-Dfractal\.[A-Za-z0-9_.]+=[A-Za-z0-9_.,:-]*$'
 
 usage() {
-    echo "Usage: run-fx-tests [--fallback] [<test-selector>] [-Dfractal.<name>=<value> ...]" >&2
+    echo "Usage: run-fx-tests [--fresh] [--fallback] [<test-selector>] [-Dfractal.<name>=<value> ...]" >&2
     exit 2
 }
 
+fresh=()
+if [[ $# -gt 0 && $1 == --fresh ]]; then
+    fresh=(--fresh)
+    shift
+fi
+arguments=("$@")
 fallback=false
+complete=false
 selector='*FxTest'
 if [[ $# -gt 0 && $1 == --fallback ]]; then
     fallback=true
@@ -39,6 +56,8 @@ fi
 if [[ $# -gt 0 && $1 != -D* ]]; then
     selector=$1
     shift
+elif [[ $fallback == false ]]; then
+    complete=true
 fi
 [[ $selector =~ $selector_pattern ]] || usage
 for property in "$@"; do
@@ -52,6 +71,26 @@ platform="$(uname -s)"
 if [[ $fallback == true && $platform != Darwin ]]; then
     echo "run-fx-tests: --fallback is macOS-only; elsewhere the JavaFX fallback is the default path." >&2
     exit 2
+fi
+
+# check.ts needs a base to identify the candidate. Without one, for example in a shallow clone,
+# the tests still run, but the result is not recorded.
+has_base() {
+    git merge-base main HEAD >/dev/null 2>&1 || git merge-base origin/main HEAD >/dev/null 2>&1
+}
+
+# check.ts sets the variable for every command it runs, including this one.
+if [[ -z ${FRACTALLENS_CHECK_ACTIVE:-} && -f scripts/orchestration/check.ts ]] &&
+    node -e 'process.exit(parseInt(process.versions.node) >= 24 ? 0 : 1)' 2>/dev/null &&
+    has_base; then
+    if [[ ${#arguments[@]} -eq 0 ]]; then
+        check=(--check fx-suite)
+    elif [[ ${arguments[*]} == --fallback ]]; then
+        check=(--check fx-fallback-suite)
+    else
+        check=(--check fx-focused -- scripts/ci/run-fx-tests "${arguments[@]}")
+    fi
+    exec node scripts/orchestration/check.ts ${fresh[@]+"${fresh[@]}"} "${check[@]}"
 fi
 
 case "$platform" in
@@ -84,7 +123,7 @@ trap 'exit 130' INT
 trap 'exit 129' HUP
 
 command=(./mvnw --batch-mode --no-transfer-progress
-    -Dfractal.fx.tests=true "-Djavafx.cachedir=$cache_directory" -DreuseForks=false)
+    -Dfractal.fx.tests=true "-Djavafx.cachedir=$cache_directory/\${surefire.forkNumber}" -DreuseForks=false)
 if [[ $fallback == true ]]; then
     build_directory="$(mktemp -d "${TMPDIR:-/tmp}/fractallens-fx-fallback.XXXXXX")"
     git -C "$repository" ls-files -z --cached --others --exclude-standard |
@@ -95,14 +134,51 @@ if [[ $fallback == true ]]; then
     cd "$build_directory"
     command+=('-P!macos-native-menu' -Dfractal.fallback.tests=true)
 fi
-command+=("-Dtest=$selector" "$@" test)
+command+=("-Dtest=$selector" "$@")
 
-set +e
-"${keep_awake[@]+"${keep_awake[@]}"}" "${command[@]}" 2>&1 | tee "$output_log"
-exit_code=${PIPESTATUS[0]}
-set -e
+run_maven() {
+    set +e
+    "${keep_awake[@]+"${keep_awake[@]}"}" "${command[@]}" "$@" test 2>&1 | tee "$output_log"
+    exit_code=${PIPESTATUS[0]}
+    set -e
+}
 
-if [[ $exit_code -ne 0 ]] && grep -q 'Screen.getMainScreen\|No toolkit found' "$output_log"; then
+# Adds the totals of the phase that just ended. A phase that executed no test, or skipped all of
+# them, is a failure even if Maven succeeded, so a tag mistake cannot drop tests unnoticed.
+totals=(0 0 0 0)
+add_totals() {
+    local line index phase
+    line="$(sed -n 's/.*Tests run: \([0-9]*\), Failures: \([0-9]*\), Errors: \([0-9]*\), Skipped: \([0-9]*\)$/\1 \2 \3 \4/p' "$output_log" | tail -n 1)"
+    read -r -a phase <<<"${line:-0 0 0 0}"
+    if [[ $exit_code -eq 0 && ${phase[0]} -le ${phase[3]} ]]; then
+        echo "run-fx-tests: a phase of the complete suite ran no tests." >&2
+        exit_code=1
+    fi
+    for index in 0 1 2 3; do totals[index]=$((totals[index] + phase[index])); done
+}
+
+first_exit_code=0
+parallel=false
+if [[ $complete == true && $platform == Darwin && $(sysctl -n hw.ncpu) -ge 8 ]]; then parallel=true; fi
+if [[ $parallel == true ]]; then
+    run_maven '-Dgroups=!parallel-desktop | exclusive-desktop'
+    add_totals
+    # The second phase also runs after test failures, so one run reports all of them.
+    if [[ $exit_code -eq 0 ]] || ! grep -q 'Screen.getMainScreen\|No toolkit found\|COMPILATION ERROR' "$output_log"; then
+        first_exit_code=$exit_code
+        # Reverse order starts the longest class early.
+        run_maven '-Dgroups=parallel-desktop & !exclusive-desktop' -DforkCount=3 -Dsurefire.runOrder=reversealphabetical
+        add_totals
+        if [[ $exit_code -eq 0 ]]; then exit_code=$first_exit_code; fi
+        echo "run-fx-tests: both phases"
+        echo "Tests run: ${totals[0]}, Failures: ${totals[1]}, Errors: ${totals[2]}, Skipped: ${totals[3]}"
+    fi
+else
+    run_maven
+fi
+
+# Failed tests of the first phase stay a product failure even if the screen is lost afterwards.
+if [[ $exit_code -ne 0 && $first_exit_code -eq 0 ]] && grep -q 'Screen.getMainScreen\|No toolkit found' "$output_log"; then
     echo "run-fx-tests: environment failure: JavaFX found no screen. Run this command in the desktop session, outside the agent sandbox (AGENTS.md, section 'JavaFX and visible behavior')." >&2
     exit 4
 fi

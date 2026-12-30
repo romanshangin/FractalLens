@@ -4,7 +4,7 @@ Run from the repository root unless a tool specifies otherwise. Tools/tests by f
 
 | Directory | Responsibility | Entry points |
 | --- | --- | --- |
-| `orchestration/` | Task stages, candidate identity and reusable check evidence | `task-orchestrator.ts`, `check.ts` |
+| `orchestration/` | Task stages, candidate identity and check results shared between sessions | `task-orchestrator.ts`, `check.ts` |
 | `benchmarks/` | Frozen builds, measurement drivers, thermal probe, analyzers and plots | `prepare_baseline_build.py`, `run_baseline_pairs.py`, `run_frame_preparation.py`, `run_pipeline_latency.py`, `run_comparison_budget.py`, `run_baseline_memory.py`, `summarize_*.py`, `timing_gate_v2.py` |
 | `ci/` | Buffered, privacy-filtered test output for Bash and PowerShell; JavaFX test runner | `run-ci-tests`, `run-ci-tests.ps1`, `run-fx-tests` |
 | `macos/` | AppKit (`libfractal-menu.dylib`) and AVFoundation MP4 (`libfractal-video.dylib`) bridge builds, development launcher | `build-macos-menu`, `macos-java` |
@@ -37,7 +37,7 @@ acceptance follows `AGENTS.md`; analyzer tests do not execute campaigns.
 
 ## JavaFX tests outside agent sandboxes
 
-`ci/run-fx-tests [--fallback] [<selector>] [-Dfractal.<name>=<value> ...]` runs
+`ci/run-fx-tests [--fresh] [--fallback] [<selector>] [-Dfractal.<name>=<value> ...]` runs
 the opt-in `*FxTest` classes with the flags from `AGENTS.md` ("JavaFX and
 visible behavior"), a fresh JavaFX cache and system plus display sleep
 inhibition (`docs/development/LONG_RUNS.md`): `caffeinate -di` on macOS;
@@ -50,8 +50,12 @@ fallback routing classes there with `-P'!macos-native-menu'
 command line stays a fixed Maven invocation. Exit 3 means Linux without
 `DISPLAY`/`WAYLAND_DISPLAY`; exit 4 means JavaFX found no screen; exit 5 means
 Linux without both inhibitors, so the run would not be protected from sleep
-or screen locking. All three are environment limits and reserved for the
-wrapper: a test command that itself exits with 3, 4 or 5 is reported as exit 1. On SIGTERM, SIGINT or SIGHUP it exits and removes its
+or screen locking. It records results and returns a PASS that still applies through
+`orchestration/check.ts`; `--fresh` repeats the run
+([shared store](../docs/development/TASK_ORCHESTRATOR.md#sessions-without-the-orchestrator)).
+The complete suite runs in two phases on a Mac with at least 8 cores (`AGENTS.md`)
+and ends with the added totals of both. Exits 3, 4 and 5 are environment limits and
+reserved for the wrapper: a test command that itself exits with 3, 4 or 5 is reported as exit 1. On SIGTERM, SIGINT or SIGHUP it exits and removes its
 temporary directories.
 
 macOS agent sandboxes deny WindowServer access, so the wrapper must run outside

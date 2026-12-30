@@ -1793,14 +1793,38 @@ Savings come from unrounded times. All runs passed with the same test and skip
 counts.
 
 **Decision.** Keep the change. It shortens a full run by about 4%. The JavaFX
-suite still takes most of the time. [Further candidates](BACKLOG.md#test-suite-runtime)
-are deferred and do not block TEST-CACHE.
+suite still takes most of the time. [Parallel classes](#shared-check-results-and-parallel-javafx-suite)
+address it separately.
+
+## Shared check results and parallel JavaFX suite
+
+**TEST-CACHE and TEST-PERFORMANCE, second step (M5).** Implemented on 2026-12-29.
+[Open checks](ACCEPTANCE.md#test-cache) remain before acceptance.
+
+The [deferral](#evidence-reuse-decision) measured no savings because separate
+sessions could not reach the evidence store. It also counted checks that were
+waived by hand as time not lost, although the project rules do not allow waivers.
+
+- **Failed review.** Repairs select focused checks from the files changed since
+  the reviewed revision and repeat the checks that failed. Before, each round
+  repeated the selection for the whole change. Repairs limited to Markdown reuse
+  Maven and JavaFX results.
+- **Repeats between stages.** All sessions in one checkout share recorded
+  results. `check.ts --status` lists what is current and what is missing.
+  Maven tests and the JavaFX wrapper accept a PASS while every file except
+  Markdown outside `src/` and `.mvn/` is unchanged. `BuildInputsTest` guards this
+  rule. Review, verification and delivery still need the exact candidate.
+- **Full run.** The JavaFX suite takes a median
+  [272.6 s instead of 476.6 s](../../benchmarks/TEST_SUITE_RUNTIME.md#parallel-javafx-classes)
+  on the development Mac. Stopping wrong-frame comparisons early in
+  `JuliaEditorIntegrationFxTest` saves a median
+  [5.04 s in five alternating pairs](../../benchmarks/TEST_SUITE_RUNTIME.md#wrong-frame-comparison).
 
 ## Evidence reuse decision
 
-**TEST-CACHE (M5).** Deferred on 2026-12-29. Automated evidence stays tied to
-the exact candidate. The [backlog](BACKLOG.md#cross-revision-evidence-reuse)
-keeps the requirements and the condition for reopening the task.
+**TEST-CACHE (M5).** Deferred on 2026-12-29 and reopened by the owner on the same
+day. [Shared check results](#shared-check-results-and-parallel-javafx-suite)
+replace this decision. The record below stays as written then.
 
 - [x] Use the revised workflow and [timing results](../../benchmarks/TEST_SUITE_RUNTIME.md)
   to quantify remaining repeated runs with unchanged inputs. Record expected savings and the cost

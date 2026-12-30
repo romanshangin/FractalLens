@@ -3,6 +3,7 @@
 // The result file records how the command ended; it is written only after the tree has stopped.
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { terminateProcessTree } from './process-tree.ts';
 
 export type SupervisedExit = { code: number | null; signal: NodeJS.Signals | null; error?: string; timedOut: boolean; stopped: boolean };
@@ -13,6 +14,8 @@ if (!resultFile || separator !== '--' || !executable) {
   process.exit(2);
 }
 
+// Lets the standalone store recognize a lock whose command may still run.
+writeFileSync(join(dirname(resultFile), 'supervisor.pid'), String(process.pid), { mode: 0o600 });
 const child = spawn(executable, args, { stdio: ['ignore', 'inherit', 'inherit'], shell: false });
 let termination: Promise<boolean> | undefined;
 const timer = setTimeout(() => {

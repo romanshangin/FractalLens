@@ -46,6 +46,7 @@ import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import java.io.IOException;
 import java.nio.IntBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -59,6 +60,7 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -287,10 +289,7 @@ public final class JuliaEditorIntegrationApp extends FractalFxApplication {
         String saved = (mp4 ? "MP4 video" : "GIF animation") + " saved as " + file.getFileName() + ".";
         var submitted = exportForm(false);
         assertEquals(project.form().selected(), submitted.draft(), "The restored settings open in the form");
-        var first = start(submitted, FRAMES, file);
-        await(() -> fx(() -> first.completed() >= 5));
-        fx(() -> {
-            assertTrue(first.completed() < FRAMES, "The edits must land during the export");
+        var first = start(submitted, FRAMES, file, ignored -> {
             // Move the reversal point and shorten the draft.
             var map = explorer.map();
             var end = STROKE.getLast();
@@ -301,7 +300,6 @@ public final class JuliaEditorIntegrationApp extends FractalFxApplication {
             map.fireEvent(pointer(MouseEvent.MOUSE_RELEASED, x + 90, y - 20, false, false));
             ((TextField) panel.lookup("#julia-video-duration")).setText("4");
             assertNotEquals(project.points(), draft.points());
-            return null;
         });
         await(() -> fx(() -> first.status().equals(saved)));
         first.assertTotals(FRAMES);
@@ -313,13 +311,9 @@ public final class JuliaEditorIntegrationApp extends FractalFxApplication {
         var edited = fx(() -> export.project(view.sceneSnapshot()));
         edited.save(directory.resolve(EDITED));
         var resubmitted = exportForm(false);
-        var cancelled = start(resubmitted, EDITED_FRAMES, file);
-        await(() -> fx(() -> cancelled.completed() >= 5));
-        fx(() -> {
-            assertTrue(cancelled.completed() < EDITED_FRAMES);
-            ((Button) cancelled.pane.lookupButton(ButtonType.CANCEL)).fire();
-            assertEquals("Cancelling…", cancelled.status());
-            return null;
+        var cancelled = start(resubmitted, EDITED_FRAMES, file, progress -> {
+            ((Button) progress.pane.lookupButton(ButtonType.CANCEL)).fire();
+            assertEquals("Cancelling…", progress.status());
         });
         await(() -> fx(() -> !cancelled.window.isShowing()));
         assertArrayEquals(published, Files.readAllBytes(file), "Cancellation keeps the published file");
@@ -330,12 +324,22 @@ public final class JuliaEditorIntegrationApp extends FractalFxApplication {
         fx(() -> { button("undo").fire(); return null; });
         assertEquals(edited, fx(() -> export.project(view.sceneSnapshot())));
 
-        var retry = start(exportForm(false), EDITED_FRAMES, file);
+        var retry = start(exportForm(false), EDITED_FRAMES, file, ignored -> {});
         await(() -> fx(() -> retry.status().equals(saved)));
         retry.assertTotals(EDITED_FRAMES);
         fx(retry::close);
         assertFalse(Arrays.equals(published, Files.readAllBytes(file)));
         assertNoStaging();
+    }
+
+    private boolean hasStagedOutput() throws IOException {
+        try (var folders = Files.newDirectoryStream(directory, ".fractallens-*")) {
+            for (var folder : folders) {
+                var output = folder.resolve(mp4 ? "video.mp4" : "video.gif");
+                if (Files.exists(output) && Files.size(output) > 0) return true;
+            }
+        }
+        return false;
     }
 
     private void assertNoStaging() throws Exception {
@@ -451,7 +455,14 @@ public final class JuliaEditorIntegrationApp extends FractalFxApplication {
     }
 
     private void awaitShown(JuliaParameters point) throws Exception {
-        await(() -> fx(() -> view.isLatencyIdle() && point.equals(view.displayedJuliaPoint())));
+        try {
+            await(() -> fx(() -> view.isLatencyIdle() && point.equals(view.displayedJuliaPoint())));
+        } catch (AssertionError timeout) {
+            throw new AssertionError(fx(() -> "Expected " + point + ", displayed " + view.displayedJuliaPoint()
+                    + ", committed " + view.sceneSnapshot().juliaParameters() + ", idle " + view.isLatencyIdle()
+                    + ", pending main render " + view.hasPendingMainViewRender()
+                    + ", path frame " + (explorer != null && explorer.showsTransientPathFrame())), timeout);
+        }
     }
 
     // Export
@@ -541,12 +552,18 @@ public final class JuliaEditorIntegrationApp extends FractalFxApplication {
                 view.juliaVideoDraftGpu());
     }
 
-    private Progress start(ExportForm form, int frames, Path file) throws Exception {
+    /**
+     * Starts an export and runs {@code during} once its output is being written. Both happen in one FX action:
+     * a whole MP4 export takes less than half a second, so a delayed FX queue could otherwise miss it.
+     */
+    private Progress start(ExportForm form, int frames, Path file, Consumer<Progress> during) throws Exception {
         assertTrue(form.estimate().startsWith(frames + " frames · "), form.estimate());
         return fx(() -> {
             export.start(job(), form.draft(), file);
             var progress = new Progress(pane("#video-export-progress-status"));
             assertEquals("Preparing " + frames + " frames…", progress.status());
+            await(this::hasStagedOutput);
+            during.accept(progress);
             return progress;
         });
     }
@@ -558,11 +575,13 @@ public final class JuliaEditorIntegrationApp extends FractalFxApplication {
         private final Window window;
         private final List<Integer> completed = new ArrayList<>();
         private final List<Integer> totals = new ArrayList<>();
+        private boolean finalized;
 
         Progress(DialogPane pane) {
             this.pane = pane;
             window = pane.getScene().getWindow();
             label().textProperty().addListener((observable, before, text) -> {
+                if (text.equals("Finalizing MP4…")) finalized = true;
                 var frames = FRAMES.matcher(text);
                 if (!frames.matches()) return;
                 completed.add(Integer.parseInt(frames.group(1)));
@@ -572,12 +591,12 @@ public final class JuliaEditorIntegrationApp extends FractalFxApplication {
 
         private Label label() { return (Label) pane.lookup("#video-export-progress-status"); }
         String status() { return label().getText(); }
-        int completed() { return completed.isEmpty() ? 0 : completed.getLast(); }
 
         void assertTotals(int frames) throws Exception {
             fx(() -> {
-                assertFalse(totals.isEmpty());
-                assertEquals(List.of(frames), totals.stream().distinct().toList());
+                // A short MP4 export can reach "Finalizing MP4…" before the first refresh.
+                if (totals.isEmpty()) assertTrue(finalized);
+                else assertEquals(List.of(frames), totals.stream().distinct().toList());
                 assertEquals(completed.stream().sorted().distinct().toList(), completed);
                 return null;
             });

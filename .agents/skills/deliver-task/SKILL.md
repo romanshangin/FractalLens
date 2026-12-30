@@ -71,6 +71,9 @@ task requirements with current post-CLEAN validation evidence. Require applicabl
 portable, JavaFX, fallback, GPU, script and manual results. Stop before any
 publication for missing, skipped, failed, insufficient or stale required checks.
 Report fresh and reused results separately. Never fill gaps during delivery.
+In a separate session `node scripts/orchestration/check.ts --status` lists the
+recorded results that cover this candidate without running anything. Accept a check
+shown as `NOT REUSABLE` only from the VERIFY report of this candidate.
 
 Before publishing changed content, require `review-task = CLEAN` and, when
 verification is required, `verify-task = PASS` for the same exact candidate and

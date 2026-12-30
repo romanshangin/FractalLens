@@ -1180,6 +1180,17 @@ fs.writeFileSync(output, 'INCOMPLETE\\nSynthetic report');
   const candidate = computeCandidateIdentity(repository, baseRevision);
   assert.equal(gate(candidate, 'run').status, 'PASS');
   assert.equal(gate(candidate, 'audit').status, 'PASS');
+  const executions = () => JSON.parse(readFileSync(registry(sourceRun), 'utf8')).length;
+  const executed = executions();
+  writeFileSync(join(repository, 'notes.md'), 'Edited after the full suites\n');
+  const documented = computeCandidateIdentity(repository, baseRevision);
+  assert.notEqual(documented.contentId, candidate.contentId, 'documentation still needs a fresh review');
+  assert.equal(gate(documented, 'audit').status, 'PASS');
+  assert.equal(gate(documented, 'run').status, 'PASS');
+  assert.equal(executions(), executed, 'a documentation edit must not repeat a suite');
+  writeFileSync(join(repository, 'src/Synthetic.java'), 'class Synthetic { int changed; }\n');
+  assert.equal(gate(computeCandidateIdentity(repository, baseRevision), 'audit').status, 'INCOMPLETE');
+  writeFileSync(join(repository, 'src/Synthetic.java'), 'class Synthetic {}\n');
   await runner(request('VERIFY'));
   const evidence = JSON.parse(readFileSync(registry(sourceRun), 'utf8'));
   assert.deepEqual(evidence.map((entry: { checkId: string; result: string; stage: string }) => [entry.checkId, entry.result, entry.stage]), [['portable-clean', 'PASS', 'VERIFY'], ['fx-suite', 'PASS', 'VERIFY'], ...(process.platform === 'darwin' ? [['fx-fallback-suite', 'PASS', 'VERIFY']] : [])]);
@@ -1258,6 +1269,7 @@ test('orchestrator selects JavaFX checks from candidate paths and platform', t =
 
 test('the minimum validation plan includes build, GPU and script obligations', () => {
   assert.deepEqual(requiredChecks(['README.md', 'scripts/macos/README.md']), []);
+  assert.ok(requiredChecks(['src/NOTES.md']).includes('portable-suite'), 'BuildInputsTest must see Markdown in the build input');
   assert.deepEqual(requiredChecks(['pom.xml'], 'darwin'), ['portable-clean', 'fx-suite', 'fx-fallback-suite']);
   assert.deepEqual(requiredChecks(['src/test/java/example/gpu/MandelbrotPrecisionNativeTest.java']),
     ['portable-suite', 'fx-suite', 'gpu-smoke', 'fp32-native']);
@@ -1688,6 +1700,16 @@ test('TAP platform skips require the correct host, exact test, reason and totals
   assert.ok(gap('linux', mac + '\n' + mac, '106 tests, 104 passed, 0 failed, 2 skipped'));
   assert.ok(gap('linux', mac, '106 tests, 104 passed, 0 failed, 1 skipped'));
   assert.ok(gap('linux', mac, '106 tests, 106 passed, 0 failed, 0 skipped'));
+});
+
+test('every declared Windows skip of the orchestrator tests is an accepted platform skip', () => {
+  const declared = ['test_task_orchestrator.ts', 'test_validation_evidence.ts'].flatMap(file =>
+    [...readFileSync(new URL('./' + file, import.meta.url), 'utf8')
+      .matchAll(/^test\('([^']+)',\s*\{ skip: process\.platform === 'win32' && '([^']+)' \}/gm)]);
+  assert.ok(declared.length >= 9);
+  for (const [, title, reason] of declared) {
+    assert.equal(coverageGap('orchestrator-tests', '2 tests, 1 passed, 0 failed, 1 skipped', `ok 1 - ${title} # SKIP ${reason}`, 'win32'), false, title);
+  }
 });
 
 test('Windows portable requires evidence for each skipped file permission method', () => {

@@ -52,6 +52,7 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -82,6 +83,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Render > Julia GPU: approximate GPU frames replace the CPU render for supported Julia scenes. */
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
+@Tag("parallel-desktop")
 class JuliaGpuModeFxTest {
     private static final int WIDTH = 80;
     private static final int HEIGHT = 60;
@@ -722,6 +724,7 @@ class JuliaGpuModeFxTest {
 
     @ParameterizedTest
     @CsvSource({"LIGHT, #ffcc00", "DARK, #ffd60a", "LIGHT, #001466", "DARK, #001466"})
+    @Tag("exclusive-desktop")
     void parameterMapFocusAndPopupStayLegible(ColorScheme scheme, String accentHex) throws Exception {
         try (var window = new MainWindow()) {
             var explorer = openExplorer(window);
@@ -1641,6 +1644,7 @@ class JuliaGpuModeFxTest {
     }
 
     @Test
+    @Tag("exclusive-desktop")
     void editMenuFollowsPathAndTextFocusWithoutChangingTheScene() throws Exception {
         try (var window = new MainWindow()) {
             var explorer = openExplorer(window);
@@ -1677,6 +1681,7 @@ class JuliaGpuModeFxTest {
     }
 
     @Test
+    @Tag("exclusive-desktop")
     void keyboardRedoStillTargetsThePathAfterUndoDisablesKeyframes() throws Exception {
         try (var window = new MainWindow()) {
             var explorer = openExplorer(window);
@@ -4130,6 +4135,7 @@ class JuliaGpuModeFxTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    @Tag("exclusive-desktop")
     void ownedMapSurvivesFocusClicksAndPause(boolean dark) throws Exception {
         try (var window = new MainWindow()) {
             var map = openExplorer(window);
@@ -4202,6 +4208,7 @@ class JuliaGpuModeFxTest {
 
     @Test
     @EnabledIfSystemProperty(named = "fractal.fx.fullscreen", matches = "true")
+    @Tag("exclusive-desktop")
     void mapRemainsVisibleAboveFullScreenOwner() throws Exception {
         try (var window = new MainWindow()) {
             var map = openExplorer(window);
