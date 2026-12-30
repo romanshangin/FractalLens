@@ -269,7 +269,10 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
         }
         if (changed) [self.panel recalculateKeyViewLoop];
     }
-    if (!self.preview && !self.estimate) return;
+    if (!self.preview && !self.estimate) {
+        [self fitPanel];
+        return;
+    }
     BOOL attached;
     JNIEnv *env = sheetEnvironment(self.vm, &attached);
     if (!env) return;
@@ -320,15 +323,18 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
     if (second) (*env)->DeleteLocalRef(env, second);
     (*env)->DeleteLocalRef(env, type);
     if (attached) (*self.vm)->DetachCurrentThread(self.vm);
-    if (self.videoRows) {
-        // AppKit grows the sheet for new rows but can stretch the first row when they disappear.
-        // Measure after updating the estimate so wrapped text and validation errors count too.
-        NSView *content = self.panel.contentView;
-        [content layoutSubtreeIfNeeded];
-        NSSize size = content.frame.size;
-        CGFloat height = ceil(content.fittingSize.height);
-        if (height != size.height) [self.panel setContentSize:NSMakeSize(size.width, height)];
-    }
+    // Measure after updating the estimate so its wrapped text counts too.
+    [self fitPanel];
+}
+- (void)fitPanel {
+    if (!self.choices) return;
+    // AppKit grows the sheet for new rows and errors but stretches the first row when the
+    // panel is taller than its content.
+    NSView *content = self.panel.contentView;
+    [content layoutSubtreeIfNeeded];
+    NSSize size = content.frame.size;
+    CGFloat height = ceil(content.fittingSize.height);
+    if (height != size.height) [self.panel setContentSize:NSMakeSize(size.width, height)];
 }
 - (void)choiceChanged:(id)sender {
     (void)sender;
@@ -353,6 +359,7 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
         self.error.stringValue = message ?: self.validationError;
         self.error.hidden = NO;
         if (self.validationMessage) [self updatePreview];
+        else [self fitPanel];
         if (invalidIndex < 0) {
             [self focusFirstChoice];
             return;
@@ -393,6 +400,7 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
         self.textFields[i].stringValue = self.textDefaults[i];
     self.error.stringValue = @"";
     self.error.hidden = YES;
+    [self fitPanel];
     [self focusFirstChoice];
 }
 - (void)focusFirstChoice {
@@ -1036,13 +1044,12 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
         [body.topAnchor constraintEqualToAnchor:session.panel.contentView.topAnchor constant:20],
         [body.bottomAnchor constraintEqualToAnchor:session.panel.contentView.bottomAnchor constant:-20]]];
     [NSLayoutConstraint activateConstraints:constraints];
-    if (session.videoRows) [session updatePreview];
+    [session updatePreview];
     [session.panel recalculateKeyViewLoop];
     if (controls[0].canBecomeKeyView) session.panel.initialFirstResponder = controls[0];
     [owner beginSheet:session.panel completionHandler:^(NSModalResponse response) {
         complete(session, response == NSModalResponseOK && invalidField(session) == 0);
     }];
     [session focusFirstChoice];
-    if (!session.videoRows) [session updatePreview];
     return (jlong)(intptr_t)(__bridge_retained void *)session;
 }

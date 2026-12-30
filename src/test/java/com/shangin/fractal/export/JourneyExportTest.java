@@ -105,6 +105,16 @@ class JourneyExportTest {
     }
 
     @Test
+    void lyapunovParametersChangeOnlyAtTheNextKeyframe() {
+        var a = FractalScene.create(FractalPreset.LYAPUNOV_V1, PalettePreset.ICE);
+        var parameters = new com.shangin.fractal.scene.LyapunovParameters("BBA", 50, 90);
+        var video = journey(a, a.withLyapunovParameters(parameters));
+        assertEquals(a.lyapunovParameters(), video.sceneAt(1).lyapunovParameters());
+        assertEquals(parameters, video.sceneAt(video.frameCount() - 1).lyapunovParameters());
+        assertEquals(video, JourneyVideo.read(video.write()));
+    }
+
+    @Test
     void rejectsAnUnrenderableCameraPathBeforeWritingAnything() throws Exception {
         var scene = FractalScene.create(FractalPreset.BURNING_SHIP_JULIA, PalettePreset.ICE);
         var a = scene.withViewport(new Viewport("-0.0003", "0", "0.00012"));

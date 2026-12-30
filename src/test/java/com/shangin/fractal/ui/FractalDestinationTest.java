@@ -46,7 +46,9 @@ class FractalDestinationTest {
                 int min = 2000, max = 0;
                 for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
                     var sample = formula.calculate(v.realAt(x, w, h), v.imaginaryAt(y, h), 2000);
-                    int n = sample.iterations();
+                    // Every Lyapunov pixel takes the same steps; its structure is the exponent.
+                    int n = preset != FractalPreset.LYAPUNOV_V1 ? sample.iterations()
+                            : sample.escaped() ? (int) sample.smoothIterations() : 2000;
                     min = Math.min(min, n); max = Math.max(max, n);
                     int offset = (((row * h + y) * w * columns) + col * w + x) * 3;
                     if (n < 2000) {

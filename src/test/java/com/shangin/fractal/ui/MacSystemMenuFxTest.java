@@ -234,9 +234,10 @@ class MacSystemMenuFxTest {
         for (MenuItem item : menu.getItems()) {
             if (item instanceof SeparatorMenuItem) continue;
             String itemPath = path + "/" + item.getText();
-            // The fixture shows Mandelbrot, so Julia and Nova commands stay unavailable.
+            // The fixture shows Mandelbrot, so Julia, Nova and Lyapunov commands stay unavailable.
             boolean unavailable = busy || "Edit Julia Parameters…".equals(item.getText())
                     || MainMenuBar.EDIT_NOVA_TITLE.equals(item.getText())
+                    || MainMenuBar.EDIT_LYAPUNOV_TITLE.equals(item.getText())
                     || JuliaExplorer.TITLE.equals(item.getText()) || MainMenuBar.JULIA_GPU_TITLE.equals(item.getText());
             assertEquals(item instanceof Menu ? false : unavailable, item.isDisable(), itemPath);
             assertEquals(item instanceof Menu || !unavailable, AppKitMenuProbe.enabled(itemPath),

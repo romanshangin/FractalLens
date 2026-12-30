@@ -6,6 +6,7 @@ import com.shangin.fractal.scene.AntialiasSettings;
 import com.shangin.fractal.scene.InteractiveRenderMode;
 import com.shangin.fractal.scene.IterationSettings;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.LyapunovParameters;
 import com.shangin.fractal.scene.NovaParameters;
 import com.shangin.fractal.scene.WidePreviewSettings;
 import javafx.application.ColorScheme;
@@ -458,6 +459,41 @@ class FractalDialogsFxTest {
                 relaxation.setText(" 0.5 ");
                 primary(dialog).fire();
                 assertEquals(new NovaParameters(0.5), dialog.getResult());
+                return null;
+            });
+        } finally { fx(() -> { dialog.close(); return null; }); }
+    }
+
+    @Test void lyapunovEditorValidatesEveryFieldKeepsDraftsAndResets() throws Exception {
+        var dialog = fx(() -> FractalDialogs.lyapunovParametersDialog(owner, new LyapunovParameters("BBA", 50, 90)));
+        try {
+            fx(() -> { dialog.show(); return null; });
+            fx(() -> {
+                var ids = LyapunovParameterInput.FIELD_IDS;
+                var inputs = ids.stream().map(id -> field(dialog, id)).toList();
+                var texts = List.of("BBA", "50", "90");
+                assertEquals(texts, inputs.stream().map(TextField::getText).toList());
+                for (int i = 0; i < inputs.size(); i++) {
+                    for (String invalid : List.of("", "text", "0", "ABC")) {
+                        inputs.get(i).setText(invalid);
+                        primary(dialog).fire();
+                        assertTrue(dialog.isShowing(), invalid);
+                        assertEquals(invalid, inputs.get(i).getText());
+                        assertTrue(inputs.get(i).isFocused(), "The invalid field takes focus");
+                        assertEquals(LyapunovParameterInput.ERROR, inputs.get(i).getAccessibleHelp());
+                        assertNull(dialog.getResult());
+                    }
+                    inputs.get(i).setText(texts.get(i));
+                    assertNull(inputs.get(i).getAccessibleHelp(), "A corrected field clears its error");
+                }
+                var pane = dialog.getDialogPane();
+                pane.getButtonTypes().stream().filter(type -> "Reset to Defaults".equals(type.getText()))
+                        .map(type -> (Button) pane.lookupButton(type)).findFirst().orElseThrow().fire();
+                assertEquals(List.of("AB", "200", "400"), inputs.stream().map(TextField::getText).toList());
+                assertTrue(dialog.isShowing());
+                inputs.getFirst().setText(" aab ");
+                primary(dialog).fire();
+                assertEquals(new LyapunovParameters("AAB", 200, 400), dialog.getResult());
                 return null;
             });
         } finally { fx(() -> { dialog.close(); return null; }); }

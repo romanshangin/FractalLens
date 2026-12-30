@@ -52,7 +52,7 @@ public final class ScenePreviewRenderer implements AutoCloseable {
         Objects.requireNonNull(scene);
         Objects.requireNonNull(cancelled);
         RenderJob job = new RenderJob(FormulaDefinition.forScene(scene), scene.viewport(), width, height,
-                scene.iterations().maxIterations(
+                scene.maxIterations(
                         scene.fractal().defaultViewport().scaleExact(), scene.viewport().scaleExact()));
         if (!backend.supports(job)) {
             throw new IllegalArgumentException("No CPU backend supports this preview precision");

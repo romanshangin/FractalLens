@@ -289,7 +289,8 @@ class MainMenuBarFxTest {
                 .map(item -> item instanceof javafx.scene.control.SeparatorMenuItem ? "-" : item.getText())
                 .toList());
 
-        assertEquals(List.of("Edit Julia Parameters…", MainMenuBar.EDIT_NOVA_TITLE, JuliaExplorer.TITLE, "-", MainMenuBar.JULIA_GPU_TITLE), titles);
+        assertEquals(List.of("Edit Julia Parameters…", MainMenuBar.EDIT_NOVA_TITLE,
+                MainMenuBar.EDIT_LYAPUNOV_TITLE, JuliaExplorer.TITLE, "-", MainMenuBar.JULIA_GPU_TITLE), titles);
     }
 
     @Test
@@ -1596,6 +1597,88 @@ class MainMenuBarFxTest {
         fx(() -> { view.undoScene(); return null; });
         await(() -> view.sceneSnapshot().novaParameters().equals(initial.novaParameters())
                 && !command("Render", MainMenuBar.EDIT_NOVA_TITLE).isDisable());
+    }
+
+    @Test
+    void lyapunovMenuAppliesTheParametersAndKeepsOrbitTrapsOff() throws Exception {
+        assertTrue(fx(() -> command("Render", MainMenuBar.EDIT_LYAPUNOV_TITLE).isDisable()));
+        fx(() -> { command("Color/Orbit Trap", "Point").fire(); return null; });
+        await(() -> !command("Color/Orbit Trap", "Point").isDisable());
+        fx(() -> { command("Fractal", FractalPreset.LYAPUNOV_V1.toString()).fire(); return null; });
+        await(() -> !command("Render", MainMenuBar.EDIT_LYAPUNOV_TITLE).isDisable());
+        fx(() -> {
+            assertTrue(command("Render", "Edit Julia Parameters…").isDisable());
+            assertTrue(command("Render", MainMenuBar.EDIT_NOVA_TITLE).isDisable());
+            assertTrue(command("Color/Orbit Trap", "Point").isDisable());
+            assertTrue(selectedChoice("Orbit Trap", "Off"));
+            assertFalse(command("Color", "Animate Palette").isDisable());
+            return null;
+        });
+        FractalScene initial = fx(view::sceneSnapshot);
+        var expected = new com.shangin.fractal.scene.LyapunovParameters("BBA", 50, 91);
+        CompletableFuture<Void> action = openEditor(MainMenuBar.EDIT_LYAPUNOV_TITLE);
+        if (MacLyapunovSheet.isAvailable()) {
+            action.get(10, TimeUnit.SECONDS);
+            fx(() -> {
+                var sheet = AppKitParameterProbe.lyapunovSheet(menuBar);
+                var sequence = AppKitParameterProbe.textField(sheet, 0);
+                var warmup = AppKitParameterProbe.textField(sheet, 1);
+                var measured = AppKitParameterProbe.textField(sheet, 2);
+                assertEquals("AB", AppKitParameterProbe.stringValue(sequence));
+                assertEquals("200", AppKitParameterProbe.stringValue(warmup));
+                assertEquals("400", AppKitParameterProbe.stringValue(measured));
+                command("Render", MainMenuBar.EDIT_LYAPUNOV_TITLE).fire();
+                assertSame(sheet, AppKitParameterProbe.lyapunovSheet(menuBar));
+                for (var input : List.of(sequence, warmup, measured)) {
+                    String valid = AppKitParameterProbe.stringValue(input);
+                    AppKitParameterProbe.setText(input, "0");
+                    AppKitParameterProbe.action(sheet, "apply");
+                    assertTrue(sheet.isOpen());
+                    assertEquals("0", AppKitParameterProbe.stringValue(input));
+                    assertFalse(AppKitParameterProbe.text(sheet, "error").isEmpty());
+                    AppKitParameterProbe.setText(input, valid);
+                }
+                AppKitParameterProbe.setText(measured, "7");
+                AppKitParameterProbe.action(sheet, "resetChoices");
+                assertEquals("400", AppKitParameterProbe.stringValue(measured));
+                AppKitParameterProbe.setText(sequence, " bba ");
+                AppKitParameterProbe.setText(warmup, "50");
+                AppKitParameterProbe.setText(measured, "91");
+                assertEquals(initial, view.sceneSnapshot());
+                AppKitParameterProbe.action(sheet, "apply");
+                return null;
+            });
+        } else {
+            DialogPane pane = awaitDialog("Lyapunov Parameters");
+            fx(() -> {
+                input(pane, "lyapunov-sequence").setText("bba");
+                input(pane, "lyapunov-warmup").setText("50");
+                input(pane, "lyapunov-measured").setText("91");
+                confirm(pane);
+                return null;
+            });
+            action.get(10, TimeUnit.SECONDS);
+        }
+        await(() -> surface().completedRender() != null
+                && surface().completedRender().scene().lyapunovParameters().equals(expected)
+                && !command("Render", MainMenuBar.EDIT_LYAPUNOV_TITLE).isDisable());
+        assertEquals(initial.withLyapunovParameters(expected), fx(view::sceneSnapshot));
+        var frame = fx(() -> surface().completedRender()).frame();
+        // 50 + 93 steps: the measurement completes its last sequence.
+        assertEquals(143, frame.request().maxIterations());
+        var reference = new FractalCalculator(new com.shangin.fractal.formula.LyapunovFormula("BBA", 50, 91))
+                .calculate(frame.request().width(), frame.request().height(), frame.renderGrid(), 1);
+        for (int index = 0; index < reference.size(); index++) {
+            assertEquals(reference.escaped(index), frame.samplePlane().escaped(index), "Class at " + index);
+            assertEquals(reference.smoothIterations(index), frame.samplePlane().smoothIterations(index), "Value at " + index);
+        }
+        fx(() -> { view.undoScene(); return null; });
+        await(() -> view.sceneSnapshot().equals(initial)
+                && !command("Render", MainMenuBar.EDIT_LYAPUNOV_TITLE).isDisable());
+        // Leaving Lyapunov makes the traps available again.
+        fx(() -> { command("Fractal", FractalPreset.TRICORN.toString()).fire(); return null; });
+        await(() -> !command("Color/Orbit Trap", "Point").isDisable());
+        assertTrue(fx(() -> command("Render", MainMenuBar.EDIT_LYAPUNOV_TITLE).isDisable()));
     }
 
     @org.junit.jupiter.params.ParameterizedTest

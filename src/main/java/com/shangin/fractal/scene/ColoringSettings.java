@@ -75,6 +75,12 @@ public record ColoringSettings(
         return new ColoringSettings(palette, paletteStops, colorScale, offset, histogramColoring, orbitTrap, color);
     }
 
+    /** These settings with the orbit trap off. */
+    public ColoringSettings withoutOrbitTrap() {
+        return orbitTrap == OrbitTrap.NONE ? this : new ColoringSettings(palette, paletteStops, colorScale, offset,
+                histogramColoring, OrbitTrap.NONE, interiorColor);
+    }
+
     private GradientPalette createPalette() {
         return GradientPalette.cached(paletteStops);
     }

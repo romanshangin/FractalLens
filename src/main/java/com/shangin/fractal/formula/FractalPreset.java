@@ -77,6 +77,15 @@ public enum FractalPreset {
             new Viewport("1.3", "0", "4.5"),
             4.5,
             4.5,
+            16.0),
+
+    LYAPUNOV_V1(
+            "Lyapunov",
+            () -> new LyapunovFormula(LyapunovFormula.DEFAULT_SEQUENCE,
+                    LyapunovFormula.DEFAULT_WARMUP_ITERATIONS, LyapunovFormula.DEFAULT_MEASURED_ITERATIONS),
+            new Viewport("3", "3", "2"),
+            2.0,
+            2.0,
             16.0);
 
     private final String displayName;
@@ -125,6 +134,11 @@ public enum FractalPreset {
 
     public boolean supportsDeepZoom() {
         return this == MANDELBROT || this == JULIA;
+    }
+
+    /** Traps measure orbits in the complex plane; the Lyapunov orbit is a single real number. */
+    public boolean supportsOrbitTraps() {
+        return this != LYAPUNOV_V1;
     }
 
     /** Includes the first Julia-family orbit step, whose derivative vanishes near z0 = 0. */

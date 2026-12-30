@@ -134,7 +134,7 @@ public final class AdaptivePngExportService implements AutoCloseable {
 
     private RenderJob sceneJob(FractalScene scene, RenderTarget target) {
         RenderJob job = new RenderJob(FormulaDefinition.forScene(scene), scene.viewport(),
-                target.width(), target.height(), scene.iterations().maxIterations(
+                target.width(), target.height(), scene.maxIterations(
                         scene.fractal().defaultViewport().scaleExact(), scene.viewport().scaleExact()),
                 target.priority(), java.util.Optional.empty());
         if (!backend.supports(job)) {

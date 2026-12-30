@@ -4,9 +4,13 @@ import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.math.Viewport;
 
+import java.math.BigDecimal;
 import java.util.Objects;
 
-/** Immutable mathematical and visual state of one reproducible fractal view. */
+/**
+ * Immutable mathematical and visual state of one reproducible fractal view. Fractals without
+ * orbit traps always have the trap off.
+ */
 public record FractalScene(
         FractalPreset fractal,
         Viewport viewport,
@@ -15,7 +19,8 @@ public record FractalScene(
         AntialiasSettings antialiasing,
         JuliaParameters juliaParameters,
         JuliaParameters burningShipJuliaParameters,
-        NovaParameters novaParameters
+        NovaParameters novaParameters,
+        LyapunovParameters lyapunovParameters
 ) {
     public FractalScene {
         Objects.requireNonNull(fractal);
@@ -26,6 +31,8 @@ public record FractalScene(
         Objects.requireNonNull(juliaParameters);
         Objects.requireNonNull(burningShipJuliaParameters);
         Objects.requireNonNull(novaParameters);
+        Objects.requireNonNull(lyapunovParameters);
+        if (!fractal.supportsOrbitTraps()) coloring = coloring.withoutOrbitTrap();
     }
 
     public FractalScene(
@@ -50,7 +57,7 @@ public record FractalScene(
     public FractalScene(FractalPreset fractal, Viewport viewport, IterationSettings iterations,
                         ColoringSettings coloring, AntialiasSettings antialiasing, JuliaParameters julia) {
         this(fractal, viewport, iterations, coloring, antialiasing, julia, JuliaParameters.BURNING_SHIP_DEFAULT,
-                NovaParameters.DEFAULT);
+                NovaParameters.DEFAULT, LyapunovParameters.DEFAULT);
     }
 
     /** The constant of the current fractal; each Julia-family preset keeps its own. */
@@ -61,7 +68,7 @@ public record FractalScene(
     public FractalScene withActiveJuliaParameters(JuliaParameters parameters) {
         if (fractal == FractalPreset.BURNING_SHIP_JULIA) {
             return new FractalScene(fractal, viewport, iterations, coloring, antialiasing,
-                    juliaParameters, parameters, novaParameters);
+                    juliaParameters, parameters, novaParameters, lyapunovParameters);
         }
         return withJuliaParameters(parameters);
     }
@@ -82,7 +89,7 @@ public record FractalScene(
 
     public FractalScene withViewport(Viewport viewport) {
         return new FractalScene(fractal, viewport, iterations, coloring, antialiasing,
-                juliaParameters, burningShipJuliaParameters, novaParameters);
+                juliaParameters, burningShipJuliaParameters, novaParameters, lyapunovParameters);
     }
 
     public FractalScene withFractal(
@@ -90,31 +97,42 @@ public record FractalScene(
             Viewport viewport
     ) {
         return new FractalScene(fractal, viewport, iterations, coloring, antialiasing,
-                juliaParameters, burningShipJuliaParameters, novaParameters);
+                juliaParameters, burningShipJuliaParameters, novaParameters, lyapunovParameters);
     }
 
     public FractalScene withColoring(ColoringSettings coloring) {
         return new FractalScene(fractal, viewport, iterations, coloring, antialiasing,
-                juliaParameters, burningShipJuliaParameters, novaParameters);
+                juliaParameters, burningShipJuliaParameters, novaParameters, lyapunovParameters);
     }
 
     public FractalScene withAntialiasing(AntialiasSettings antialiasing) {
         return new FractalScene(fractal, viewport, iterations, coloring, antialiasing,
-                juliaParameters, burningShipJuliaParameters, novaParameters);
+                juliaParameters, burningShipJuliaParameters, novaParameters, lyapunovParameters);
     }
 
     public FractalScene withIterations(IterationSettings iterations) {
         return new FractalScene(fractal, viewport, iterations, coloring, antialiasing,
-                juliaParameters, burningShipJuliaParameters, novaParameters);
+                juliaParameters, burningShipJuliaParameters, novaParameters, lyapunovParameters);
     }
 
     public FractalScene withJuliaParameters(JuliaParameters parameters) {
         return new FractalScene(fractal, viewport, iterations, coloring, antialiasing,
-                parameters, burningShipJuliaParameters, novaParameters);
+                parameters, burningShipJuliaParameters, novaParameters, lyapunovParameters);
     }
 
     public FractalScene withNovaParameters(NovaParameters parameters) {
         return new FractalScene(fractal, viewport, iterations, coloring, antialiasing,
-                juliaParameters, burningShipJuliaParameters, parameters);
+                juliaParameters, burningShipJuliaParameters, parameters, lyapunovParameters);
+    }
+
+    public FractalScene withLyapunovParameters(LyapunovParameters parameters) {
+        return new FractalScene(fractal, viewport, iterations, coloring, antialiasing,
+                juliaParameters, burningShipJuliaParameters, novaParameters, parameters);
+    }
+
+    /** The steps per pixel at a scale. Lyapunov uses its own counts, the same at every zoom. */
+    public int maxIterations(BigDecimal defaultScale, BigDecimal currentScale) {
+        return fractal == FractalPreset.LYAPUNOV_V1
+                ? lyapunovParameters.totalIterations() : iterations.maxIterations(defaultScale, currentScale);
     }
 }

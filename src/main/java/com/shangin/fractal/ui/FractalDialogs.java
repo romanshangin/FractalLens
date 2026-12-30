@@ -7,6 +7,7 @@ import com.shangin.fractal.coloring.ColorStop;
 import com.shangin.fractal.coloring.InteriorColor;
 import javafx.scene.control.Control;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.LyapunovParameters;
 import com.shangin.fractal.scene.NovaParameters;
 import javafx.event.ActionEvent;
 import javafx.scene.Node;
@@ -303,6 +304,77 @@ final class FractalDialogs {
         return valid;
     }
 
+    static Optional<LyapunovParameters> lyapunovParameters(Window owner, LyapunovParameters current) {
+        return lyapunovParametersDialog(owner, current).showAndWait();
+    }
+
+    static Dialog<LyapunovParameters> lyapunovParametersDialog(Window owner, LyapunovParameters current) {
+        Dialog<LyapunovParameters> dialog = new Dialog<>();
+        dialog.setTitle(LyapunovParameterInput.TITLE);
+        Label hint = new Label(LyapunovParameterInput.HINT);
+        hint.setWrapText(true);
+        hint.getStyleClass().add("dialog-hint");
+        GridPane fields = new GridPane(12, 12);
+        List<TextField> inputs = new ArrayList<>();
+        List<String> texts = LyapunovParameterInput.drafts(current);
+        for (int i = 0; i < texts.size(); i++) {
+            TextField input = new TextField(texts.get(i));
+            input.setId(LyapunovParameterInput.FIELD_IDS.get(i));
+            fields.addRow(i, label(LyapunovParameterInput.LABELS.get(i), input), input);
+            GridPane.setHgrow(input, Priority.ALWAYS);
+            inputs.add(input);
+        }
+        Label error = errorLabel();
+        VBox content = new VBox(14, hint, fields, error);
+        content.getStyleClass().add("dialog-body");
+        dialog.getDialogPane().setContent(content);
+        dialog.getDialogPane().setPrefWidth(480);
+        ButtonType reset = new ButtonType("Reset to Defaults", ButtonData.OTHER);
+        ButtonType apply = new ButtonType("Apply", ButtonData.OK_DONE);
+        DialogAppearance.install(dialog, owner, inputs::getFirst);
+        Button confirm = DialogAppearance.buttons(dialog, apply, reset, ButtonType.CANCEL);
+        dialog.getDialogPane().lookupButton(reset).addEventFilter(ActionEvent.ACTION, event -> {
+            event.consume();
+            List<String> defaults = LyapunovParameterInput.drafts(LyapunovParameters.DEFAULT);
+            for (int i = 0; i < inputs.size(); i++) inputs.get(i).setText(defaults.get(i));
+            validateLyapunovParameters(dialog, inputs, error, false);
+            inputs.getFirst().requestFocus();
+            inputs.getFirst().selectAll();
+        });
+        confirm.addEventFilter(ActionEvent.ACTION, event -> {
+            if (!validateLyapunovParameters(dialog, inputs, error, true)) event.consume();
+        });
+        for (TextField input : inputs) {
+            input.setOnAction(event -> { confirm.fire(); event.consume(); });
+            input.textProperty().addListener(ignored -> {
+                if (error.isVisible()) validateLyapunovParameters(dialog, inputs, error, false);
+            });
+        }
+        dialog.setResultConverter(button -> button == apply
+                ? LyapunovParameterInput.parse(inputs.stream().map(TextField::getText).toList()) : null);
+        return dialog;
+    }
+
+    private static boolean validateLyapunovParameters(Dialog<?> dialog, List<TextField> inputs, Label error,
+                                                      boolean focus) {
+        int invalidIndex = LyapunovParameterInput.invalidField(inputs.stream().map(TextField::getText).toList());
+        for (int i = 0; i < inputs.size(); i++) {
+            boolean invalid = invalidIndex == i + 1;
+            inputs.get(i).pseudoClassStateChanged(PseudoClass.getPseudoClass("invalid"), invalid);
+            inputs.get(i).setAccessibleHelp(invalid ? LyapunovParameterInput.ERROR : null);
+        }
+        if (invalidIndex == 0) {
+            clearError(dialog, error);
+            return true;
+        }
+        showError(dialog, error, LyapunovParameterInput.ERROR);
+        if (focus) {
+            inputs.get(invalidIndex - 1).requestFocus();
+            inputs.get(invalidIndex - 1).selectAll();
+        }
+        return false;
+    }
+
     static Optional<SettingsWindow.Values> settings(Window owner, SettingsWindow.Values current) {
         return settingsDialog(owner, current).showAndWait();
     }
@@ -545,6 +617,10 @@ final class FractalDialogs {
                 + "Orbit Trap coloring keeps its own colors.\n"
                 + "For Julia, edit both constant components in Render; Reset to Defaults restores -0.8 and 0.156 before Apply.\n"
                 + "For Nova, edit the relaxation in Render, from 0.1 to 3.\n"
+                + "For Lyapunov, edit the sequence of A and B and both iteration counts in Render. "
+                + "Real is the rate A and Imaginary the rate B. Colors show stable orbits; "
+                + "chaotic and unbounded ones use the interior color. "
+                + "The iteration limit in Settings and Orbit Trap do not apply.\n"
                 + "Render → Julia GPU renders Julia on the GPU in one fast pass. The image is approximate "
                 + "near the set boundary and cannot be exported; turn it off for the exact image.\n"
                 + "In Mandelbrot, right-click a point and choose Open Julia Set Here to open the Julia set for that point; "

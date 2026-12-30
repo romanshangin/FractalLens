@@ -154,8 +154,9 @@ public final class FractalSurface extends Region {
     }
 
     /**
-     * Runs before a progressive frame of another fractal, Julia constant or Nova relaxation
-     * than an image on this surface is prepared, so the owner can cover the old image.
+     * Runs before a progressive frame of another fractal, Julia constant, Nova relaxation or
+     * Lyapunov parameters than an image on this surface is prepared, so the owner can cover
+     * the old image.
      */
     void setOnSetReplaced(Runnable listener) {
         setReplaced = Objects.requireNonNull(listener);

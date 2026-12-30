@@ -8,6 +8,7 @@ import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.formula.NewtonFormula;
 import com.shangin.fractal.formula.NovaFormula;
 import com.shangin.fractal.scene.FractalScene;
+import com.shangin.fractal.scene.LyapunovParameters;
 
 import java.util.Objects;
 import java.util.Map;
@@ -58,6 +59,7 @@ public final class FormulaDefinition {
                 case NONE, POINT -> Map.of();
             };
             case NOVA_CUBIC_V1 -> Map.of("relaxation", NovaFormula.DEFAULT_RELAXATION);
+            case LYAPUNOV_V1 -> lyapunovKey(LyapunovParameters.DEFAULT);
             default -> Map.of();
         };
         return new FormulaDefinition(
@@ -73,6 +75,12 @@ public final class FormulaDefinition {
                     scene.fractal().name(), scene.fractal(), scene.coloring().orbitTrap(),
                     Map.of("relaxation", relaxation), () -> new NovaFormula(relaxation), scene.fractal());
         }
+        if (scene.fractal() == FractalPreset.LYAPUNOV_V1) {
+            return new FormulaDefinition(
+                    scene.fractal().name(), scene.fractal(), scene.coloring().orbitTrap(),
+                    lyapunovKey(scene.lyapunovParameters()), scene.lyapunovParameters()::createFormula,
+                    scene.fractal());
+        }
         if (!scene.fractal().usesJuliaParameters()) {
             return forPreset(scene.fractal(), scene.coloring().orbitTrap());
         }
@@ -84,6 +92,17 @@ public final class FormulaDefinition {
                 () -> scene.fractal() == FractalPreset.BURNING_SHIP_JULIA
                         ? new BurningShipJuliaFormula(real, imaginary) : new JuliaFormula(real, imaginary),
                 scene.fractal());
+    }
+
+    /**
+     * The sequence is a number whose binary digits after the leading one are its symbols, with
+     * B as one. At most 33 digits, so distinct sequences stay distinct as doubles.
+     */
+    private static Map<String, Double> lyapunovKey(LyapunovParameters parameters) {
+        long sequence = Long.parseLong("1" + parameters.sequence().replace('A', '0').replace('B', '1'), 2);
+        return Map.of("sequence", (double) sequence,
+                "warmupIterations", (double) parameters.warmupIterations(),
+                "measuredIterations", (double) parameters.measuredIterations());
     }
 
     /** Compatibility factory for tests and extension formulas outside presets. */

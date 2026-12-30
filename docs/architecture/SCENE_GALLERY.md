@@ -61,8 +61,8 @@ bundled catalog must load with no skipped entries (`SceneGalleryTest`).
 Opening a place applies its scene through `FractalView.applyScene`, the same path
 as restoring a bookmark or applying a shared preset: precision is validated against
 the current window before mutation, the change is one history step, the current
-render is cancelled, the loading screen covers a change of fractal, Julia constant or
-Nova relaxation and no stale pixels are published. The entry fixes fractal, viewport,
+render is cancelled, the loading screen covers a change of fractal, Julia constant,
+Nova relaxation or Lyapunov parameters and no stale pixels are published. The entry fixes fractal, viewport,
 Julia constant, iterations and coloring; the viewer's standard and deep zoom antialiasing modes are kept, because
 they are a presentation choice rather than part of a place. If a place cannot be
 rendered at the current size, an error is shown, the window stays open and the
@@ -106,7 +106,8 @@ chosen for the gallery. Newton adds its home view and two pole preimages
 from the same destination list. Burning Ship Julia adds its home view and two
 destinations at the default constant. Nova adds its home view and two destinations
 at R = 1; its entries require `novaParameters`. Magnet Type I adds its home view,
-Upper Crown and Eastern Islands. Additional entries:
+Upper Crown and Eastern Islands. Lyapunov adds its home view, Upper Swallow and
+Zircon City; its entries require `lyapunovParameters`. Additional entries:
 
 - **Spiral Zoom Target** (Mandelbrot): the center of the Wikimedia Commons
   animation *Mandelbrot sequence new.gif*,

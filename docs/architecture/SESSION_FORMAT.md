@@ -132,6 +132,16 @@ range rejects the scene. Earlier readers reject the fractal, and ignore the
 field in scenes of other fractals. The
 [formula contract](FRACTAL_DESTINATIONS.md#nova) defines the samples.
 
+Version 2 also added the `LYAPUNOV_V1` fractal and `lyapunovParameters` with
+`sequence` (2 to 32 letters A and B, using both, default `AB`), `warmupIterations`
+(1 to 10000, default 200) and `measuredIterations` (1 to 10000, default 400), without
+schema change. The field is written for that fractal, or when a value differs from the
+default. It is required, with all three values, to read a Lyapunov scene. Elsewhere,
+missing → default. An invalid value rejects the scene. `iterations` is kept but not used
+by that fractal, and an `orbitTrap` other than `NONE` is read as `NONE`. Earlier readers
+reject the fractal, and ignore the field in scenes of other fractals. The
+[formula contract](FRACTAL_DESTINATIONS.md#lyapunov) defines the samples.
+
 The fixed Newton preset uses the versioned name `NEWTON_CUBIC_V1` in
 schema 2, bookmarks, remembered views and the formula cache key. No new
 mutable fields are needed. Older readers reject the unknown preset. Keep this

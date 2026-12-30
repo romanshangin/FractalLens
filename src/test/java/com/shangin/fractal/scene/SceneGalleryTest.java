@@ -67,6 +67,23 @@ class SceneGalleryTest {
     }
 
     @Test
+    void lyapunovParametersAreRequiredForLyapunovAndRejectedElsewhere() {
+        String fields = ", \"lyapunovParameters\": {\"sequence\": \"BBA\", \"warmupIterations\": 50, \"measuredIterations\": 90}";
+        String lyapunov = entry("lyapunov", fields).replace("MANDELBROT", "LYAPUNOV_V1");
+        var parsed = SceneGallery.read(catalog(lyapunov));
+        assertEquals(List.of(), parsed.problems());
+        assertEquals(new LyapunovParameters("BBA", 50, 90), parsed.entries().getFirst().scene().lyapunovParameters());
+        for (String invalid : List.of(
+                lyapunov.replace("LYAPUNOV_V1", "MANDELBROT"),
+                lyapunov.replace("BBA", "BBB"),
+                lyapunov.replace("50", "0"),
+                lyapunov.replace("\"sequence\"", "\"symbols\""),
+                entry("lyapunov", "").replace("MANDELBROT", "LYAPUNOV_V1"))) {
+            assertEquals(1, SceneGallery.read(catalog(invalid)).problems().size(), invalid);
+        }
+    }
+
+    @Test
     void bundledEntriesKeepExactCoordinatesAndJuliaConstants() throws IOException {
         var entries = SceneGallery.loadBundled().entries();
         var zoom = entries.stream().filter(entry -> entry.id().equals("mandelbrot-zoom-sequence")).findFirst().orElseThrow();

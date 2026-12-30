@@ -4,7 +4,6 @@ import com.shangin.fractal.coloring.OrbitTrap;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OrbitTrapFormulaTest {
 
@@ -16,11 +15,11 @@ class OrbitTrapFormulaTest {
     }
 
     @Test
-    void everyPresetFormulaProducesFiniteTrapDistance() {
+    void presetFormulasProduceFiniteTrapDistancesWhereTrapsAreSupported() {
         for (FractalPreset preset : FractalPreset.values()) {
             FractalSample sample = preset.createFormula().calculate(
                     0.31, 0.17, 40, OrbitTrap.CROSS);
-            assertTrue(Double.isFinite(sample.orbitTrapDistance()), preset.toString());
+            assertEquals(preset.supportsOrbitTraps(), Double.isFinite(sample.orbitTrapDistance()), preset.toString());
         }
     }
 }

@@ -6,6 +6,7 @@ import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.scene.ColoringSettings;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.LyapunovParameters;
 import com.shangin.fractal.scene.NovaParameters;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,6 +40,7 @@ class FormulaDefinitionTest {
         assertSameSet(false, scene(FractalPreset.MANDELBROT), scene(FractalPreset.TRICORN));
         // Parameters of another fractal are kept in the scene but change nothing on screen.
         assertSameSet(true, julia, julia.withNovaParameters(new NovaParameters(1.5)));
+        assertSameSet(true, nova, nova.withLyapunovParameters(new LyapunovParameters("BBA", 10, 20)));
     }
 
     private static void assertSameSet(boolean expected, FractalScene first, FractalScene second) {

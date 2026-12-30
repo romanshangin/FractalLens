@@ -9,6 +9,7 @@ import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.formula.FractalDestination;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.LyapunovParameters;
 import com.shangin.fractal.scene.NovaParameters;
 import com.shangin.fractal.scene.WidePreviewSettings;
 import javafx.application.Platform;
@@ -79,6 +80,7 @@ final class MainMenuBar extends MenuBar {
     private final CheckMenuItem animation = new CheckMenuItem("Animate Palette");
     private final CheckMenuItem histogram = new CheckMenuItem("Histogram Coloring");
     static final String EDIT_NOVA_TITLE = "Edit Nova Parameters…";
+    static final String EDIT_LYAPUNOV_TITLE = "Edit Lyapunov Parameters…";
     static final String JULIA_GPU_TITLE = "Julia GPU";
     private final CheckMenuItem juliaGpu = new CheckMenuItem(JULIA_GPU_TITLE);
     private final ToggleGroup palettes = new ToggleGroup();
@@ -93,6 +95,8 @@ final class MainMenuBar extends MenuBar {
     private JourneyWindow journey;
     private MacJuliaSheet juliaSheet;
     private MacNovaSheet novaSheet;
+    private MacLyapunovSheet lyapunovSheet;
+    private final Menu orbitTrapMenu;
     private MacSettingsSheet settingsSheet;
     private final MenuItem fileSettings;
     private MacApplicationMenuCommand applicationMenuSettings;
@@ -161,7 +165,7 @@ final class MainMenuBar extends MenuBar {
         if (!paletteStops.equals(initialPalette.stops())) {
             palettes.selectToggle(null);
         }
-        Menu trap = choices("Orbit Trap", OrbitTrap.values(), orbitTrap, orbitTraps, selected -> {
+        orbitTrapMenu = choices("Orbit Trap", OrbitTrap.values(), orbitTrap, orbitTraps, selected -> {
             orbitTrap = selected;
             fractalView.setOrbitTrap(selected);
             updateAvailability();
@@ -174,7 +178,7 @@ final class MainMenuBar extends MenuBar {
         });
         color.getItems().setAll(palette,
                 command("Edit Palette…", shortcut(KeyCode.P, KeyCombination.SHIFT_DOWN), this::showPalette),
-                new SeparatorMenuItem(), trap, histogram, animation,
+                new SeparatorMenuItem(), orbitTrapMenu, histogram, animation,
                 new SeparatorMenuItem(), command("Reset Colors to Defaults", null, this::resetColors));
         juliaGpu.setOnAction(event -> {
             fractalView.setJuliaGpu(juliaGpu.isSelected());
@@ -182,6 +186,7 @@ final class MainMenuBar extends MenuBar {
         });
         render.getItems().setAll(command("Edit Julia Parameters…", null, this::showJuliaParameters),
                 command(EDIT_NOVA_TITLE, null, this::showNovaParameters),
+                command(EDIT_LYAPUNOV_TITLE, null, this::showLyapunovParameters),
                 command(JuliaExplorer.TITLE, null, () -> {
                     if (explorer != null && explorer.isShowing() && explorer.view() == fractalView) {
                         explorer.toFront();
@@ -388,6 +393,7 @@ final class MainMenuBar extends MenuBar {
         // children without changing JavaFX properties, leaving stale native state
         // when only the parent is re-enabled after rendering.
         setCommandsDisabled(color, rendering);
+        setCommandsDisabled(orbitTrapMenu, rendering || !currentFractal.supportsOrbitTraps());
         setCommandsDisabled(render, rendering);
         export.setDisable(!exporting && !fractalView.canExportPng());
         animation.setDisable(rendering || histogram.isSelected() || orbitTrap != OrbitTrap.NONE);
@@ -400,6 +406,9 @@ final class MainMenuBar extends MenuBar {
         render.getItems().stream()
                 .filter(item -> EDIT_NOVA_TITLE.equals(item.getText()))
                 .forEach(item -> item.setDisable(rendering || currentFractal != FractalPreset.NOVA_CUBIC_V1));
+        render.getItems().stream()
+                .filter(item -> EDIT_LYAPUNOV_TITLE.equals(item.getText()))
+                .forEach(item -> item.setDisable(rendering || currentFractal != FractalPreset.LYAPUNOV_V1));
         // A mode switch, not a scene edit: available whenever Julia is shown and the GPU works.
         juliaGpu.setDisable(currentFractal != FractalPreset.JULIA
                 || !juliaGpu.isSelected() && !fractalView.isJuliaGpuAvailable());
@@ -484,10 +493,26 @@ final class MainMenuBar extends MenuBar {
         FractalDialogs.novaParameters(stage, current).ifPresent(fractalView::setNovaParameters);
     }
 
+    private void showLyapunovParameters() {
+        if (currentFractal != FractalPreset.LYAPUNOV_V1 || parameterSheetOpen()) return;
+        LyapunovParameters current = fractalView.sceneSnapshot().lyapunovParameters();
+        if (MacLyapunovSheet.isAvailable()) {
+            try {
+                lyapunovSheet = MacLyapunovSheet.show(stage, current, fractalView::setLyapunovParameters);
+                return;
+            } catch (LinkageError | RuntimeException error) {
+                System.getLogger(MainMenuBar.class.getName()).log(System.Logger.Level.WARNING,
+                        "Native Lyapunov sheet unavailable; using JavaFX dialog", error);
+            }
+        }
+        FractalDialogs.lyapunovParameters(stage, current).ifPresent(fractalView::setLyapunovParameters);
+    }
+
     boolean parameterSheetOpen() {
         return MacParameterSheet.hasOpenSheet(stage)
                 || juliaSheet != null && juliaSheet.isOpen()
                 || novaSheet != null && novaSheet.isOpen()
+                || lyapunovSheet != null && lyapunovSheet.isOpen()
                 || settingsSheet != null && settingsSheet.isOpen()
                 || sceneActions.hasOpenSheet();
     }
@@ -585,6 +610,7 @@ final class MainMenuBar extends MenuBar {
         if (explorer != null) explorer.closeWithoutCommit();
         if (juliaSheet != null) juliaSheet.close();
         if (novaSheet != null) novaSheet.close();
+        if (lyapunovSheet != null) lyapunovSheet.close();
         if (settingsSheet != null) settingsSheet.close();
         closed = true;
         if (applicationMenuSettings != null) applicationMenuSettings.detach();
