@@ -5,9 +5,12 @@ JavaFX suite accounted for 500.8 s of it. The first change shortens marker
 glides that only prepare a test. It saved a median 24.86 s on 13 test cases.
 One full validation with the change took 579.3 s.
 
+Two more full runs per version followed on 2026-12-29. The median full run fell
+from 606.6 s to 580.1 s.
+
 Decision: retain. The subset passed its threshold and the full validation found
-no regression. The full-run speedup stays unconfirmed because there is only one
-run per version.
+no regression. The [combined assessment](#combined-assessment) confirms a
+speedup of the JavaFX suite and of the total. The other suites show none.
 
 ## Environment and method
 
@@ -180,14 +183,67 @@ An earlier full validation took 586.4 s and also passed. The session locked in
 an unprotected 83 minute pause between its JavaFX and fallback suites, so it is
 not accepted as timing evidence.
 
+## Combined assessment
+
+This is the only retained change so far, so it is also the combined change.
+Version, order, validity rules and threshold were fixed before the new runs.
+A speedup counts as confirmed only if the difference between the medians
+exceeds the larger of the two ranges.
+
+- Before: `cf7aec9`. After: `90c8efb`. Under `src/` they differ only in
+  `JuliaGpuModeFxTest`, which is identical to the version in the accepted full
+  validation.
+- Run 1 of each version is the baseline or the accepted full validation from
+  2026-12-28. Runs 2 and 3 are new and ran in the order before, after, after,
+  before. The earlier 586.4 s validation stays excluded because the session
+  locked.
+- The new runs used separate detached worktrees. Run 1 used the main checkout.
+- Commands, suite order and build states match the baseline. Nothing was
+  reused.
+- Environment and measuring script are the same as before. All 246 samples of
+  the new runs show external power, Low Power Mode off, no thermal warning and
+  an unlocked session. One `caffeinate -di` covered the whole campaign
+  including pauses and none of its inhibitors remained afterwards. The battery
+  charged from 80% to 99%.
+- No new run was excluded or repeated.
+
+| Suite | Before, runs 1 / 2 / 3 | After, runs 1 / 2 / 3 | Median before | Median after | Saving | Range before | Range after | Speedup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Portable | 46.0 / 44.3 / 44.9 s | 44.4 / 44.7 / 45.1 s | 44.9 s | 44.7 s | 0.1 s | 1.7 s | 0.7 s | Unconfirmed |
+| JavaFX with AppKit | 500.8 / 498.6 / 503.5 s | 473.5 / 476.6 / 478.7 s | 500.8 s | 476.6 s | 24.2 s | 4.9 s | 5.1 s | Confirmed |
+| JavaFX fallback | 47.9 / 48.0 / 47.4 s | 49.8 / 47.4 / 47.5 s | 47.9 s | 47.5 s | 0.4 s | 0.6 s | 2.4 s | Unconfirmed |
+| GPU smoke | 11.9 / 11.8 / 11.3 s | 11.6 / 11.3 / 11.4 s | 11.8 s | 11.4 s | 0.4 s | 0.6 s | 0.3 s | Unconfirmed |
+| Total | 606.6 / 602.6 / 607.1 s | 579.3 / 580.1 / 582.7 s | 606.6 s | 580.1 s | 26.5 s | 4.5 s | 3.4 s | Confirmed |
+
+Savings and ranges come from unrounded times. The total row uses the total of
+each run, not the sum of the suite medians.
+
+`JuliaGpuModeFxTest` fell from a median 148.6 s to 124.8 s. The median of every
+other JavaFX class changed by less than 0.6 s.
+
+All 24 suite runs passed with the baseline's test and skip counts. Test names
+and skipped tests are identical across all six portable and all six JavaFX
+runs, and across the four new GPU smoke runs. For the fallback suite only the
+counts were compared.
+
+Peak memory of the process tree, runs 1 / 2 / 3:
+
+| Suite | Before | After |
+| --- | ---: | ---: |
+| Portable | 2,183 / 2,100 / 2,479 MiB | 2,192 / 2,698 / 2,682 MiB |
+| JavaFX with AppKit | 2,516 / 2,442 / 2,214 MiB | 2,272 / 2,757 / 2,622 MiB |
+| JavaFX fallback | 3,317 / 2,663 / 2,602 MiB | 3,338 / 2,712 / 2,545 MiB |
+| GPU smoke | 892 / 678 / 683 MiB | 855 / 687 / 691 MiB |
+
+The ranges overlap in every suite. The higher portable values after the change
+cannot come from it, because that suite skips the changed class. These runs
+neither show nor exclude a small difference in JavaFX peak memory. In the
+paired runs the candidate used less.
+
 ## Outstanding
 
-- Collect at least three comparable full runs per version before stating any
-  combined speedup. The baseline and the accepted full validation are the first
-  run of each version. The earlier full validation does not count. Keep one sleep
-  inhibitor active for each whole run, including the pauses.
-- Other hosts are not measured.
+- [Other hosts](../docs/roadmap/ACCEPTANCE.md#test-performance) are not measured.
 
-The next measured candidate is `JuliaEditorIntegrationFxTest`. Comparing each
-decoded frame with every other reference frame took about 12 s of its 41 s in
-a separate profiling run. It needs its own paired comparison.
+The next candidate, [deferred](../docs/roadmap/BACKLOG.md#test-suite-runtime), is
+`JuliaEditorIntegrationFxTest`. Comparing each decoded frame with every other
+reference frame took about 12 s of its 41 s in a separate profiling run. It needs its own paired comparison.
