@@ -1796,6 +1796,80 @@ counts.
 suite still takes most of the time. [Further candidates](BACKLOG.md#test-suite-runtime)
 are deferred and do not block TEST-CACHE.
 
+## Evidence reuse decision
+
+**TEST-CACHE (M5).** Deferred on 2026-12-29. Automated evidence stays tied to
+the exact candidate. The [backlog](BACKLOG.md#cross-revision-evidence-reuse)
+keeps the requirements and the condition for reopening the task.
+
+- [x] Use the revised workflow and [timing results](../../benchmarks/TEST_SUITE_RUNTIME.md)
+  to quantify remaining repeated runs with unchanged inputs. Record expected savings and the cost
+  of maintaining dependency rules. If the benefit is insufficient, document
+  the decision and keep exact candidate matching. The remaining checks apply
+  only if cross-revision reuse proceeds.
+
+**Sample.** All five pull requests merged after the
+[revised workflow](#review-workflow-on-macos) (`f8585a8`), up to `3bf5216`. Suite
+starts and the edits between them come from private local session logs. Runs
+started outside those sessions would not appear.
+
+| Pull request | Full suite runs on the branch | Repeats after edits that left the suite inputs unchanged |
+| --- | --- | --- |
+| 182, JavaFX test fix | One set of portable, JavaFX and fallback | None |
+| 183, JavaFX test fix | One set of portable, JavaFX and fallback | None |
+| 184, orchestrator test and docs | Orchestrator tests five times, up to about 90 s each | One, about 90 s, in a second independent review after edits to documentation. Two other repeats followed a base change, which must still invalidate evidence. One tested an identical candidate in another review session. |
+| 185, JavaFX test change and report | One baseline and two validation sets | None executed. The second set replaced timings from a locked session and needed fresh runs. A set was due after the last report edits and was waived by hand. Focused checks were waived the same way after three repairs that changed only the report. |
+| 186, measurements and docs | Timing runs of two fixed revisions | None, reuse was disabled on purpose |
+
+The [live cycle](#results-on-the-development-mac-2026-12-27) with two repairs
+would not have gained either, because each repair changed source code.
+
+**Expected savings.** Reuse helps only when an edit leaves the inputs of a
+finished check unchanged, in practice an edit to documentation.
+
+- After the full suites, such an edit costs about 569 s for portable, JavaFX
+  and fallback (sum of the suite medians after TEST-PERFORMANCE). This happened
+  once in five pull requests, in 185. The set was waived, so no time was lost.
+- After a review, a repair limited to documentation would save the focused
+  checks. They averaged about 86 s per revision in the live cycle. In 185 the
+  changed class alone took about 125 s. That pull request had three such
+  repairs, so repeating the class would have cost about 6 minutes. The checks
+  were waived each time and no time was lost.
+- The repeat in 184 is the only one that was executed. It cost about 90 s.
+- Git history gives a rough lower bound for a longer period. Of 133 pull
+  requests merged from 2026-11-03 to 2026-12-29, 102 changed `src/` or the build.
+  One of them has commits limited to documentation after its last source commit.
+  Squashed and amended edits are not visible there.
+
+The evidence store covers one orchestrated run. According to the session logs,
+none of the five pull requests went through the orchestrator. Since the workflow
+changed, only the live cycle on a throwaway change used its code and the store.
+None of the 43 run directories left on the development Mac contains any files.
+Manual sessions start the suites directly, without the store. New cache rules
+would therefore have saved nothing in this sample, including the repeat in 184.
+
+**Cost.** Each of the 18 built-in checks needs a versioned input definition. Some
+inputs are not obvious from the command:
+
+- `BaselineBenchmarkTest` in the portable suite reads `benchmarks/BASELINE_FIXTURES.csv`.
+- MP4 tests compile Objective-C sources from `src/test/macos/`.
+- Packaging tests read `pom.xml` and `LICENSE`.
+- Publication tests run the wrappers in `scripts/ci/`.
+
+A definition that misses such a file turns a stale PASS into delivery evidence.
+Every new test that reads a repository file would need a check against these
+definitions. A narrower rule that ignores only Markdown for the Maven suites
+would be easier to maintain, since a text search found no Java code or
+`pom.xml` entry that reads Markdown. It would still change the validation gate, delivery audit,
+resume, both executors' prompts and the stage skills. The previous change to
+that gate touched 13 files and added 1,125 lines, including tests.
+
+**Decision.** Defer. The largest saving per case is about 9.5 minutes of
+unattended machine time. That case came up once. It and the three shorter
+cases in 185 were waived, so the only time lost was about 90 s. This does not
+justify the risk of accepting stale results. Finishing documentation
+before the full suites avoids most such cases without new rules.
+
 ## Codebase maintenance
 
 - [x] Share input rules between AppKit and JavaFX. Start with Julia parameter

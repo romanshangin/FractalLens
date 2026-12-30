@@ -8,7 +8,7 @@ Hardware availability can limit a result to one platform.
 ## TEST-WORKFLOW
 
 Accepted on the [development Mac](COMPLETED.md#review-workflow-on-macos).
-These checks need other hosts and do not block TEST-CACHE.
+These checks need other hosts.
 
 - [ ] **Windows and Linux.** Run one reviewed source change through CLEAN and
   the delivery gate. Record executions, skips and unavailable suites.
@@ -18,7 +18,7 @@ These checks need other hosts and do not block TEST-CACHE.
 ## TEST-PERFORMANCE
 
 Accepted on the [development Mac](COMPLETED.md#test-suite-runtime-on-macos).
-These checks need other hosts and do not block TEST-CACHE.
+These checks need other hosts.
 
 - [ ] **Windows and Linux.** Time at least three comparable full runs of
   `cf7aec9` and `90c8efb` with the suites available on that host. Report each

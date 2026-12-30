@@ -56,7 +56,8 @@ open. Release CI and packaging apply to the reviewed release candidate.
   and TEST-CACHE). Record acceptance or explain rejection or deferral.
   [TEST-WORKFLOW](docs/roadmap/COMPLETED.md#review-workflow-on-macos) and
   [TEST-PERFORMANCE](docs/roadmap/COMPLETED.md#test-suite-runtime-on-macos) are accepted.
-  An unresolved task keeps M5 open.
+  TEST-CACHE is [deferred](docs/roadmap/COMPLETED.md#evidence-reuse-decision).
+  All three decisions are recorded. The experiments keep M5 open.
 - [ ] **M6.** Pass the [3D foundation checks](docs/roadmap/BACKLOG.md#62-3d-fractals)
   with CPU reference scenes, camera round trips, cancellation, latency and
   memory results. Track each family and optional backend separately.
@@ -82,7 +83,6 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| TEST-CACHE | M5 | High | Planned | - | [Evidence reuse](#test-cache) — assess remaining duplicate runs before changing cache rules. |
 | FRACTALS-2D | M4 | Later | In progress | - | [2D families](docs/roadmap/BACKLOG.md#61-additional-2d-fractals) — evaluate Lyapunov, IFS and L-systems separately. |
 | PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
 | FRACTALS-3D | M6 | Later | Planned | - | [3D families](docs/roadmap/BACKLOG.md#62-3d-fractals) — define the camera and rendering contract before Mandelbulb or Mandelbox. |
@@ -131,10 +131,10 @@ baseline for each experiment. P0.3 needs no repeat. Keep GPU research in order
 
 ### Test turnaround
 
-These proposals target time spent waiting for local validation across review
-rounds. Current [project rules](AGENTS.md) and [orchestration rules](docs/development/TASK_ORCHESTRATOR.md)
-apply until the corresponding changes land. Keep required CI on the reviewed
-commit. Measure fewer executions separately from faster individual runs.
+These tasks targeted time spent waiting for local validation across review
+rounds. The [project rules](AGENTS.md) and [orchestration rules](docs/development/TASK_ORCHESTRATOR.md)
+apply. Keep required CI on the reviewed commit. Measure fewer executions
+separately from faster individual runs.
 
 The [review workflow](docs/development/TASK_ORCHESTRATOR.md#post-clean-validation)
 is [accepted](docs/roadmap/COMPLETED.md#review-workflow-on-macos) on the
@@ -145,40 +145,10 @@ A full run on the development Mac takes a median
 [Other hosts](docs/roadmap/ACCEPTANCE.md#test-performance) are not measured and
 [further suite optimizations](docs/roadmap/BACKLOG.md#test-suite-runtime) are deferred.
 
-#### TEST-CACHE
-
-Reuse a successful automated check across revisions only when its effective
-inputs are demonstrably unchanged. Keep full candidate identity for review,
-verification, resume guards and delivery. Scope reuse to the existing evidence
-store and preserve the original execution record.
-
-- [ ] Use the revised workflow and [timing results](benchmarks/TEST_SUITE_RUNTIME.md)
-  to quantify remaining repeated runs with unchanged inputs. Record expected savings and the cost
-  of maintaining dependency rules. If the benefit is insufficient, document
-  the decision and keep exact candidate matching. The remaining checks apply
-  only if cross-revision reuse proceeds.
-- [ ] Update [AGENTS.md](AGENTS.md), [TASK_ORCHESTRATOR.md](docs/development/TASK_ORCHESTRATOR.md),
-  all affected stage skills and executor prompts together with the evidence
-  implementation. Test that both executors accept the same eligible results
-  and still reject stale handoffs.
-- [ ] Inventory inputs for portable, JavaFX, fallback, GPU and script checks.
-  Include transitive source and test dependencies, resources, native code,
-  fixtures, files read at runtime, build configuration and wrapper scripts.
-  Default to full candidate matching for unknown dependencies or custom checks.
-- [ ] Version each input definition. Include file paths, contents, additions,
-  deletions, renames and relevant modes. Preserve base, command, environment,
-  toolchain, device and log integrity checks. Explain each hit or miss and
-  link a hit to the original candidate, check and execution time.
-- [ ] Prove a hit after an unrelated roadmap typo and a miss for a check
-  that reads the edited document. Test changes to one test class, CSS, a
-  shared renderer and the Maven build. Invalidate every affected suite,
-  including consumers of shared inputs.
-- [ ] Reject reuse for incomplete input discovery, changed definitions,
-  tampered logs, a later matching failure, missing required coverage or
-  disabled reuse. Test changes during execution and stale records on resume.
-- [ ] Compare reuse decisions with fresh runs on the same revisions. Record
-  executions avoided and time saved. Verify that a changed candidate still
-  requires fresh review and cannot inherit a previous verification verdict.
+Cross-revision evidence reuse (TEST-CACHE) is
+[deferred](docs/roadmap/COMPLETED.md#evidence-reuse-decision). Evidence stays tied
+to the exact candidate. The [backlog](docs/roadmap/BACKLOG.md#cross-revision-evidence-reuse)
+keeps the requirements and the condition for reopening it.
 
 ### Comparison mode
 

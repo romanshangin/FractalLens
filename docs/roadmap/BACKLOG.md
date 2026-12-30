@@ -69,3 +69,45 @@ implementation; do not assume existing escape-time, deep-zoom or cache rules app
   attributed about 12 s of its 41 s to this step. Keep the check that
   detects swapped or repeated frames. Measure at least five alternating pairs
   under the [recorded method](../../benchmarks/TEST_SUITE_RUNTIME.md#paired-comparison).
+
+## Cross-revision evidence reuse
+
+**TEST-CACHE, deferred.** The [decision](COMPLETED.md#evidence-reuse-decision)
+found too little repeated work to justify new cache rules. Reopen it when both
+conditions hold for the same ten consecutive pull requests that need the
+portable or JavaFX suites:
+
+- In at least five, the full suites are recorded in the evidence store, either
+  by an orchestrated run or because direct runs are recorded there.
+- In at least three, a set of full suites is repeated or waived by hand although
+  only files that the suites do not read have changed.
+
+Focused checks do not count towards these limits because they cost much less.
+
+Goal: reuse a successful automated check across revisions only when its effective
+inputs are demonstrably unchanged. Keep full candidate identity for review,
+verification, resume guards and delivery. Scope reuse to the existing evidence
+store and preserve the original execution record.
+
+- [ ] Update [AGENTS.md](../../AGENTS.md), [TASK_ORCHESTRATOR.md](../development/TASK_ORCHESTRATOR.md),
+  all affected stage skills and executor prompts together with the evidence
+  implementation. Test that both executors accept the same eligible results
+  and still reject stale handoffs.
+- [ ] Inventory inputs for portable, JavaFX, fallback, GPU and script checks.
+  Include transitive source and test dependencies, resources, native code,
+  fixtures, files read at runtime, build configuration and wrapper scripts.
+  Default to full candidate matching for unknown dependencies or custom checks.
+- [ ] Version each input definition. Include file paths, contents, additions,
+  deletions, renames and relevant modes. Preserve base, command, environment,
+  toolchain, device and log integrity checks. Explain each hit or miss and
+  link a hit to the original candidate, check and execution time.
+- [ ] Prove a hit after an unrelated roadmap typo and a miss for a check
+  that reads the edited document. Test changes to one test class, CSS, a
+  shared renderer and the Maven build. Invalidate every affected suite,
+  including consumers of shared inputs.
+- [ ] Reject reuse for incomplete input discovery, changed definitions,
+  tampered logs, a later matching failure, missing required coverage or
+  disabled reuse. Test changes during execution and stale records on resume.
+- [ ] Compare reuse decisions with fresh runs on the same revisions. Record
+  executions avoided and time saved. Verify that a changed candidate still
+  requires fresh review and cannot inherit a previous verification verdict.
