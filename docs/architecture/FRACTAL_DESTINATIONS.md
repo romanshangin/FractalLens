@@ -190,3 +190,55 @@ keyframe until the next one.
 Upper Swallow, Eastern Swallow and Leaf were framed locally for `AB`. Go to changes
 the viewport using the current sequence. The gallery shows the home view, Upper
 Swallow and Zircon City, a view of the well-known sequence `BBBBBBAAAAAA` framed locally.
+
+## Barnsley Fern
+
+The [fern](https://en.wikipedia.org/wiki/Barnsley_fern) is the attractor of four
+affine maps. Random points move by one of them at a time:
+
+| Map | x | y | Probability |
+| --- | --- | --- | --- |
+| Stem | 0 | 0.16y | 0.01 |
+| Smaller copy above | 0.85x + 0.04y | −0.04x + 0.85y + 1.6 | 0.85 |
+| Left frond | 0.2x − 0.26y | 0.23x + 0.22y + 1.6 | 0.07 |
+| Right frond | −0.15x + 0.28y | 0.26x + 0.24y + 0.44 | 0.07 |
+
+The preset and cache key is `BARNSLEY_FERN_V1`. Reset View fits the fern and keeps
+the parameters. Render → Edit Barnsley Fern Parameters changes two values:
+
+- **Points:** 1 to 10^15, 10^12 by default. `1e12` notation is accepted.
+- **Seed:** 0 to 2147483647, 1 by default. Another seed draws another cloud.
+
+The points are never stored or generated one by one. Each composition of maps owns
+a whole number of points and splits them among its four children by probability.
+One number from a generator seeded by the composition's path rounds all four shares,
+so they add up exactly and the same seed gives the same cloud on every platform.
+The shares have less random spread than independent points would.
+
+A pixel counts the points within its edges. The count descends only into compositions
+that cross an edge and stops when one is smaller than a quarter of the pixel, so a
+point is drawn within a quarter of a pixel of its place and counted exactly once.
+Neighboring pixels share one value of their common edge, and all pixels of a grid stop
+at the same nominal size. An edge is the double nearest to its decimal position, and
+exactly zero within 2^-40 of a pixel of an axis, because the stem is a line at x = 0. It
+therefore does not depend on earlier pans or resizes. A frame is reused only if its
+decimal pixel positions agree with the new view except for rounding.
+Tiles and panned frames therefore fit together, and memory does not grow with the
+number of points. An antialiasing sample counts a full pixel around its position.
+
+The palette value is `120·r/(1 + r)`. Here r is the density relative to the same
+number of points spread evenly over the fern's bounds, so it is 60 at r = 1. Brightness
+does not depend on the point count. A pixel without points has the interior color. At
+high zoom the fern breaks up into single points; more points fill it again and take
+longer to count.
+
+The parameters replace the scene's iteration settings, so Settings has no effect on
+the image, and the badge shows the points instead of iterations. Direct binary64 CPU
+rendering supports palette, histogram, AA and PNG output. Navigation stops at the
+direct precision limit. There is no orbit per pixel, so orbit traps are unsupported and
+behave as for [Lyapunov](#lyapunov). Deep zoom and GPU rendering are unsupported.
+Navigation links only two fern views. Frame and AA cache identities include both
+parameters. Journey Video keeps the parameters of a keyframe until the next one.
+
+Right Frond, Nested Fronds and Tip were framed locally. Go to changes the viewport
+and keeps the parameters. The gallery shows the home view, Right Frond and Nested Fronds.

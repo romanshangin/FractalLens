@@ -114,7 +114,7 @@ class MacModalWindowsFxTest {
         void assertEvenRows() { assertEquals(secondGap, firstGap, 1.0, toString()); }
     }
 
-    private static RowLayout lyapunovLayout(MacLyapunovSheet sheet) throws Exception {
+    private static RowLayout lyapunovLayout(MacTextParameterSheet<?> sheet) throws Exception {
         return fx(() -> {
             var panel = AppKitParameterProbe.field(sheet, "panel");
             AppKitMenuProbe.message(panel, "layoutIfNeeded", null);
@@ -127,7 +127,8 @@ class MacModalWindowsFxTest {
     }
 
     @Test void lyapunovSheetKeepsEvenRowsAroundTheError() throws Exception {
-        var sheet = fx(() -> MacLyapunovSheet.show(owner, LyapunovParameters.DEFAULT, ignored -> {}));
+        var sheet = fx(() -> MacTextParameterSheet.show(owner, LyapunovParameterInput.FORM,
+                LyapunovParameters.DEFAULT, ignored -> {}));
         try {
             var initial = lyapunovLayout(sheet);
             initial.assertEvenRows();

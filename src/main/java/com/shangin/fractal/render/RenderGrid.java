@@ -17,7 +17,8 @@ public record RenderGrid(
         int conjugateHeight,
         PreciseRenderGrid preciseGrid,
         AxisLine realAxisColumn,
-        AxisLine imaginaryAxisRow
+        AxisLine imaginaryAxisRow,
+        Remainders remainders
 ) {
     /**
      * The one grid column or row next to a coordinate axis, where the origin and the step cancel
@@ -58,6 +59,21 @@ public record RenderGrid(
         }
     }
 
+    /** What the doubles of this grid leave of its decimal origin and steps. */
+    public record Remainders(double originReal, double originImaginary, double realStep, double imaginaryStep) {
+        static final Remainders NONE = new Remainders(0.0, 0.0, 0.0, 0.0);
+
+        private static Remainders of(PreciseRenderGrid grid) {
+            return new Remainders(of(grid.originReal()), of(grid.originImaginary()),
+                    of(grid.realStep()), of(grid.imaginaryStep()));
+        }
+
+        private static double of(BigDecimal value) {
+            double nearest = value.doubleValue();
+            return Double.isFinite(nearest) ? value.subtract(new BigDecimal(nearest)).doubleValue() : 0.0;
+        }
+    }
+
     public RenderGrid(
             double originReal,
             double originImaginary,
@@ -68,7 +84,7 @@ public record RenderGrid(
             int conjugateHeight
     ) {
         this(originReal, originImaginary, realStep, imaginaryStep,
-                offsetX, offsetY, conjugateHeight, null, AxisLine.NONE, AxisLine.NONE);
+                offsetX, offsetY, conjugateHeight, null, AxisLine.NONE, AxisLine.NONE, Remainders.NONE);
     }
 
     public static RenderGrid from(
@@ -99,7 +115,8 @@ public record RenderGrid(
                         viewport.centerError().real(), viewport.scaleError(), width, height),
                 // Rows run down, against the imaginary axis.
                 AxisLine.find(originImaginary, -imaginaryStep, viewport.center().imaginary(), scale.negate(),
-                        viewport.centerError().imaginary(), viewport.scaleError(), height, height));
+                        viewport.centerError().imaginary(), viewport.scaleError(), height, height),
+                Remainders.of(precise));
     }
 
     public double realAt(int x) {
@@ -124,6 +141,68 @@ public record RenderGrid(
     private double rawImaginaryAt(long gridY) {
         if (gridY == imaginaryAxisRow.index()) return imaginaryAxisRow.coordinate();
         return originImaginary - gridY * imaginaryStep;
+    }
+
+    /**
+     * The left edge of a column, moved by a part of a pixel. The right edge of a column is the
+     * left edge of the next one, so neighbors share exactly the same value.
+     */
+    public double leftEdgeAt(int x, double offset) {
+        return edge(originReal, remainders.originReal(), (long) x + offsetX - 0.5 + offset,
+                realStep, remainders.realStep());
+    }
+
+    /** The top edge of a row, moved down by a part of a pixel; also the bottom edge of the row above. */
+    public double topEdgeAt(int y, double offset) {
+        return edge(originImaginary, remainders.originImaginary(), (long) y + offsetY - 0.5 + offset,
+                -imaginaryStep, -remainders.imaginaryStep());
+    }
+
+    /**
+     * The double nearest to {@code origin + index * step}, where the origin and the step have about
+     * 106 bits in two parts. Grids of one view with different origins thus have equal edges, and a
+     * panned frame counts the same points as a fresh one. Only zero needs care, because its
+     * neighbors are closer together than the remaining error: an edge that misses an axis by less
+     * than 2^-40 of a pixel, a distance that does not depend on the origin, is on the axis.
+     */
+    private static double edge(double origin, double originLow, double index, double step, double stepLow) {
+        if (Math.abs(step) > 0x1p900) {
+            // Smaller by a power of two, which is exact, no intermediate value overflows. The outer
+            // edge of a view that fills the range of double can still be beyond it.
+            double edge = edge(origin * 0x1p-100, originLow * 0x1p-100, index, step * 0x1p-100, stepLow * 0x1p-100);
+            return Math.clamp(edge * 0x1p100, -Double.MAX_VALUE, Double.MAX_VALUE);
+        }
+        double product = index * step;
+        double indexHigh = high(index), indexLow = index - indexHigh;
+        double stepHigh = high(step), stepRest = step - stepHigh;
+        double productLow = indexLow * stepRest
+                - (((product - indexHigh * stepHigh) - indexLow * stepHigh) - indexHigh * stepRest);
+        double sum = origin + product;
+        double added = sum - origin;
+        double sumLow = (origin - (sum - added)) + (product - added);
+        double edge = sum + (sumLow + (productLow + originLow + index * stepLow));
+        return Math.abs(edge) < Math.abs(step) * 0x1p-40 ? 0.0 : edge;
+    }
+
+    /** The upper 26 bits, so that products of such halves are exact (Veltkamp and Dekker). */
+    private static double high(double value) {
+        double scaled = value * 0x1.0000002p27;
+        return scaled - (scaled - value);
+    }
+
+    /** Whether both grids have the same edges, up to the given rounding of their decimal coordinates. */
+    boolean matchesEdges(RenderGrid other, double realTolerance, double imaginaryTolerance) {
+        if (preciseGrid == null || other.preciseGrid == null) return true;
+        // Column and row 0 of this grid, in the numbering of the other one.
+        BigDecimal real = preciseGrid.originReal().subtract(other.preciseGrid.originReal())
+                .add(preciseGrid.realStep().multiply(BigDecimal.valueOf(offsetX - other.offsetX)));
+        BigDecimal imaginary = preciseGrid.originImaginary().subtract(other.preciseGrid.originImaginary())
+                .subtract(preciseGrid.imaginaryStep().multiply(BigDecimal.valueOf(offsetY - other.offsetY)));
+        // The decimal origin and steps themselves are rounded to at least 34 digits.
+        return Math.abs(real.doubleValue())
+                <= realTolerance + 1e-31 * Math.max(Math.abs(originReal), Math.abs(other.originReal))
+                && Math.abs(imaginary.doubleValue())
+                <= imaginaryTolerance + 1e-31 * Math.max(Math.abs(originImaginary), Math.abs(other.originImaginary));
     }
 
     /**
@@ -189,6 +268,7 @@ public record RenderGrid(
                 conjugateHeight,
                 preciseGrid == null ? null : preciseGrid.shifted(shift),
                 realAxisColumn,
-                imaginaryAxisRow);
+                imaginaryAxisRow,
+                remainders);
     }
 }

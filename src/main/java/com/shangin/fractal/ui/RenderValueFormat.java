@@ -8,7 +8,7 @@ import java.util.Objects;
 /**
  * Locale-independent values for the render badge, its tooltip, Copy Coordinates and Zoom
  * and Go to Coordinates. Coordinates and zoom are compact but always re-enterable decimals;
- * iteration limits use a compact power-of-ten mode.
+ * iteration limits and point counts use a compact power-of-ten mode.
  */
 final class RenderValueFormat {
     private static final BigDecimal SCIENTIFIC_THRESHOLD = BigDecimal.valueOf(1_000_000);
@@ -49,13 +49,14 @@ final class RenderValueFormat {
         return rounded.signum() == 0 ? "0" : rounded.stripTrailingZeros().toPlainString();
     }
 
-    static String iterations(int value) {
-        BigDecimal iterations = BigDecimal.valueOf(value);
-        if (iterations.compareTo(SCIENTIFIC_THRESHOLD) < 0) return iterations.toPlainString();
-        BigDecimal rounded = iterations.round(SCIENTIFIC_PRECISION);
+    /** An iteration limit or a number of points. */
+    static String count(long value) {
+        BigDecimal count = BigDecimal.valueOf(value);
+        if (count.compareTo(SCIENTIFIC_THRESHOLD) < 0) return count.toPlainString();
+        BigDecimal rounded = count.round(SCIENTIFIC_PRECISION);
         int exponent = rounded.precision() - rounded.scale() - 1;
         String mantissa = rounded.movePointLeft(exponent).stripTrailingZeros().toPlainString();
-        return (rounded.compareTo(iterations) == 0 ? "" : "≈") + mantissa + " × 10^" + exponent;
+        return (rounded.compareTo(count) == 0 ? "" : "≈") + mantissa + " × 10^" + exponent;
     }
 
     /**

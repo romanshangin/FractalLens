@@ -3,6 +3,7 @@ package com.shangin.fractal.ui;
 import com.shangin.fractal.coloring.ColorStop;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.scene.AntialiasSettings;
+import com.shangin.fractal.scene.FernParameters;
 import com.shangin.fractal.scene.InteractiveRenderMode;
 import com.shangin.fractal.scene.IterationSettings;
 import com.shangin.fractal.scene.JuliaParameters;
@@ -465,7 +466,8 @@ class FractalDialogsFxTest {
     }
 
     @Test void lyapunovEditorValidatesEveryFieldKeepsDraftsAndResets() throws Exception {
-        var dialog = fx(() -> FractalDialogs.lyapunovParametersDialog(owner, new LyapunovParameters("BBA", 50, 90)));
+        var dialog = fx(() -> FractalDialogs.textParametersDialog(owner, LyapunovParameterInput.FORM,
+                new LyapunovParameters("BBA", 50, 90)));
         try {
             fx(() -> { dialog.show(); return null; });
             fx(() -> {
@@ -494,6 +496,39 @@ class FractalDialogsFxTest {
                 inputs.getFirst().setText(" aab ");
                 primary(dialog).fire();
                 assertEquals(new LyapunovParameters("AAB", 200, 400), dialog.getResult());
+                return null;
+            });
+        } finally { fx(() -> { dialog.close(); return null; }); }
+    }
+
+    @Test void fernEditorValidatesBothFieldsKeepsDraftsAndResets() throws Exception {
+        var dialog = fx(() -> FractalDialogs.textParametersDialog(owner, FernParameterInput.FORM,
+                new FernParameters(2500, 8)));
+        try {
+            fx(() -> { dialog.show(); return null; });
+            fx(() -> {
+                var inputs = FernParameterInput.FIELD_IDS.stream().map(id -> field(dialog, id)).toList();
+                var texts = List.of("2500", "8");
+                assertEquals(texts, inputs.stream().map(TextField::getText).toList());
+                for (int i = 0; i < inputs.size(); i++) {
+                    for (String invalid : List.of("", "text", "-1", "1.5")) {
+                        inputs.get(i).setText(invalid);
+                        primary(dialog).fire();
+                        assertTrue(dialog.isShowing(), invalid);
+                        assertEquals(invalid, inputs.get(i).getText());
+                        assertTrue(inputs.get(i).isFocused(), "The invalid field takes focus");
+                        assertEquals(FernParameterInput.ERROR, inputs.get(i).getAccessibleHelp());
+                        assertNull(dialog.getResult());
+                    }
+                    inputs.get(i).setText(texts.get(i));
+                }
+                var pane = dialog.getDialogPane();
+                pane.getButtonTypes().stream().filter(type -> "Reset to Defaults".equals(type.getText()))
+                        .map(type -> (Button) pane.lookupButton(type)).findFirst().orElseThrow().fire();
+                assertEquals(List.of("1e12", "1"), inputs.stream().map(TextField::getText).toList());
+                inputs.getFirst().setText(" 3e6 ");
+                primary(dialog).fire();
+                assertEquals(new FernParameters(3_000_000, 1), dialog.getResult());
                 return null;
             });
         } finally { fx(() -> { dialog.close(); return null; }); }

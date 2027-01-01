@@ -5,8 +5,10 @@ import com.shangin.fractal.formula.BurningShipJuliaFormula;
 import com.shangin.fractal.formula.JuliaFormula;
 import com.shangin.fractal.formula.FractalFormula;
 import com.shangin.fractal.formula.FractalPreset;
+import com.shangin.fractal.formula.PixelAreaFormula;
 import com.shangin.fractal.formula.NewtonFormula;
 import com.shangin.fractal.formula.NovaFormula;
+import com.shangin.fractal.scene.FernParameters;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.LyapunovParameters;
 
@@ -60,6 +62,7 @@ public final class FormulaDefinition {
             };
             case NOVA_CUBIC_V1 -> Map.of("relaxation", NovaFormula.DEFAULT_RELAXATION);
             case LYAPUNOV_V1 -> lyapunovKey(LyapunovParameters.DEFAULT);
+            case BARNSLEY_FERN_V1 -> fernKey(FernParameters.DEFAULT);
             default -> Map.of();
         };
         return new FormulaDefinition(
@@ -79,6 +82,12 @@ public final class FormulaDefinition {
             return new FormulaDefinition(
                     scene.fractal().name(), scene.fractal(), scene.coloring().orbitTrap(),
                     lyapunovKey(scene.lyapunovParameters()), scene.lyapunovParameters()::createFormula,
+                    scene.fractal());
+        }
+        if (scene.fractal() == FractalPreset.BARNSLEY_FERN_V1) {
+            return new FormulaDefinition(
+                    scene.fractal().name(), scene.fractal(), scene.coloring().orbitTrap(),
+                    fernKey(scene.fernParameters()), scene.fernParameters()::createFormula,
                     scene.fractal());
         }
         if (!scene.fractal().usesJuliaParameters()) {
@@ -103,6 +112,10 @@ public final class FormulaDefinition {
         return Map.of("sequence", (double) sequence,
                 "warmupIterations", (double) parameters.warmupIterations(),
                 "measuredIterations", (double) parameters.measuredIterations());
+    }
+
+    private static Map<String, Double> fernKey(FernParameters parameters) {
+        return Map.of("points", (double) parameters.points(), "seed", (double) parameters.seed());
     }
 
     /** Compatibility factory for tests and extension formulas outside presets. */
@@ -130,6 +143,11 @@ public final class FormulaDefinition {
 
     public Map<String, Double> parameters() {
         return parameters;
+    }
+
+    /** Whether samples depend on the edges of a pixel instead of its center. */
+    boolean measuresPixelArea() {
+        return factory.get() instanceof PixelAreaFormula;
     }
 
     public FractalCalculator createDirectCalculator() {

@@ -44,7 +44,7 @@ final class RenderModeIndicator extends Label implements AutoCloseable {
     private RenderStatus status = new RenderStatus(RenderStatus.State.IDLE, 0);
     private double progress;
     private BigDecimal zoom = BigDecimal.ONE;
-    private int iterations;
+    private String effort = "Iterations: 0";
     private final Text measurer = new Text();
     private final ObservableValue<Boolean> windowShowing = sceneProperty()
             .flatMap(Scene::windowProperty).flatMap(Window::showingProperty).orElse(false);
@@ -158,7 +158,13 @@ final class RenderModeIndicator extends Label implements AutoCloseable {
     }
 
     void setIterations(int iterations) {
-        this.iterations = iterations;
+        effort = "Iterations: " + RenderValueFormat.count(iterations);
+        update();
+    }
+
+    /** Shows the size of a point cloud in place of an iteration limit. */
+    void setPoints(long points) {
+        effort = "Points: " + RenderValueFormat.count(points);
         update();
     }
 
@@ -213,7 +219,7 @@ final class RenderModeIndicator extends Label implements AutoCloseable {
         dot.setVisible(!rendering);
         // Mode descriptions belong in Help; hover keeps only the values behind the frame.
         String values = "Zoom: " + RenderValueFormat.zoom(zoom)
-                + "\nIterations: " + RenderValueFormat.iterations(iterations);
+                + "\n" + effort;
         if (preview != null) {
             values += "\nPreview render: " + formatElapsed(preview.elapsedNanos())
                     + (preview.readySamples() == (long) preview.plan().job().width() * preview.plan().job().height()

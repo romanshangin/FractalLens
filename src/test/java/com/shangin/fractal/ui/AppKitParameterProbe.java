@@ -103,10 +103,11 @@ final class AppKitParameterProbe {
         return (MacNovaSheet) field.get(menu);
     }
 
-    static MacLyapunovSheet lyapunovSheet(MainMenuBar menu) throws Exception {
-        var field = MainMenuBar.class.getDeclaredField("lyapunovSheet");
+    /** The sheet in the named field of the menu, such as {@code lyapunovSheet}. */
+    static MacTextParameterSheet<?> textSheet(MainMenuBar menu, String name) throws Exception {
+        var field = MainMenuBar.class.getDeclaredField(name);
         field.setAccessible(true);
-        return (MacLyapunovSheet) field.get(menu);
+        return (MacTextParameterSheet<?>) field.get(menu);
     }
 
     static MacSettingsSheet settingsSheet(MainMenuBar menu) throws Exception {

@@ -23,6 +23,7 @@ public final class FractalSceneJson {
     private static final String BURNING_SHIP_JULIA_FIELD = "burningShipJuliaParameters";
     private static final String NOVA_FIELD = "novaParameters";
     private static final String LYAPUNOV_FIELD = "lyapunovParameters";
+    private static final String FERN_FIELD = "fernParameters";
     private static final int MAX_JSON_LENGTH = 1_048_576;
     private static final int MAX_PALETTE_STOPS = 4_096;
     /**
@@ -64,6 +65,11 @@ public final class FractalSceneJson {
             json.append("  \"").append(LYAPUNOV_FIELD).append("\": {\"sequence\": ").append(quoted(lyapunov.sequence()))
                     .append(", \"warmupIterations\": ").append(lyapunov.warmupIterations())
                     .append(", \"measuredIterations\": ").append(lyapunov.measuredIterations()).append("},\n");
+        }
+        if (scene.fractal() == FractalPreset.BARNSLEY_FERN_V1
+                || !scene.fernParameters().equals(FernParameters.DEFAULT)) {
+            json.append("  \"").append(FERN_FIELD).append("\": {\"points\": ").append(scene.fernParameters().points())
+                    .append(", \"seed\": ").append(scene.fernParameters().seed()).append("},\n");
         }
         json.append("  \"viewport\": {\n")
                 .append("    \"centerReal\": ").append(decimal(scene.viewport().center().real())).append(",\n")
@@ -161,7 +167,7 @@ public final class FractalSceneJson {
                 OrbitTrap.NONE);
         return new FractalScene(fractal, viewport, iterations, coloring, new AntialiasSettings(),
                 new JuliaParameters(), burningShipJuliaParameters(root, fractal), novaParameters(root, fractal),
-                lyapunovParameters(root, fractal));
+                lyapunovParameters(root, fractal), fernParameters(root, fractal));
     }
 
     private static FractalScene readVersion2(Map<String, Object> root) {
@@ -223,7 +229,7 @@ public final class FractalSceneJson {
                 ? juliaParameters(root, "juliaParameters") : new JuliaParameters();
         return new FractalScene(fractal, viewport, iterations, coloring, antialiasing, julia,
                 burningShipJuliaParameters(root, fractal), novaParameters(root, fractal),
-                lyapunovParameters(root, fractal));
+                lyapunovParameters(root, fractal), fernParameters(root, fractal));
     }
 
     /** The constant may be absent only from scenes that do not show it. */
@@ -248,6 +254,16 @@ public final class FractalSceneJson {
         return new LyapunovParameters(string(required(object, "sequence"), "lyapunov sequence"),
                 integer(required(object, "warmupIterations"), "warmupIterations"),
                 integer(required(object, "measuredIterations"), "measuredIterations"));
+    }
+
+    private static FernParameters fernParameters(Map<String, Object> root, FractalPreset fractal) {
+        if (fractal != FractalPreset.BARNSLEY_FERN_V1 && !root.containsKey(FERN_FIELD)) return FernParameters.DEFAULT;
+        return fernParameters(object(required(root, FERN_FIELD), FERN_FIELD));
+    }
+
+    static FernParameters fernParameters(Map<String, Object> object) {
+        return new FernParameters(longInteger(required(object, "points"), "points"),
+                integer(required(object, "seed"), "seed"));
     }
 
     private static JuliaParameters juliaParameters(Map<String, Object> root, String field) {
@@ -322,6 +338,17 @@ public final class FractalSceneJson {
         }
         try {
             return number.intValueExact();
+        } catch (ArithmeticException exception) {
+            throw new IllegalArgumentException(name + " must be an integer", exception);
+        }
+    }
+
+    private static long longInteger(Object value, String name) {
+        if (!(value instanceof BigDecimal number)) {
+            throw new IllegalArgumentException(name + " must be a number");
+        }
+        try {
+            return number.longValueExact();
         } catch (ArithmeticException exception) {
             throw new IllegalArgumentException(name + " must be an integer", exception);
         }

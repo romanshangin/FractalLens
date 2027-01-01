@@ -29,7 +29,7 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** No visible frame combines two Julia constants, Nova relaxations or Lyapunov sequences; other changes stay progressive. */
+/** No visible frame combines two Julia constants, Nova relaxations, Lyapunov sequences or fern clouds; other changes stay progressive. */
 @EnabledIfSystemProperty(named = "fractal.fx.tests", matches = "true")
 @Tag("parallel-desktop")
 class ParameterChangeFramesFxTest {
@@ -57,7 +57,8 @@ class ParameterChangeFramesFxTest {
     @CsvSource({
             "NOVA_CUBIC_V1,BASE_ONLY", "NOVA_CUBIC_V1,FAST", "NOVA_CUBIC_V1,REFINED",
             "JULIA,BASE_ONLY", "JULIA,FAST", "JULIA,REFINED", "BURNING_SHIP_JULIA,BASE_ONLY",
-            "LYAPUNOV_V1,BASE_ONLY", "LYAPUNOV_V1,FAST", "LYAPUNOV_V1,REFINED"})
+            "LYAPUNOV_V1,BASE_ONLY", "LYAPUNOV_V1,FAST", "LYAPUNOV_V1,REFINED",
+            "BARNSLEY_FERN_V1,BASE_ONLY", "BARNSLEY_FERN_V1,FAST", "BARNSLEY_FERN_V1,REFINED"})
     void anAppliedParameterNeverMixesWithThePreviousFrame(FractalPreset fractal, InteractiveRenderMode mode)
             throws Exception {
         try (var window = new Window(fractal, mode)) {
@@ -66,7 +67,7 @@ class ParameterChangeFramesFxTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = FractalPreset.class, names = {"NOVA_CUBIC_V1", "JULIA", "LYAPUNOV_V1"})
+    @EnumSource(value = FractalPreset.class, names = {"NOVA_CUBIC_V1", "JULIA", "LYAPUNOV_V1", "BARNSLEY_FERN_V1"})
     void undoRedoAndSceneReplacementNeverMixParameters(FractalPreset fractal) throws Exception {
         try (var window = new Window(fractal, InteractiveRenderMode.BASE_ONLY)) {
             FractalScene original = fx(window.view::sceneSnapshot);
@@ -193,6 +194,8 @@ class ParameterChangeFramesFxTest {
                 view.setNovaParameters(new NovaParameters(1.5));
             } else if (view.sceneSnapshot().fractal() == FractalPreset.LYAPUNOV_V1) {
                 view.setLyapunovParameters(new LyapunovParameters("BBBBBBAAAAAA", 200, 400));
+            } else if (view.sceneSnapshot().fractal() == FractalPreset.BARNSLEY_FERN_V1) {
+                view.setFernParameters(new FernParameters(2_000, 2));
             } else {
                 view.setJuliaParameters(new JuliaParameters(-0.4, 0.156));
             }

@@ -172,10 +172,10 @@ The native JavaFX regression checks can be run with
 | File | Export PNG… (⌘⇧E), Journey Video…; on Windows/Linux, or without the AppKit bridge, also Settings… (Ctrl+, / ⌘,); on Windows/Linux also Quit (Ctrl+Q) |
 | Edit | Standard text editing commands for focused text fields |
 | View | Zoom In (⌘+, also ⌘=), Zoom Out (⌘−), Reset View (⌘0), Go to Coordinates… (⌘L), Open Second View, Close Active View, Link Navigation, Copy Scene Preset (⌘⇧C), Apply Scene Preset from Clipboard (⌘⇧V), Enter/Exit Full Screen (⌃⌘F) |
-| Fractal | Mandelbrot, Julia, Multibrot, Burning Ship, Tricorn, Newton (z³ − 1), Burning Ship Julia, Nova (z³ − 1), Magnet Type I, Lyapunov |
+| Fractal | Mandelbrot, Julia, Multibrot, Burning Ship, Tricorn, Newton (z³ − 1), Burning Ship Julia, Nova (z³ − 1), Magnet Type I, Lyapunov, Barnsley Fern |
 | Go to | Interesting Places… (⌘⇧G), then the curated views of the current fractal |
 | Color | Palette presets, Edit Palette… (⌘⇧P), Orbit Trap, Histogram Coloring, Animate Palette, Reset Colors to Defaults |
-| Render | Edit Julia Parameters…, Edit Nova Parameters…, Edit Lyapunov Parameters…, Explore Julia Parameters…, Julia GPU |
+| Render | Edit Julia Parameters…, Edit Nova Parameters…, Edit Lyapunov Parameters…, Edit Barnsley Fern Parameters…, Explore Julia Parameters…, Julia GPU |
 | Window | Minimize (⌘M), Zoom |
 | Help | FractalLens Help, including pointer and keyboard navigation, the render status badge, Render Settings and Navigation |
 
@@ -188,9 +188,9 @@ a bookmark or a shared preset. The Mandelbrot-to-Julia actions open their own
 views. The views are saved on exit beside the last session and restored at the
 next launch; see [Session format](../architecture/SESSION_FORMAT.md#storage-locations).
 
-A frame never combines two fractals, Julia constants, Nova relaxations or Lyapunov parameters. When the
+A frame never combines two fractals, Julia constants, Nova relaxations, Lyapunov or Barnsley Fern parameters. When the
 CPU renders another one progressively, the loading screen covers the canvas until
-that frame completes: after Edit Julia, Nova or Lyapunov Parameters, and
+that frame completes: after Edit Julia, Nova, Lyapunov or Barnsley Fern Parameters, and
 when Undo, Redo, a bookmark, a shared preset, an Interesting Place or leaving a
 transient Julia path frame changes these parameters within one fractal. If that render
 fails, the canvas shows only the previous completed frame, and the next render is
@@ -223,9 +223,10 @@ the frame under the new one either. Rendered frames are not saved across launche
 Settings… is available at any time, including while a frame renders; applying
 changed iterations or a changed render mode restarts the render, while the
 Navigation choice never does. Iteration settings are edited in Settings… for every
-fractal except Lyapunov, whose own parameters set its step counts. Edit Julia Parameters is enabled for Julia and Burning Ship Julia when rendering
-is idle. Each keeps its own constant. Edit Nova Parameters is enabled for Nova
-and Edit Lyapunov Parameters for Lyapunov, where the Orbit Trap choices are disabled. See
+fractal except Lyapunov and Barnsley Fern, whose own parameters set the amount of work. Edit Julia Parameters is enabled for Julia and Burning Ship Julia when rendering
+is idle. Each keeps its own constant. Edit Nova Parameters is enabled for Nova,
+Edit Lyapunov Parameters for Lyapunov and Edit Barnsley Fern Parameters for the fern.
+The Orbit Trap choices are disabled for the last two. See
 [Render settings (P2.6)](#render-settings-p26).
 
 ### Second view
@@ -277,7 +278,7 @@ one. Pan and zoom in either view then move both, during the gesture too. Only th
 shared: fractal, Julia constant, palette, iterations and quality stay separate.
 
 - Mandelbrot, Multibrot (z³), Tricorn, Nova and Magnet Type I can be linked with each other, as can Julia, Newton and
-  Burning Ship Julia. Burning Ship and Lyapunov link only with themselves. For another pair, or a place that the other view cannot
+  Burning Ship Julia. Burning Ship, Lyapunov and Barnsley Fern link only with themselves. For another pair, or a place that the other view cannot
   show, a message explains it and nothing changes.
 - A move happens in both views or in neither. A gesture stops at the precision limit of either
   view, or where its coloring cannot be rendered: deep Mandelbrot zoom has no orbit traps. A Go to destination beyond it is refused with a message, and Go to Coordinates marks
@@ -548,7 +549,7 @@ on the focused card, opens the place.
 
 Opening a place closes the window and is one history step with the same behavior
 as restoring a bookmark: the current render is cancelled, the loading screen covers
-a change of fractal, Julia constant, Nova relaxation or Lyapunov parameters, Undo returns to the previous
+a change of fractal, Julia constant, Nova relaxation, Lyapunov or Barnsley Fern parameters, Undo returns to the previous
 scene and Redo reopens the place. A
 place that cannot be rendered at the current size shows an error and leaves the
 window open. The place sets the fractal, exact viewport, Julia constant, iterations
@@ -678,7 +679,7 @@ Native/JavaFX Help share text; both scroll.
 
 Badge shows exact ready-pixel base progress (including reuse), refinement state
 and latest viewport duration without hover. Tooltip contains `Zoom: …` and
-`Iterations: …` (effective limit). When a preview is available, it also shows
+`Iterations: …` (effective limit), or `Points: …` for Barnsley Fern. When a preview is available, it also shows
 `Preview render: …` and `Preview step: … px (requested … px)`. Preview timing
 is worker elapsed time for the latest published request, including reuse and
 coloring, excluding queue/idle time and UI upload. Partial coverage is labelled
@@ -1210,6 +1211,10 @@ Edit Lyapunov Parameters follows the same rules with three fields: Sequence (2 t
 letters A and B, using both, in either case), Warm-up iterations and Measured iterations
 (whole numbers from 1 to 10000). Reset to Defaults sets the drafts to `AB`, `200` and
 `400`. An error selects the first invalid field and keeps every draft.
+
+Edit Barnsley Fern Parameters follows the same rules with two fields: Points (a whole
+number from 1 to 10^15, also written like `1e12`) and Seed (a whole number from 0 to
+2147483647). Reset to Defaults sets the drafts to `1e12` and `1`.
 
 At the P2.1 validation point, coordinate/palette editors, Help and application
 alerts still required native conversion or removal of unnecessary modality.

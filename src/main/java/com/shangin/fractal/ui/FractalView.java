@@ -18,6 +18,7 @@ import com.shangin.fractal.render.RenderPriority;
 import com.shangin.fractal.render.FractalRenderService;
 import com.shangin.fractal.render.RenderTarget;
 import com.shangin.fractal.scene.ColoringSettings;
+import com.shangin.fractal.scene.FernParameters;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.SceneHistory;
 import com.shangin.fractal.scene.IterationSettings;
@@ -204,7 +205,7 @@ public class FractalView extends StackPane {
         this.loadingScreenEnabled = loadingScreenEnabled;
         scene = java.util.Objects.requireNonNull(initialScene, "Initial scene must not be null");
         history = new SceneHistory(scene);
-        modeIndicator.setIterations(scene.iterations().baseIterations());
+        showIterations(scene.iterations().baseIterations());
         camera = restored
                 ? new FractalCamera(scene.fractal(), scene.viewport())
                 : new FractalCamera(scene.fractal());
@@ -256,8 +257,8 @@ public class FractalView extends StackPane {
                 closeLoadingScreen();
             }
         });
-        // Progressive tiles of another fractal, Julia constant, Nova relaxation or Lyapunov
-        // parameters never appear over the previous one's image. Julia GPU and map frames replace it whole instead.
+        // Progressive tiles of another fractal, Julia constant, Nova relaxation, Lyapunov or
+        // fern parameters never appear over the previous one's image. Julia GPU and map frames replace it whole instead.
         fractalSurface.setOnSetReplaced(() -> showLoadingScreen(true));
         fractalSurface.setOnWidePreviewChanged(modeIndicator::setWidePreview);
         // The map's marker follows the displayed frame: a map frame, or the exact frame a
@@ -270,7 +271,7 @@ public class FractalView extends StackPane {
         });
         renderController.setOnRenderProgressChanged(modeIndicator::setProgress);
         renderController.setOnZoomChanged(modeIndicator::setZoom);
-        renderController.setOnIterationsChanged(modeIndicator::setIterations);
+        renderController.setOnIterationsChanged(this::showIterations);
         renderController.setOnDeepZoomChanged(active -> {
             modeIndicator.setDeepZoom(active);
             deepZoomChangedHandler.accept(active);
@@ -856,6 +857,12 @@ public class FractalView extends StackPane {
         }
     }
 
+    /** The fern has no iteration limit; its badge shows the number of points. */
+    private void showIterations(int iterations) {
+        if (scene.fractal() == FractalPreset.BARNSLEY_FERN_V1) modeIndicator.setPoints(scene.fernParameters().points());
+        else modeIndicator.setIterations(iterations);
+    }
+
     void setNovaParameters(NovaParameters parameters) {
         dismissContextMenu();
         changeScene(scene.withNovaParameters(parameters));
@@ -870,6 +877,16 @@ public class FractalView extends StackPane {
         dismissContextMenu();
         changeScene(scene.withLyapunovParameters(parameters));
         if (scene.fractal() == FractalPreset.LYAPUNOV_V1) {
+            renderController.cancelCurrent();
+            fractalSurface.invalidateRefinement();
+            recalculate();
+        }
+    }
+
+    void setFernParameters(FernParameters parameters) {
+        dismissContextMenu();
+        changeScene(scene.withFernParameters(parameters));
+        if (scene.fractal() == FractalPreset.BARNSLEY_FERN_V1) {
             renderController.cancelCurrent();
             fractalSurface.invalidateRefinement();
             recalculate();

@@ -84,6 +84,22 @@ class SceneGalleryTest {
     }
 
     @Test
+    void fernParametersAreRequiredForTheFernAndRejectedElsewhere() {
+        String fern = entry("fern", ", \"fernParameters\": {\"points\": 5000, \"seed\": 3}")
+                .replace("MANDELBROT", "BARNSLEY_FERN_V1");
+        var parsed = SceneGallery.read(catalog(fern));
+        assertEquals(List.of(), parsed.problems());
+        assertEquals(new FernParameters(5000, 3), parsed.entries().getFirst().scene().fernParameters());
+        for (String invalid : List.of(
+                fern.replace("BARNSLEY_FERN_V1", "MANDELBROT"),
+                fern.replace("5000", "0"),
+                fern.replace("\"seed\"", "\"random\""),
+                entry("fern", "").replace("MANDELBROT", "BARNSLEY_FERN_V1"))) {
+            assertEquals(1, SceneGallery.read(catalog(invalid)).problems().size(), invalid);
+        }
+    }
+
+    @Test
     void bundledEntriesKeepExactCoordinatesAndJuliaConstants() throws IOException {
         var entries = SceneGallery.loadBundled().entries();
         var zoom = entries.stream().filter(entry -> entry.id().equals("mandelbrot-zoom-sequence")).findFirst().orElseThrow();

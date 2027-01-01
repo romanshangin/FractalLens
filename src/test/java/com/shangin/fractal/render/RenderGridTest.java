@@ -307,4 +307,12 @@ public class RenderGridTest {
         assertEquals(1e-32, RenderGrid.from(new Viewport("-0.00399999999999999999999999999999", "0", "2.4"), 801, 601)
                 .realAt(401));
     }
+
+    @Test
+    void gridsBeyondTheDoubleRangeCanBeCreated() {
+        for (String scale : new String[] {"1e400", "1e-400"}) {
+            var grid = RenderGrid.from(new Viewport("0", "0", scale), 41, 31);
+            assertEquals(scale.equals("1e400") ? Double.POSITIVE_INFINITY : 0.0, grid.realStep());
+        }
+    }
 }

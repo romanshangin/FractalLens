@@ -290,7 +290,7 @@ class MainMenuBarFxTest {
                 .toList());
 
         assertEquals(List.of("Edit Julia Parameters…", MainMenuBar.EDIT_NOVA_TITLE,
-                MainMenuBar.EDIT_LYAPUNOV_TITLE, JuliaExplorer.TITLE, "-", MainMenuBar.JULIA_GPU_TITLE), titles);
+                MainMenuBar.EDIT_LYAPUNOV_TITLE, MainMenuBar.EDIT_FERN_TITLE, JuliaExplorer.TITLE, "-", MainMenuBar.JULIA_GPU_TITLE), titles);
     }
 
     @Test
@@ -1617,10 +1617,10 @@ class MainMenuBarFxTest {
         FractalScene initial = fx(view::sceneSnapshot);
         var expected = new com.shangin.fractal.scene.LyapunovParameters("BBA", 50, 91);
         CompletableFuture<Void> action = openEditor(MainMenuBar.EDIT_LYAPUNOV_TITLE);
-        if (MacLyapunovSheet.isAvailable()) {
+        if (MacTextParameterSheet.isAvailable()) {
             action.get(10, TimeUnit.SECONDS);
             fx(() -> {
-                var sheet = AppKitParameterProbe.lyapunovSheet(menuBar);
+                var sheet = AppKitParameterProbe.textSheet(menuBar, "lyapunovSheet");
                 var sequence = AppKitParameterProbe.textField(sheet, 0);
                 var warmup = AppKitParameterProbe.textField(sheet, 1);
                 var measured = AppKitParameterProbe.textField(sheet, 2);
@@ -1628,7 +1628,7 @@ class MainMenuBarFxTest {
                 assertEquals("200", AppKitParameterProbe.stringValue(warmup));
                 assertEquals("400", AppKitParameterProbe.stringValue(measured));
                 command("Render", MainMenuBar.EDIT_LYAPUNOV_TITLE).fire();
-                assertSame(sheet, AppKitParameterProbe.lyapunovSheet(menuBar));
+                assertSame(sheet, AppKitParameterProbe.textSheet(menuBar, "lyapunovSheet"));
                 for (var input : List.of(sequence, warmup, measured)) {
                     String valid = AppKitParameterProbe.stringValue(input);
                     AppKitParameterProbe.setText(input, "0");
@@ -1681,6 +1681,87 @@ class MainMenuBarFxTest {
         assertTrue(fx(() -> command("Render", MainMenuBar.EDIT_LYAPUNOV_TITLE).isDisable()));
     }
 
+    @Test
+    void fernMenuAppliesTheParametersAndTheBadgeShowsThePoints() throws Exception {
+        assertTrue(fx(() -> command("Render", MainMenuBar.EDIT_FERN_TITLE).isDisable()));
+        fx(() -> { command("Fractal", FractalPreset.BARNSLEY_FERN_V1.toString()).fire(); return null; });
+        await(() -> !command("Render", MainMenuBar.EDIT_FERN_TITLE).isDisable());
+        fx(() -> {
+            assertTrue(command("Render", MainMenuBar.EDIT_LYAPUNOV_TITLE).isDisable());
+            assertTrue(command("Color/Orbit Trap", "Point").isDisable());
+            assertFalse(command("Color", "Animate Palette").isDisable());
+            return null;
+        });
+        assertEquals("Points: 1 × 10^12", fx(this::badgeEffort));
+        FractalScene initial = fx(view::sceneSnapshot);
+        var expected = new com.shangin.fractal.scene.FernParameters(2500, 8);
+        CompletableFuture<Void> action = openEditor(MainMenuBar.EDIT_FERN_TITLE);
+        if (MacTextParameterSheet.isAvailable()) {
+            action.get(10, TimeUnit.SECONDS);
+            fx(() -> {
+                var sheet = AppKitParameterProbe.textSheet(menuBar, "fernSheet");
+                var points = AppKitParameterProbe.textField(sheet, 0);
+                var seed = AppKitParameterProbe.textField(sheet, 1);
+                assertEquals("1e12", AppKitParameterProbe.stringValue(points));
+                assertEquals("1", AppKitParameterProbe.stringValue(seed));
+                command("Render", MainMenuBar.EDIT_FERN_TITLE).fire();
+                assertSame(sheet, AppKitParameterProbe.textSheet(menuBar, "fernSheet"));
+                for (var input : List.of(points, seed)) {
+                    String valid = AppKitParameterProbe.stringValue(input);
+                    AppKitParameterProbe.setText(input, "-1");
+                    AppKitParameterProbe.action(sheet, "apply");
+                    assertTrue(sheet.isOpen());
+                    assertEquals("-1", AppKitParameterProbe.stringValue(input));
+                    assertFalse(AppKitParameterProbe.text(sheet, "error").isEmpty());
+                    AppKitParameterProbe.setText(input, valid);
+                }
+                AppKitParameterProbe.setText(points, "7");
+                AppKitParameterProbe.action(sheet, "resetChoices");
+                assertEquals("1e12", AppKitParameterProbe.stringValue(points));
+                AppKitParameterProbe.setText(points, " 2.5e3 ");
+                AppKitParameterProbe.setText(seed, "8");
+                assertEquals(initial, view.sceneSnapshot());
+                AppKitParameterProbe.action(sheet, "apply");
+                return null;
+            });
+        } else {
+            DialogPane pane = awaitDialog("Barnsley Fern Parameters");
+            fx(() -> {
+                input(pane, "fern-points").setText("2.5e3");
+                input(pane, "fern-seed").setText("8");
+                confirm(pane);
+                return null;
+            });
+            action.get(10, TimeUnit.SECONDS);
+        }
+        await(() -> surface().completedRender() != null
+                && surface().completedRender().scene().fernParameters().equals(expected)
+                && !command("Render", MainMenuBar.EDIT_FERN_TITLE).isDisable());
+        assertEquals(initial.withFernParameters(expected), fx(view::sceneSnapshot));
+        assertEquals("Points: 2500", fx(this::badgeEffort));
+        var frame = fx(() -> surface().completedRender()).frame();
+        var reference = new FractalCalculator(new com.shangin.fractal.formula.BarnsleyFernFormula(2500, 8))
+                .calculate(frame.request().width(), frame.request().height(), frame.renderGrid(), 1);
+        for (int index = 0; index < reference.size(); index++) {
+            assertEquals(reference.escaped(index), frame.samplePlane().escaped(index), "Class at " + index);
+            assertEquals(reference.smoothIterations(index), frame.samplePlane().smoothIterations(index), "Value at " + index);
+        }
+        fx(() -> { view.undoScene(); return null; });
+        await(() -> view.sceneSnapshot().equals(initial)
+                && !command("Render", MainMenuBar.EDIT_FERN_TITLE).isDisable());
+        assertEquals("Points: 1 × 10^12", fx(this::badgeEffort));
+        fx(() -> { command("Fractal", FractalPreset.TRICORN.toString()).fire(); return null; });
+        await(() -> !command("Color/Orbit Trap", "Point").isDisable());
+        assertTrue(fx(() -> command("Render", MainMenuBar.EDIT_FERN_TITLE).isDisable()));
+        assertTrue(fx(this::badgeEffort).startsWith("Iterations: "));
+    }
+
+    /** The second line of the tooltip. Preview details may follow it. */
+    private String badgeEffort() {
+        return view.getChildrenUnmodifiable().stream().filter(RenderModeIndicator.class::isInstance)
+                .map(RenderModeIndicator.class::cast).findFirst().orElseThrow().getTooltip().getText()
+                .lines().skip(1).findFirst().orElseThrow();
+    }
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(value = FractalPreset.class, names = {"JULIA", "BURNING_SHIP_JULIA"})
     void juliaMenuAppliesBothParametersToTheCompletedFrame(FractalPreset preset) throws Exception {

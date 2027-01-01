@@ -158,6 +158,28 @@ the default counts and at 10000 + 10000 iterations.
 - [ ] **Windows.** Run the checks with JavaFX controls.
 - [ ] **Linux.** Run the checks in a graphical desktop session.
 
+## Barnsley Fern
+
+Direct CPU preset that shows the density of a seeded point cloud, with an
+editable point count and seed. See the
+[formula and coloring contract](../architecture/FRACTAL_DESTINATIONS.md#barnsley-fern)
+and the [shared 2D criteria](BACKLOG.md#61-additional-2d-fractals).
+
+At a realistic window size check the home view, the three destinations, gallery
+thumbnails, pan, zoom to the precision limit and Reset View. Edit the point
+count and seed, including invalid input, Reset to Defaults, Escape and Cancel,
+then Undo. Restore a bookmark and a session. Check palettes, histogram and all
+antialiasing modes, and compare the decoded PNG with the view. Verify that the
+badge shows the points, that orbit traps turn off and stay disabled, that the
+other parameter commands stay disabled and that linking with another fractal is
+refused. Switch presets and seeds during rendering without mixed frames. Record
+first visible progress, completion and cancellation at the default count and at
+10^15 points.
+
+- [ ] **Development Mac.** Check AppKit and the JavaFX fallback.
+- [ ] **Windows.** Run the checks with JavaFX controls.
+- [ ] **Linux.** Run the checks in a graphical desktop session.
+
 ## Magnet Type I
 
 Check the [CPU parameter plane](../architecture/FRACTAL_DESTINATIONS.md#magnet-type-i)

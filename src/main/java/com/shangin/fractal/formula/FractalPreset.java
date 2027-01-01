@@ -86,6 +86,14 @@ public enum FractalPreset {
             new Viewport("3", "3", "2"),
             2.0,
             2.0,
+            16.0),
+
+    BARNSLEY_FERN_V1(
+            "Barnsley Fern",
+            () -> new BarnsleyFernFormula(BarnsleyFernFormula.DEFAULT_POINTS, BarnsleyFernFormula.DEFAULT_SEED),
+            new Viewport("0.24", "5", "10.6"),
+            5.4,
+            10.6,
             16.0);
 
     private final String displayName;
@@ -136,9 +144,9 @@ public enum FractalPreset {
         return this == MANDELBROT || this == JULIA;
     }
 
-    /** Traps measure orbits in the complex plane; the Lyapunov orbit is a single real number. */
+    /** Traps measure orbits in the complex plane; the Lyapunov orbit is a single real number and the fern has none. */
     public boolean supportsOrbitTraps() {
-        return this != LYAPUNOV_V1;
+        return this != LYAPUNOV_V1 && this != BARNSLEY_FERN_V1;
     }
 
     /** Includes the first Julia-family orbit step, whose derivative vanishes near z0 = 0. */
@@ -147,6 +155,8 @@ public enum FractalPreset {
         double step = Math.min(viewport.realUnitsPerPixel(width, height), viewport.imaginaryUnitsPerPixel(height));
         // Magnet starts with the denominator c − 2.
         if (this == MAGNET_I_V1) return step / Math.ulp(2.0) >= minimumUlpsPerPixel;
+        // Every fern point is computed with offsets up to the height of the fern.
+        if (this == BARNSLEY_FERN_V1) return step / Math.ulp(BarnsleyFernFormula.MAX_Y) >= minimumUlpsPerPixel;
         // Nova adds c to values near 1, so tiny coordinates need the spacing of doubles at 1.
         if (this == NOVA_CUBIC_V1) return step / Math.ulp(1.0) >= minimumUlpsPerPixel;
         if (!usesJuliaParameters()) return true;

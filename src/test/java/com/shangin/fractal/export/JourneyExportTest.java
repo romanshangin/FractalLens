@@ -115,6 +115,16 @@ class JourneyExportTest {
     }
 
     @Test
+    void fernParametersChangeOnlyAtTheNextKeyframe() {
+        var a = FractalScene.create(FractalPreset.BARNSLEY_FERN_V1, PalettePreset.ICE);
+        var parameters = new com.shangin.fractal.scene.FernParameters(5000, 3);
+        var video = journey(a, a.withFernParameters(parameters));
+        assertEquals(a.fernParameters(), video.sceneAt(1).fernParameters());
+        assertEquals(parameters, video.sceneAt(video.frameCount() - 1).fernParameters());
+        assertEquals(video, JourneyVideo.read(video.write()));
+    }
+
+    @Test
     void rejectsAnUnrenderableCameraPathBeforeWritingAnything() throws Exception {
         var scene = FractalScene.create(FractalPreset.BURNING_SHIP_JULIA, PalettePreset.ICE);
         var a = scene.withViewport(new Viewport("-0.0003", "0", "0.00012"));

@@ -309,6 +309,29 @@ class FractalSceneJsonTest {
     }
 
     @Test
+    void fernParametersAreRequiredOnlyForThatFractalAndRejectedWhenInvalid() {
+        var ice = com.shangin.fractal.coloring.PalettePreset.ICE;
+        var parameters = new FernParameters(1_000_000_000_000_000L, 2_147_483_647);
+        var fern = FractalScene.create(com.shangin.fractal.formula.FractalPreset.BARNSLEY_FERN_V1, ice);
+        var mandelbrot = FractalScene.create(com.shangin.fractal.formula.FractalPreset.MANDELBROT, ice);
+        for (var scene : java.util.List.of(fern, fern.withFernParameters(parameters),
+                mandelbrot, mandelbrot.withFernParameters(parameters))) {
+            assertEquals(scene, FractalSceneJson.read(FractalSceneJson.write(scene)));
+        }
+        assertFalse(FractalSceneJson.write(mandelbrot).contains("fern"));
+
+        String json = FractalSceneJson.write(fern.withFernParameters(parameters));
+        for (String[] damage : new String[][] {
+                {"\"fernParameters\"", "\"other\""}, {"1000000000000000", "1000000000000001"},
+                {"1000000000000000", "0"}, {"1000000000000000", "1.5"}, {"1000000000000000", "\"1000\""},
+                {"2147483647", "2147483648"}, {"2147483647", "-1"}, {"\"seed\"", "\"random\""}}) {
+            String text = json.replace(damage[0], damage[1]);
+            assertNotEquals(json, text);
+            assertThrows(IllegalArgumentException.class, () -> FractalSceneJson.read(text), damage[1]);
+        }
+    }
+
+    @Test
     void negativeZeroIsWrittenAsTheZeroItReadsBackAs() {
         FractalScene scene = FractalScene.create(com.shangin.fractal.formula.FractalPreset.JULIA,
                 com.shangin.fractal.coloring.PalettePreset.ICE)

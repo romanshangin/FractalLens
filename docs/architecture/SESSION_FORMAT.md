@@ -142,6 +142,15 @@ by that fractal, and an `orbitTrap` other than `NONE` is read as `NONE`. Earlier
 reject the fractal, and ignore the field in scenes of other fractals. The
 [formula contract](FRACTAL_DESTINATIONS.md#lyapunov) defines the samples.
 
+Version 2 also added the `BARNSLEY_FERN_V1` fractal and `fernParameters` with the
+whole numbers `points` (1 to 10^15, default 10^12) and `seed` (0 to 2147483647,
+default 1), without schema change. The field is written for that fractal, or when a
+value differs from the default. It is required, with both values, to read a fern
+scene. Elsewhere, missing → default. An invalid value rejects the scene. `iterations`
+and `orbitTrap` behave as for Lyapunov. Earlier readers reject the fractal, and ignore
+the field in scenes of other fractals. The
+[formula contract](FRACTAL_DESTINATIONS.md#barnsley-fern) defines the samples.
+
 The fixed Newton preset uses the versioned name `NEWTON_CUBIC_V1` in
 schema 2, bookmarks, remembered views and the formula cache key. No new
 mutable fields are needed. Older readers reject the unknown preset. Keep this
