@@ -7,7 +7,6 @@ import com.shangin.fractal.coloring.ColorStop;
 import com.shangin.fractal.coloring.InteriorColor;
 import javafx.scene.control.Control;
 import com.shangin.fractal.scene.JuliaParameters;
-import com.shangin.fractal.scene.LyapunovParameters;
 import com.shangin.fractal.scene.NovaParameters;
 import javafx.event.ActionEvent;
 import javafx.scene.Node;
@@ -304,23 +303,23 @@ final class FractalDialogs {
         return valid;
     }
 
-    static Optional<LyapunovParameters> lyapunovParameters(Window owner, LyapunovParameters current) {
-        return lyapunovParametersDialog(owner, current).showAndWait();
+    static <T> Optional<T> textParameters(Window owner, TextParameterForm<T> form, T current) {
+        return textParametersDialog(owner, form, current).showAndWait();
     }
 
-    static Dialog<LyapunovParameters> lyapunovParametersDialog(Window owner, LyapunovParameters current) {
-        Dialog<LyapunovParameters> dialog = new Dialog<>();
-        dialog.setTitle(LyapunovParameterInput.TITLE);
-        Label hint = new Label(LyapunovParameterInput.HINT);
+    static <T> Dialog<T> textParametersDialog(Window owner, TextParameterForm<T> form, T current) {
+        Dialog<T> dialog = new Dialog<>();
+        dialog.setTitle(form.title());
+        Label hint = new Label(form.hint());
         hint.setWrapText(true);
         hint.getStyleClass().add("dialog-hint");
         GridPane fields = new GridPane(12, 12);
         List<TextField> inputs = new ArrayList<>();
-        List<String> texts = LyapunovParameterInput.drafts(current);
+        List<String> texts = form.drafts().apply(current);
         for (int i = 0; i < texts.size(); i++) {
             TextField input = new TextField(texts.get(i));
-            input.setId(LyapunovParameterInput.FIELD_IDS.get(i));
-            fields.addRow(i, label(LyapunovParameterInput.LABELS.get(i), input), input);
+            input.setId(form.fieldIds().get(i));
+            fields.addRow(i, label(form.labels().get(i), input), input);
             GridPane.setHgrow(input, Priority.ALWAYS);
             inputs.add(input);
         }
@@ -335,39 +334,39 @@ final class FractalDialogs {
         Button confirm = DialogAppearance.buttons(dialog, apply, reset, ButtonType.CANCEL);
         dialog.getDialogPane().lookupButton(reset).addEventFilter(ActionEvent.ACTION, event -> {
             event.consume();
-            List<String> defaults = LyapunovParameterInput.drafts(LyapunovParameters.DEFAULT);
+            List<String> defaults = form.defaultDrafts();
             for (int i = 0; i < inputs.size(); i++) inputs.get(i).setText(defaults.get(i));
-            validateLyapunovParameters(dialog, inputs, error, false);
+            validateTextParameters(dialog, form, inputs, error, false);
             inputs.getFirst().requestFocus();
             inputs.getFirst().selectAll();
         });
         confirm.addEventFilter(ActionEvent.ACTION, event -> {
-            if (!validateLyapunovParameters(dialog, inputs, error, true)) event.consume();
+            if (!validateTextParameters(dialog, form, inputs, error, true)) event.consume();
         });
         for (TextField input : inputs) {
             input.setOnAction(event -> { confirm.fire(); event.consume(); });
             input.textProperty().addListener(ignored -> {
-                if (error.isVisible()) validateLyapunovParameters(dialog, inputs, error, false);
+                if (error.isVisible()) validateTextParameters(dialog, form, inputs, error, false);
             });
         }
         dialog.setResultConverter(button -> button == apply
-                ? LyapunovParameterInput.parse(inputs.stream().map(TextField::getText).toList()) : null);
+                ? form.parse().apply(inputs.stream().map(TextField::getText).toList()) : null);
         return dialog;
     }
 
-    private static boolean validateLyapunovParameters(Dialog<?> dialog, List<TextField> inputs, Label error,
-                                                      boolean focus) {
-        int invalidIndex = LyapunovParameterInput.invalidField(inputs.stream().map(TextField::getText).toList());
+    private static boolean validateTextParameters(Dialog<?> dialog, TextParameterForm<?> form,
+                                                  List<TextField> inputs, Label error, boolean focus) {
+        int invalidIndex = form.invalidField().applyAsInt(inputs.stream().map(TextField::getText).toList());
         for (int i = 0; i < inputs.size(); i++) {
             boolean invalid = invalidIndex == i + 1;
             inputs.get(i).pseudoClassStateChanged(PseudoClass.getPseudoClass("invalid"), invalid);
-            inputs.get(i).setAccessibleHelp(invalid ? LyapunovParameterInput.ERROR : null);
+            inputs.get(i).setAccessibleHelp(invalid ? form.error() : null);
         }
         if (invalidIndex == 0) {
             clearError(dialog, error);
             return true;
         }
-        showError(dialog, error, LyapunovParameterInput.ERROR);
+        showError(dialog, error, form.error());
         if (focus) {
             inputs.get(invalidIndex - 1).requestFocus();
             inputs.get(invalidIndex - 1).selectAll();
@@ -621,6 +620,9 @@ final class FractalDialogs {
                 + "Real is the rate A and Imaginary the rate B. Colors show stable orbits; "
                 + "chaotic and unbounded ones use the interior color. "
                 + "The iteration limit in Settings and Orbit Trap do not apply.\n"
+                + "For Barnsley Fern, edit the number of points and the seed in Render. Colors show how densely the points "
+                + "lie, and the interior color is the background. When the fern breaks up into dots at a high zoom, "
+                + "add points, up to 1e15. The iteration limit in Settings and Orbit Trap do not apply.\n"
                 + "Render → Julia GPU renders Julia on the GPU in one fast pass. The image is approximate "
                 + "near the set boundary and cannot be exported; turn it off for the exact image.\n"
                 + "In Mandelbrot, right-click a point and choose Open Julia Set Here to open the Julia set for that point; "
@@ -630,7 +632,7 @@ final class FractalDialogs {
                 + "Use File → Export PNG… to save the rendered image.\n\n"
                 + "Render status\n\n"
                 + "The badge in the bottom-left corner shows the rendering mode and the state of the current frame. "
-                + "Hover over it to see the zoom and the iteration limit.\n"
+                + "Hover over it to see the zoom and the iteration limit, or the number of points for Barnsley Fern.\n"
                 + "Standard (blue dot): standard-precision rendering.\n"
                 + "Deep Zoom (coral dot): high-precision rendering for deep magnification "
                 + "of Mandelbrot or Julia.\n"

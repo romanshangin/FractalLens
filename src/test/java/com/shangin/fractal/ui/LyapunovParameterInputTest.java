@@ -30,9 +30,9 @@ class LyapunovParameterInputTest {
 
     @Test
     void aPastedSeparatorInANativeFieldIsRejectedInsteadOfShiftingTheOthers() {
-        assertEquals(0, LyapunovParameterInput.invalidField(MacLyapunovSheet.drafts("AB\u001f200\u001f400")));
+        assertEquals(0, LyapunovParameterInput.invalidField(MacTextParameterSheet.drafts("AB\u001f200\u001f400")));
         for (String packed : List.of("AB\u001f50\u001f200\u001f400", "AB\u001f200\u001f400\u001f", "AB\u001f200")) {
-            assertEquals(1, LyapunovParameterInput.invalidField(MacLyapunovSheet.drafts(packed)));
+            assertEquals(1, LyapunovParameterInput.invalidField(MacTextParameterSheet.drafts(packed)));
         }
     }
 }

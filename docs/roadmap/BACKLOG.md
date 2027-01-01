@@ -27,8 +27,12 @@ implementation; do not assume existing escape-time, deep-zoom or cache rules app
   is implemented for the CPU with an editable symbol sequence, warm-up and
   measured iterations and a fixed rule for stable, neutral and unbounded orbits.
   [Acceptance](ACCEPTANCE.md#lyapunov) remains open.
-- [ ] **Barnsley Fern / IFS:** weighted affine transforms, reproducible seeded
-  point generation and progressive density/point rendering with bounded storage.
+- **Barnsley Fern / IFS:** the [fern](../architecture/FRACTAL_DESTINATIONS.md#barnsley-fern)
+  is implemented for the CPU as four weighted affine transforms with a
+  reproducible seeded point cloud, an editable point count and seed, and
+  progressive density rendering without storing the points.
+  [Acceptance](ACCEPTANCE.md#barnsley-fern) remains open. Other iterated
+  function systems and editable transforms are not included.
 - [ ] **L-system:** configurable axiom, production rules, generation limit,
   turn angle and 2D turtle geometry; bound expansion size and rendering work.
 - [ ] **Acceptance:** expose family-specific controls and Reset View; version

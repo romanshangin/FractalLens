@@ -213,11 +213,14 @@ public final class FrameReusePlanner {
         if (targetGrid.preciseGrid() == null) return true;
         double scaleError = (source.scaleError().doubleValue() + viewport.scaleError().doubleValue())
                 * Math.max(target.width(), target.height()) / (target.height() - 1.0);
-        return targetGrid.matchesNextToAxes(
-                RenderGrid.from(viewport, target.width(), target.height()), target.width(), target.height(),
-                source.centerError().real().doubleValue() + viewport.centerError().real().doubleValue() + scaleError,
-                source.centerError().imaginary().doubleValue()
-                        + viewport.centerError().imaginary().doubleValue() + scaleError);
+        double realError = source.centerError().real().doubleValue()
+                + viewport.centerError().real().doubleValue() + scaleError;
+        double imaginaryError = source.centerError().imaginary().doubleValue()
+                + viewport.centerError().imaginary().doubleValue() + scaleError;
+        RenderGrid fresh = RenderGrid.from(viewport, target.width(), target.height());
+        return targetGrid.matchesNextToAxes(fresh, target.width(), target.height(), realError, imaginaryError)
+                && (!target.formula().measuresPixelArea() || targetGrid.matchesEdges(
+                fresh, realError, imaginaryError));
     }
 
     /**

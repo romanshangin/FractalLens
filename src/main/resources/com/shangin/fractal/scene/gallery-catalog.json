@@ -287,6 +287,33 @@
       "lyapunovParameters": {"sequence": "AB", "warmupIterations": 200, "measuredIterations": 400},
       "viewport": {"centerReal": "2.9", "centerImaginary": "3.77", "scale": "0.25"},
       "coloring": {"palette": "COPPER"}
+    },
+    {
+      "id": "barnsley-fern-overview",
+      "name": "Barnsley Fern",
+      "description": "A cloud of random points that four simple transformations shape into a fern.",
+      "fractal": "BARNSLEY_FERN_V1",
+      "fernParameters": {"points": 1000000000000, "seed": 1},
+      "viewport": {"centerReal": "0.24", "centerImaginary": "5", "scale": "10.6"},
+      "coloring": {"palette": "EMERALD"}
+    },
+    {
+      "id": "barnsley-fern-right-frond",
+      "name": "Right Frond",
+      "description": "Each frond is a smaller copy of the whole fern.",
+      "fractal": "BARNSLEY_FERN_V1",
+      "fernParameters": {"points": 1000000000000, "seed": 1},
+      "viewport": {"centerReal": "1.5", "centerImaginary": "3.5", "scale": "1"},
+      "coloring": {"palette": "FOREST"}
+    },
+    {
+      "id": "barnsley-fern-nested-fronds",
+      "name": "Nested Fronds",
+      "description": "Copies of copies, sheared and overlapping deep inside one frond.",
+      "fractal": "BARNSLEY_FERN_V1",
+      "fernParameters": {"points": 1000000000000, "seed": 1},
+      "viewport": {"centerReal": "1.5", "centerImaginary": "3.5", "scale": "0.02"},
+      "coloring": {"palette": "PLASMA"}
     }
   ]
 }

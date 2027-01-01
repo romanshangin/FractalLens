@@ -10,9 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RenderValueFormatTest {
     @Test
     void showsIterationsWholeBelowOneMillionAndAsPowersOfTenAbove() {
-        assertEquals("999999", RenderValueFormat.iterations(999_999));
-        assertEquals("1 × 10^6", RenderValueFormat.iterations(1_000_000));
-        assertEquals("≈2.15 × 10^9", RenderValueFormat.iterations(Integer.MAX_VALUE));
+        assertEquals("999999", RenderValueFormat.count(999_999));
+        assertEquals("1 × 10^6", RenderValueFormat.count(1_000_000));
+        assertEquals("≈2.15 × 10^9", RenderValueFormat.count(Integer.MAX_VALUE));
     }
 
     @Test

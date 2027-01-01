@@ -45,12 +45,13 @@ public final class SceneGallery {
     private static final int MAX_ID_LENGTH = 64;
     private static final Set<String> ENTRY_FIELDS = Set.of(
             "id", "name", "description", "fractal", "viewport", "juliaParameters",
-            "novaParameters", "lyapunovParameters", "iterations", "coloring");
+            "novaParameters", "lyapunovParameters", "fernParameters", "iterations", "coloring");
     private static final Set<String> VIEWPORT_FIELDS = Set.of("centerReal", "centerImaginary", "scale");
     private static final Set<String> JULIA_FIELDS = Set.of("real", "imaginary");
     private static final Set<String> NOVA_FIELDS = Set.of("relaxation");
     private static final Set<String> LYAPUNOV_FIELDS =
             Set.of("sequence", "warmupIterations", "measuredIterations");
+    private static final Set<String> FERN_FIELDS = Set.of("points", "seed");
     private static final Set<String> ITERATION_FIELDS = Set.of("baseIterations", "iterationsPerZoomLevel");
     private static final Set<String> COLORING_FIELDS = Set.of(
             "palette", "colorScale", "offset", "histogramColoring", "orbitTrap");
@@ -191,6 +192,15 @@ public final class SceneGallery {
             throw new IllegalArgumentException("lyapunovParameters apply only to Lyapunov entries");
         }
 
+        FernParameters fern = FernParameters.DEFAULT;
+        if (fractal == FractalPreset.BARNSLEY_FERN_V1) {
+            Map<String, Object> parameters = object(required(value, "fernParameters"), "fernParameters");
+            rejectUnknown(parameters, FERN_FIELDS, "fernParameters");
+            fern = FractalSceneJson.fernParameters(parameters);
+        } else if (value.containsKey("fernParameters")) {
+            throw new IllegalArgumentException("fernParameters apply only to Barnsley Fern entries");
+        }
+
         IterationSettings iterations = new IterationSettings();
         if (value.containsKey("iterations")) {
             Map<String, Object> object = object(value.get("iterations"), "iterations");
@@ -219,7 +229,7 @@ public final class SceneGallery {
 
         FractalScene scene = new FractalScene(fractal, FractalSceneJson.viewport(value), iterations, colors,
                 new AntialiasSettings()).withActiveJuliaParameters(julia).withNovaParameters(nova)
-                .withLyapunovParameters(lyapunov);
+                .withLyapunovParameters(lyapunov).withFernParameters(fern);
         return new Entry(id, name, description, scene);
     }
 

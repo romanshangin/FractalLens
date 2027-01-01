@@ -4,6 +4,7 @@ import com.shangin.fractal.coloring.OrbitTrap;
 import com.shangin.fractal.coloring.PalettePreset;
 import com.shangin.fractal.formula.FractalPreset;
 import com.shangin.fractal.scene.ColoringSettings;
+import com.shangin.fractal.scene.FernParameters;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.JuliaParameters;
 import com.shangin.fractal.scene.LyapunovParameters;
@@ -41,6 +42,7 @@ class FormulaDefinitionTest {
         // Parameters of another fractal are kept in the scene but change nothing on screen.
         assertSameSet(true, julia, julia.withNovaParameters(new NovaParameters(1.5)));
         assertSameSet(true, nova, nova.withLyapunovParameters(new LyapunovParameters("BBA", 10, 20)));
+        assertSameSet(true, nova, nova.withFernParameters(new FernParameters(10, 20)));
     }
 
     private static void assertSameSet(boolean expected, FractalScene first, FractalScene second) {

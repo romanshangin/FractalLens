@@ -3,6 +3,8 @@ package com.shangin.fractal.ui;
 import com.shangin.fractal.scene.SceneGallery;
 import com.shangin.fractal.formula.*;
 import com.shangin.fractal.math.Viewport;
+import com.shangin.fractal.render.FractalCalculator;
+import com.shangin.fractal.render.RenderGrid;
 import org.junit.jupiter.api.Test;
 import java.nio.file.*;
 import java.io.*;
@@ -32,7 +34,6 @@ class FractalDestinationTest {
         for (var preset : FractalPreset.values()) {
             var destinations = FractalDestination.forPreset(preset);
             assertTrue(destinations.size() >= 3);
-            var formula = preset.createFormula();
             var camera = new FractalCamera(preset);
             camera.reset(1000, 700);
             int col = 0;
@@ -43,11 +44,15 @@ class FractalDestinationTest {
                 assertEquals(v, camera.viewport());
                 camera.resize(1000, 700, 1400, 1400);
                 assertEquals(v, camera.viewport());
+                var formula = preset.createFormula();
+                var calculator = new FractalCalculator(formula);
+                var grid = RenderGrid.from(v, w, h);
                 int min = 2000, max = 0;
                 for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-                    var sample = formula.calculate(v.realAt(x, w, h), v.imaginaryAt(y, h), 2000);
-                    // Every Lyapunov pixel takes the same steps; its structure is the exponent.
-                    int n = preset != FractalPreset.LYAPUNOV_V1 ? sample.iterations()
+                    var sample = calculator.calculateSample(grid, x, y, 0, 0, 2000);
+                    // Lyapunov and fern pixels all take the same steps; their structure is the smooth value.
+                    int n = preset != FractalPreset.LYAPUNOV_V1 && preset != FractalPreset.BARNSLEY_FERN_V1
+                            ? sample.iterations()
                             : sample.escaped() ? (int) sample.smoothIterations() : 2000;
                     min = Math.min(min, n); max = Math.max(max, n);
                     int offset = (((row * h + y) * w * columns) + col * w + x) * 3;

@@ -4,6 +4,7 @@ import com.shangin.fractal.formula.DistanceEstimatingFormula;
 import com.shangin.fractal.formula.DistanceSample;
 import com.shangin.fractal.formula.FractalFormula;
 import com.shangin.fractal.formula.FractalSample;
+import com.shangin.fractal.formula.PixelAreaFormula;
 import com.shangin.fractal.coloring.OrbitTrap;
 
 import java.util.function.BooleanSupplier;
@@ -51,6 +52,32 @@ public class FractalCalculator {
             int maxIterations
     ) {
         return formula.calculate(real, imaginary, maxIterations, orbitTrap);
+    }
+
+    /**
+     * Evaluates an antialiasing sample of one pixel. The offsets are parts of a pixel from its
+     * center, to the right and down. A formula of the pixel area gets the moved pixel.
+     */
+    public FractalSample calculateSample(
+            RenderGrid grid,
+            int x,
+            int y,
+            double offsetX,
+            double offsetY,
+            int maxIterations
+    ) {
+        if (formula instanceof PixelAreaFormula area) {
+            return calculateArea(area, grid, x, y, offsetX, offsetY, maxIterations);
+        }
+        return calculateSample(grid.realAt(x) + offsetX * grid.realStep(),
+                grid.imaginaryAt(y) - offsetY * grid.imaginaryStep(), maxIterations);
+    }
+
+    private static FractalSample calculateArea(PixelAreaFormula formula, RenderGrid grid, int x, int y,
+                                               double offsetX, double offsetY, int maxIterations) {
+        return formula.calculateArea(grid.leftEdgeAt(x, offsetX), grid.leftEdgeAt(x + 1, offsetX),
+                grid.topEdgeAt(y + 1, offsetY), grid.topEdgeAt(y, offsetY),
+                grid.realStep(), grid.imaginaryStep(), maxIterations);
     }
 
     public boolean supportsDistanceEstimation() {
@@ -148,7 +175,9 @@ public class FractalCalculator {
 
                 double real = renderGrid.realAt(x);
 
-                FractalSample sample = calculateSample(real, imaginary, maxIterations);
+                FractalSample sample = formula instanceof PixelAreaFormula area
+                        ? calculateArea(area, renderGrid, x, y, 0.0, 0.0, maxIterations)
+                        : calculateSample(real, imaginary, maxIterations);
 
                 fractalData.set(x, y, sample);
             }

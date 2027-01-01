@@ -602,17 +602,14 @@ public final class AdaptivePngExportService implements AutoCloseable {
             int pixelY,
             int sampleGridSize
     ) {
-        double centerReal = grid.realAt(pixelX);
-        double centerImaginary = grid.imaginaryAt(pixelY);
         ColorAccumulator accumulator = new ColorAccumulator();
 
         for (int sampleY = 0; sampleY < sampleGridSize; sampleY++) {
             for (int sampleX = 0; sampleX < sampleGridSize; sampleX++) {
                 double offsetX = ((sampleX + 0.5) / sampleGridSize) - 0.5;
                 double offsetY = ((sampleY + 0.5) / sampleGridSize) - 0.5;
-                double real = centerReal + offsetX * grid.realStep();
-                double imaginary = centerImaginary - offsetY * grid.imaginaryStep();
-                FractalSample sample = calculator.calculateSample(real, imaginary, maxIterations);
+                FractalSample sample = calculator.calculateSample(
+                        grid, pixelX, pixelY, offsetX, offsetY, maxIterations);
                 int color = coloring.color(
                         sample.iterations(),
                         sample.smoothIterations(),

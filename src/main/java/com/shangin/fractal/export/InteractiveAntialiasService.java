@@ -1101,17 +1101,13 @@ public final class InteractiveAntialiasService implements AutoCloseable {
             int pixelY,
             FractalSample[] samples
     ) {
-        double centerReal = grid.realAt(pixelX);
-        double centerImaginary = grid.imaginaryAt(pixelY);
         int index = 0;
         for (int sampleY = 0; sampleY < SAMPLE_GRID; sampleY++) {
             for (int sampleX = 0; sampleX < SAMPLE_GRID; sampleX++) {
                 double offsetX = ((sampleX + 0.5) / SAMPLE_GRID) - 0.5;
                 double offsetY = ((sampleY + 0.5) / SAMPLE_GRID) - 0.5;
                 samples[index++] = calculator.calculateSample(
-                        centerReal + offsetX * grid.realStep(),
-                        centerImaginary - offsetY * grid.imaginaryStep(),
-                        maxIterations);
+                        grid, pixelX, pixelY, offsetX, offsetY, maxIterations);
             }
         }
         return samples;

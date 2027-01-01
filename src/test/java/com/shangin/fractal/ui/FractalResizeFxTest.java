@@ -145,7 +145,7 @@ class FractalResizeFxTest {
                 String tooltip = badge.getTooltip().getText();
                 int effectiveIterations = surface.completedRender().frame().request().maxIterations();
                 assertTrue(tooltip.contains("Zoom: 1.5625\n"), tooltip);
-                assertTrue(tooltip.contains("Iterations: " + RenderValueFormat.iterations(effectiveIterations)));
+                assertTrue(tooltip.contains("Iterations: " + RenderValueFormat.count(effectiveIterations)));
                 assertFalse(tooltip.contains("Render time"));
                 return null;
             });
