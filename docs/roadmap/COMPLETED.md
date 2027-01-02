@@ -1613,7 +1613,10 @@ Checks of the [CPU turtle path](../architecture/FRACTAL_DESTINATIONS.md#l-system
 on the development Mac, 2027-01-01, before the first commit, on a working tree
 based on `67869dc`, macOS 27.2.1 arm64, Apple M3 Pro, JDK 26.0.1, JavaFX 26.0.2.
 The timing table, switching systems, the Fire palette and an edit after Apply
-with the bridge were checked at commit `00430a7`, which has the same code.
+with the bridge were checked at commit `00430a7`. Cancel and turning off an
+active orbit trap in both modes, and single input errors, Last Curls, Single
+Lines, Reset View and the switch to Mandelbrot without the bridge were checked
+at `60a6823`. Both commits have the same code.
 [Windows and Linux](ACCEPTANCE.md#l-system) remain open.
 
 With the AppKit bridge, in a window of about 1296 × 869 points:
@@ -1625,13 +1628,14 @@ With the AppKit bridge, in a window of about 1296 × 869 points:
 - [x] **Parameters.** Invalid symbols, an unpaired bracket, an empty, too long or
   crowded path and angles outside their ranges selected the field and showed the
   whole error. Long rules could be read and edited. Reset to Defaults, Escape,
-  Undo and Redo worked. Escape or an edit right after Apply left the scene
-  unchanged.
+  Undo and Redo worked. Cancel discarded changed drafts. Escape or an edit right
+  after Apply left the scene unchanged.
 - [x] **Scene.** A bookmark and an application restart restored the system.
 - [x] **Coloring.** The Fire palette, histogram coloring and all three
   antialiasing modes worked.
-- [x] **Commands.** The badge tooltip showed the lines. Orbit traps, the other
-  parameter commands and Julia GPU stayed disabled. Linking with Mandelbrot was
+- [x] **Commands.** The badge tooltip showed the lines. Switching from Mandelbrot
+  with the Cross trap turned the trap off. Orbit traps, the other parameter
+  commands and Julia GPU stayed disabled. Linking with Mandelbrot was
   refused with a message.
 - [x] **Performance.** The home view first completed in 604 ms, the 12-generation
   tree in 1.8 to 2.3 s and the 0.0001° arc in 581 ms without stalling the
@@ -1647,13 +1651,18 @@ With the AppKit bridge, in a window of about 1296 × 869 points:
 
 Without the bridge:
 
-- [x] **JavaFX fallback.** The parameter window, its errors, long rules, Reset to
-  Defaults and Undo behaved the same. Escape or an edit right after Apply left
-  the scene unchanged. Inlets, the gallery, pan, the zoom limit, a bookmark, a
-  restart, the Plasma palette, histogram coloring, the three antialiasing modes,
-  the badge tooltip, the disabled commands and the refused link passed. The tree took
-  1.9 s and the arc 0.3 s. During the dense render, opening the dragon curve
-  from the gallery and undoing to the snowflake both gave complete frames.
+- [x] **Navigation.** The home view, Last Curls, Inlets, Single Lines, the
+  gallery, pan, the zoom limit and Reset View passed.
+- [x] **Parameters.** Every invalid input listed above selected the field and
+  showed the whole error. Long rules, Reset to Defaults, Cancel and Undo behaved
+  the same. Escape or an edit right after Apply left the scene unchanged.
+- [x] **Scene, coloring and commands.** A bookmark, a restart, the Plasma
+  palette, histogram coloring, the three antialiasing modes, the badge tooltip,
+  the disabled commands and the refused link passed. An active Cross trap turned
+  off as with the bridge.
+- [x] **Rendering.** The tree took 1.9 s and the arc 0.3 s. During the dense
+  render, switching to Mandelbrot, opening the dragon curve from the gallery and
+  undoing to the snowflake all gave complete frames.
 
 A separate program without the UI called the render service with 2592 × 1674
 home frames, five times each after one warm-up round, on battery power. Times
