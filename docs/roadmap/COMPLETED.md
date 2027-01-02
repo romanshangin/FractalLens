@@ -22,7 +22,8 @@ Evidence selection and archive limits follow the
   and [editor integration](#julia-editor-integration-on-macos)
 - [Newton](#newton), [Burning Ship Julia](#burning-ship-julia-on-macos)
   and [Nova](#nova-on-macos), [parameter change frames](#parameter-change-frames-on-macos),
-  [Magnet Type I](#magnet-type-i-on-macos), [L-system](#l-system-on-macos)
+  [Magnet Type I](#magnet-type-i-on-macos), [L-system](#l-system-on-macos),
+  [Lyapunov and Barnsley Fern](#lyapunov-and-barnsley-fern-on-macos)
 - [Review workflow](#review-workflow-on-macos)
 - [Maintenance](#codebase-maintenance)
 
@@ -1696,6 +1697,90 @@ skipped) and the JavaFX fallback suite 134 (4 skipped), all without failures.
 The first JavaFX run had one error in `MacContextMenuFxTest`, where the native
 menu closed early. The cause was not proven. The class passed alone and in the
 complete repeat without a code change.
+
+## Lyapunov and Barnsley Fern on macOS
+
+Manual checks of the [Lyapunov](../architecture/FRACTAL_DESTINATIONS.md#lyapunov)
+and [Barnsley Fern](../architecture/FRACTAL_DESTINATIONS.md#barnsley-fern) CPU
+presets on the development Mac, 2027-01-01, at commit `c4c7f2f`, macOS 27.2.1
+arm64, Apple M3 Pro, JDK 26.0.1, JavaFX 26.0.2, on battery power and in the dark
+appearance. No defect was found. Windows and Linux remain open for
+[Lyapunov](ACCEPTANCE.md#lyapunov) and [Barnsley Fern](ACCEPTANCE.md#barnsley-fern).
+
+With the AppKit bridge, in a window of about 1296 × 869 points:
+
+- [x] **Navigation.** The home views, all six destinations, pan, zoom and Reset
+  View rendered completely. Go to Coordinates refused a zoom of 1e12 with a
+  message. Scrolling stopped at 156,250,000,000 for Lyapunov and
+  187,500,000,000 for the fern, the last steps before the limits of the
+  precision check.
+- [x] **Gallery.** All six thumbnails rendered. Zircon City and Right Frond opened.
+- [x] **Lyapunov parameters.** `AAAA`, `ABC`, 33 letters, warm-up counts of 0 and
+  10001 and a measured count of 12.5 selected the field and showed the whole
+  error. Lowercase letters were accepted.
+- [x] **Fern parameters.** Point counts of 0, 1e16 and 1.5 and seeds of -1 and
+  2147483648 selected the field and showed the whole error.
+- [x] **Editing.** Reset to Defaults, Escape, Cancel with a changed draft, Undo
+  and Redo worked for both.
+- [x] **Scene.** Bookmarks restored both scenes. A restart restored a changed
+  Lyapunov sequence. The fern session saved here was restored without the bridge.
+- [x] **Coloring.** The Fire and Plasma palettes, histogram coloring and all three
+  antialiasing modes worked.
+- [x] **Commands.** The badge tooltip showed the points of the fern and the
+  iterations of Lyapunov. Switching from Mandelbrot with the Cross trap turned the
+  trap off. Traps stayed disabled and returned for Mandelbrot. The other parameter
+  commands, the Julia explorer and Julia GPU stayed disabled. Linking with
+  Mandelbrot was refused with a message.
+- [x] **Switching during a render.** Undo during a render with a new sequence, a
+  new seed or a jump at 10^15 points showed the complete previous frame. Redo of
+  the sequence completed. Switching to Mandelbrot canceled Lyapunov at
+  10000 + 10000 and the fern at 10^15 points, and Mandelbrot completed in 415 and
+  348 ms.
+- [x] **PNG.** The owner compared an exported PNG of each fractal with the view,
+  and both matched. The owner does not require this comparison without the bridge.
+
+Without the bridge:
+
+- [x] **Navigation and gallery.** The home views, all six destinations, pan, the
+  refused zoom, the same zoom limits, Reset View and the thumbnails passed. Zircon
+  City and Nested Fronds opened.
+- [x] **Parameters.** Every invalid input listed above selected the field and
+  showed the whole error. Reset to Defaults, Escape, Cancel and Undo behaved the
+  same.
+- [x] **Scene, coloring and commands.** Bookmarks, a restart with a changed
+  Lyapunov sequence, the two palettes, histogram coloring, the three antialiasing
+  modes, the badge tooltips, the disabled commands, the traps and the refused
+  links passed.
+- [x] **Switching during a render.** Undo of a new sequence and a new seed and
+  switching to Mandelbrot from Lyapunov at 10000 + 10000 and from the fern gave
+  complete frames.
+
+A separate program without the UI called the render service with 2592 × 1674
+home frames. Completion was measured five times after one warm-up run, except
+that the largest Lyapunov counts ran once without a warm-up. Five more renders of
+each were canceled at their first progress. No callback arrived in the 150 ms
+after the workers stopped.
+
+| Scene | First progress | Complete | Workers stopped after cancel |
+| --- | ---: | ---: | ---: |
+| Lyapunov, 200 + 400 | 7 to 15 ms | 907 to 914 ms | 1.6 to 2.6 ms |
+| Lyapunov, 10000 + 10000 | 89 to 200 ms | 30.4 s | 2.1 to 4.7 ms |
+| Fern, 10^12 points | 5 to 15 ms | 443 to 457 ms | 1.5 to 3.0 ms |
+| Fern, 10^15 points | 5 to 12 ms | 447 to 456 ms | 0.9 to 2.5 ms |
+
+The application takes longer because it adds antialiasing and covers the view
+until the frame is complete, so there the badge is the first visible progress.
+With Antialiased display, Zircon City at 10000 + 10000 showed 1% about 1 s after
+Apply and completed in 218 s. The fern destinations took 17 to 33 s at 10^12
+points. With Base only, 10^15 points at the zoom limit took 58 s.
+
+As for the [L-system](#l-system-on-macos), parameter commands are disabled while
+a fractal renders, and without the bridge the loading screen shows no badge.
+
+Not checked by hand: PNG export without the bridge and the light appearance in
+either mode. Captures were periodic, so they do not prove that no intermediate
+frame was mixed. The automated suites were not run for this record, which
+changes documentation only.
 
 ## Review workflow on macOS
 

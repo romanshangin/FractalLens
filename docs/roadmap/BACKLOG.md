@@ -26,12 +26,14 @@ implementation; do not assume existing escape-time, deep-zoom or cache rules app
 - **Lyapunov:** the [logistic map plane](../architecture/FRACTAL_DESTINATIONS.md#lyapunov)
   is implemented for the CPU with an editable symbol sequence, warm-up and
   measured iterations and a fixed rule for stable, neutral and unbounded orbits.
-  [Acceptance](ACCEPTANCE.md#lyapunov) remains open.
+  It is [accepted on the development Mac](COMPLETED.md#lyapunov-and-barnsley-fern-on-macos).
+  [Windows and Linux checks](ACCEPTANCE.md#lyapunov) remain open.
 - **Barnsley Fern / IFS:** the [fern](../architecture/FRACTAL_DESTINATIONS.md#barnsley-fern)
   is implemented for the CPU as four weighted affine transforms with a
   reproducible seeded point cloud, an editable point count and seed, and
   progressive density rendering without storing the points.
-  [Acceptance](ACCEPTANCE.md#barnsley-fern) remains open. Other iterated
+  It is [accepted on the development Mac](COMPLETED.md#lyapunov-and-barnsley-fern-on-macos).
+  [Windows and Linux checks](ACCEPTANCE.md#barnsley-fern) remain open. Other iterated
   function systems and editable transforms are not included.
 - **L-system:** the [turtle path](../architecture/FRACTAL_DESTINATIONS.md#l-system)
   is implemented for the CPU with an editable axiom, production rules,
