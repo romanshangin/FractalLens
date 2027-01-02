@@ -56,6 +56,10 @@ benchmarks/**/tmp/fractallens-baseline-benchmark.lock
 # Allow only newly selected policies; other new benchmark data stays private.
 !/benchmarks/policies/
 /benchmarks/policies/*
+!/benchmarks/policies/9-4-deep-aa-coordinates.json
+!/benchmarks/policies/9-4-deep-aa-v2-fx.json
+!/benchmarks/policies/9-4-deep-aa-v2.json
+!/benchmarks/policies/9-4-reference-conversions.json
 !/benchmarks/policies/p17-fresh-frame-preparation.json
 !/benchmarks/policies/viewport-precision-pr51.json
 !/benchmarks/policies/p27-deterministic-deep-base.json

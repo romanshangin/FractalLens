@@ -84,6 +84,9 @@ no measurements. [Policy](../docs/platform/MACOS_RUN.md#javafx-startup-and-prism
 | Preview byte-budget QB2 retained at defaults on the measured Apple Silicon matrix: all timing, memory, availability, thermal and exact gates pass; active session and inhibitor cleanup verified | [Decision](WIDE_PREVIEW_VALIDATION.md#byte-budget-comparison-qb2-with-sleep-inhibition-2026-11-0910) | Selected numerical table in report |
 | Spare frame storage retained: 3024x1964 zoom-out preview after layout about 32% faster; SF1 inconclusive on one pan family, predeclared confirmatory SF2 passes with a ~2–3% pan cost inside the limits; ~77 MB extra live memory while a spare waits | [Results](SPARE_FRAME_STORAGE_RESULTS.md) | Selected numerical tables in report |
 | PR #51 viewport working-precision fix: no render speedup; camera arithmetic stops growing with session history; guard cost inconclusive | [Results](VIEWPORT_PRECISION_RESULTS.md) | [Paired summary](VIEWPORT_PRECISION_SUMMARY.csv), [policy](policies/viewport-precision-pr51.json) |
+| 9.4 cached reference conversions rejected | [Results](REFERENCE_CONVERSIONS.md) | [Paired policy](policies/9-4-reference-conversions.json) |
+| 9.4 deep AA coordinate reuse rejected under v1 | [Results](DEEP_AA_COORDINATES.md) | [Paired policy](policies/9-4-deep-aa-coordinates.json) |
+| 9.4 deep AA reuse under v2 passed headless, JavaFX inconclusive | [Results](DEEP_AA_V2.md) | [Headless](policies/9-4-deep-aa-v2.json), [JavaFX](policies/9-4-deep-aa-v2-fx.json) |
 | P2.7 deterministic deep Mandelbrot base and scalar escape check retained as correctness fixes: tile-order-independent samples; non-inferiority C3 passes 5 of 6 controls, `deep-glitch` first region inconclusive (+2% median); JavaFX completion passes on `deep-bla`/`deep-glitch`, first visible equal medians with inconclusive intervals; `main` renders the recovery-heavy antenna differently every time (exploratory only) | [Results](DEEP_BASE_DETERMINISM_RESULTS.md) | Selected numerical tables in report, [headless policy](policies/p27-deterministic-deep-base.json), [FX policy](policies/p27-deterministic-deep-base-fx.json) |
 | P2.7 uncertain deep Mandelbrot escapes retained as correctness fixes: exact reference margins, continued escaped references, BLA error bounds and near-radius refusal, margin-based decisions; complete frames match exact iteration off chaotic orbits; paired completion passes on `deep-glitch`, inconclusive on `deep-bla`; first region inconclusive, about 0.1 ms later on `deep-bla`; exploratory antenna about 5x faster | [Results](UNCERTAIN_DEEP_ESCAPES_RESULTS.md) | Selected numerical tables in report, [headless policy](policies/p27-uncertain-deep-escapes.json) |
 | Julia video export on Apple M3 Pro, 1080p and 4K at 300 and 1000 iterations, GIF and both MP4 codecs | [Results and reproduction](JULIA_VIDEO_EXPORT_RESULTS.md) | Selected time and storage measurements; single-run peak RSS did not reproduce and is not comparable |
@@ -135,6 +138,9 @@ raw log file is included.
 - [BENCHMARK.md](BENCHMARK.md)
 - [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md)
 - [CPU_AA_OPTIMIZATION_RESULTS.md](CPU_AA_OPTIMIZATION_RESULTS.md)
+- [REFERENCE_CONVERSIONS.md](REFERENCE_CONVERSIONS.md)
+- [DEEP_AA_COORDINATES.md](DEEP_AA_COORDINATES.md)
+- [DEEP_AA_V2.md](DEEP_AA_V2.md)
 - [DEEP_BASE_DETERMINISM_RESULTS.md](DEEP_BASE_DETERMINISM_RESULTS.md)
 - [CPU_GPU_OPTIMIZATION_ANALYSIS.md](CPU_GPU_OPTIMIZATION_ANALYSIS.md)
 - [FORMULA_BENCHMARK.md](FORMULA_BENCHMARK.md)
