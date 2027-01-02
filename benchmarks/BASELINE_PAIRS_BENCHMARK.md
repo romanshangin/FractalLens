@@ -8,6 +8,65 @@ driver. It records individual matching samples, including their process pair and
 launch order. Allocation/JFR and [sustained memory diagnostics](BASELINE_MEMORY_BENCHMARK.md)
 remain separate runs. See [the A/A calibration](BASELINE_PAIRS_VALIDATION.md).
 
+## Optimization acceptance criteria
+
+Set by the owner on 2027-01-01 for CPU optimization candidates. Declare them in
+a `9.1-pairs-v2` policy with `purpose: candidate` before the first process.
+
+| Criterion | `local` optimization | `complex` optimization |
+| --- | --- | --- |
+| Target speedup | Upper 95% B/A bound <= 0.95 and median paired saving >= 8 ms | Upper 95% B/A bound <= 0.90 |
+| Control regression | Upper 95% B/A bound <= max(1.05, 1 + 1 ms / control median) | Same |
+| Control outside the changed code path | Only a confirmed `fail` blocks | `fail` and `inconclusive` block |
+| Fresh process pairs | At least 30 | At least 30 |
+| Sample and ARGB accuracy | Required | Required |
+
+- **Class.** A change is `local` only if it adds no dependency, shared state,
+  retained memory or numerical path. Everything else is `complex`. Set
+  `optimization_class` before timing and justify it in the report.
+- **Affected controls.** Every control declares `affected`. Use `false` only if
+  the changed code cannot run in that measurement, and name the code path in
+  the report. First-publication and completion controls of the target workload
+  are affected.
+- **Absolute limits.** 8 ms is about one 120 Hz frame. The 1 ms control floor is
+  the one in [timing gate v2](TIMING_GATE_V2.md). Above a 20 ms control median
+  the 5% limit applies.
+- **Allocation.** Fewer allocated bytes alone do not accept a candidate. Sampled
+  JFR weights are attribution, not a measurement of the reduction.
+
+```json
+{
+  "version": "9.1-pairs-v2",
+  "purpose": "candidate",
+  "optimization_class": "local",
+  "runner": "headless",
+  "sizes": "480x270",
+  "fixtures": "deep-glitch-aa,cancel-deep",
+  "process_pairs": 30,
+  "samples": 5,
+  "warmups": 3,
+  "timeout_seconds": 1800,
+  "metrics": [
+    {"fixture": "deep-glitch-aa", "step": "render", "metric": "aa_ms", "role": "target", "max_ratio": 0.95},
+    {"fixture": "deep-glitch-aa", "step": "render", "metric": "first_aa_tile_ms", "role": "control", "max_ratio": 1.05, "affected": true},
+    {"fixture": "cancel-deep", "step": "cancel", "metric": "cancel_tail_ms", "role": "control", "max_ratio": 1.05, "affected": false}
+  ]
+}
+```
+
+The earlier rule required the whole interval below 0.90 and every control
+within 5%, usually from six process pairs. Resampling one such headless campaign
+on the M3 Pro estimated that identical builds met the 5% limit in only 12% of
+draws for a 0.09 ms cancellation tail and 15% for a 13 ms first AA tile. A true
+10% gain met the target in about 2% of draws. These are planning estimates from
+six pairs, not a calibration.
+
+The criteria apply to new campaigns only. Recorded decisions stand, and a
+rejected candidate needs fresh pairs under a new policy. `9.1-pairs-v1` keeps
+its limits for replaying recorded campaigns and for `calibration`,
+`configuration` and `non_inferiority`. Do not declare a new optimization
+candidate under it. GPU, input-latency and memory gates keep their own limits.
+
 ## Freeze inputs before measurement
 
 Build two explicit, locally available Git revisions with the same JDK. The
@@ -35,7 +94,9 @@ the same compiled build on both sides. `configuration` runs one compiled build
 under two declared JavaFX settings; see the [Prism pipeline comparison](PRISM_PIPELINE_BENCHMARK.md).
 Declare selected fixtures, render sizes,
 modes, warmups, samples, process pairs, timeout and every target/control metric.
-Targets require at least a 10% improvement (B/A <= 0.90); controls allow at most
+New optimization candidates follow the
+[acceptance criteria](#optimization-acceptance-criteria). In a `9.1-pairs-v1` policy
+targets require at least a 10% improvement (B/A <= 0.90); controls allow at most
 5% regression (B/A <= 1.05), following the proposed CPU criteria in
 [the optimization analysis](CPU_GPU_OPTIMIZATION_ANALYSIS.md). `non_inferiority` compares
 two different builds on control metrics only, for a correctness change that
@@ -105,7 +166,10 @@ a new, larger predeclared campaign when necessary, preserving earlier results.
 
 For candidates a timing metric passes only when the upper interval bound is
 within its limit, fails when the lower bound exceeds it, and is otherwise
-inconclusive. Every declared group must pass for an aggregate timing pass.
+inconclusive. Every declared group must pass for an aggregate timing pass. A
+`9.1-pairs-v2` local target also fails when its median paired saving is below
+8 ms, and its inconclusive unaffected controls do not block. They are listed in
+`non_blocking_inconclusive`. `effective_max_ratio` records the limit applied.
 Calibration always reports `calibration_only`, even if random differences look
 like an improvement. Neither verdict automatically promotes production code.
 
