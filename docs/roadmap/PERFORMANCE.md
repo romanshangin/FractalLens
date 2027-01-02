@@ -158,11 +158,13 @@ Windows and Intel/AMD Mac work stays in 8.7/8.8.
   passed headless but remained inconclusive at 1512×982 in JavaFX.
   The [navigation JFR profile](../../benchmarks/DEEP_AA_COORDINATES.md#navigation-allocation-profile)
   attributed 5.867 GB of 50.966 GB on the control to
-  `CoordinateDeltas.losesPixelResolution`. This sampled weight motivates
-  testing whether converting the constant pixel step once per axis and grid
-  saves time. Refresh 9.1 before the experiment. Preserve the 16 ULP
-  decision, underflow and recovery behavior, BigDecimal operation order
-  and sample controls.
+  `CoordinateDeltas.losesPixelResolution`. [Converting the pixel step once
+  per axis](../../benchmarks/DEEP_PIXEL_STEP.md#decision) saved 2.11% on AA
+  and missed the 5% target. The same navigation profile attributed 9.436 GB
+  to `PreciseSampler.sample`. Refresh 9.1 and separate decimal delta
+  subtraction and conversion costs from other work in that method before
+  choosing a change. Preserve the 16 ULP decision, underflow and recovery
+  behavior, BigDecimal operation order and sample controls.
 - [ ] Evaluate reference and sampler/BLA sharing across base/AA and compatible
   navigation, plus bounded additional-reference reuse. Make ownership,
   precision, iteration capacity, coverage and eviction explicit; recompute
