@@ -81,7 +81,10 @@ Windows and Intel/AMD Mac work stays in 8.7/8.8.
   profiles for attribution, at least 30 measured pairs and multiple process starts
   unless an explicitly accepted protocol supersedes that budget. Do not run
   competing timing suites or overwrite historical CSVs.
-  [Paired protocol](../../benchmarks/BASELINE_PAIRS_BENCHMARK.md).
+  [Paired protocol](../../benchmarks/BASELINE_PAIRS_BENCHMARK.md). New CPU candidates
+  declare the `local` or `complex`
+  [acceptance criteria](../../benchmarks/BASELINE_PAIRS_BENCHMARK.md#optimization-acceptance-criteria)
+  and run at least 30 fresh process pairs.
 
 ### 9.2. Reduce CPU antialiasing synchronization and repeated work
 

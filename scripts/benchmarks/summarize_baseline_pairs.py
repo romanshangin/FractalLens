@@ -22,6 +22,15 @@ MATRICES = {"9.1-v1", "9.1-v2", "9.1-v3", "9.1-v4"}
 # A configuration campaign compares one frozen build under two declared JVM settings.
 CONFIGURATION_OPTION = re.compile(r"-Dprism\.order=(es2|mtl|sw)")
 PIPELINE = re.compile(r"Initialized prism pipeline: com\.sun\.prism\.(\w+)\.\w+Pipeline")
+# 9.1-pairs-v2 carries the optimization acceptance criteria of 2027-01-01 (BASELINE_PAIRS_BENCHMARK.md).
+# 9.1-pairs-v1 keeps its original limits and output so that recorded campaigns stay reproducible.
+TARGET_LIMITS = {"local": 0.95, "complex": 0.90}
+LOCAL_SAVING_MS = 8.0
+CONTROL_FLOOR_MS = 1.0
+OPTIMIZATION_PROCESS_PAIRS = 30
+# Absorb binary rounding at an exact v2 limit; both stay below the 1 ns timer resolution.
+RATIO_ROUNDING = 1e-12
+SAVING_ROUNDING_MS = 1e-9
 FORBIDDEN = re.compile(r"StartFlightRecording|FlightRecorderOptions|javaagent|agentpath|agentlib|baseline\.fx\.jfr=(?i:true)|fractal\.(?:aa\.profile|render\.diagnostics)=true|NativeMemoryTracking=(?:summary|detail)")
 
 
@@ -36,8 +45,17 @@ def read(path):
 
 
 def validate_policy(p):
-    require(p["version"] == "9.1-pairs-v1", "Unknown paired policy")
+    require(p["version"] in ("9.1-pairs-v1", "9.1-pairs-v2"), "Unknown paired policy")
     require(p["purpose"] in ("calibration", "candidate", "configuration", "non_inferiority"), "Unknown purpose")
+    tiered = p["version"] == "9.1-pairs-v2"
+    if tiered:
+        require(p["purpose"] == "candidate", "9.1-pairs-v2 only accepts optimization candidates")
+        require(p.get("optimization_class") in TARGET_LIMITS, "Declare the optimization class as local or complex")
+        require(type(p["process_pairs"]) is int and p["process_pairs"] >= OPTIMIZATION_PROCESS_PAIRS, "At least 30 fresh process pairs required")
+    else:
+        require("optimization_class" not in p and not any("affected" in m for m in p["metrics"]),
+                "Optimization classes and affected controls require 9.1-pairs-v2")
+    target_limit = TARGET_LIMITS[p["optimization_class"]] if tiered else 0.90
     require(p["runner"] in ("headless", "fx"), "Unknown runner")
     require(type(p["process_pairs"]) is int and p["process_pairs"] >= 3, "At least three fresh process pairs required")
     require(type(p["samples"]) is int and p["samples"] >= 1 and p["process_pairs"] * p["samples"] >= 30, "At least 30 measured pairs required")
@@ -71,7 +89,10 @@ def validate_policy(p):
         require(m["metric"] in (HEADLESS_SCOPES if p["runner"] == "headless" else FX_SCOPES), "Unknown timer scope")
         require(m["role"] in ("target", "control"), "Unknown metric role")
         limit = m["max_ratio"]
-        require(isinstance(limit, (int, float)) and math.isfinite(limit) and 0 < limit <= (0.90 if m["role"] == "target" else 1.05), "Invalid or relaxed performance threshold")
+        require(isinstance(limit, (int, float)) and math.isfinite(limit) and 0 < limit <= (target_limit if m["role"] == "target" else 1.05), "Invalid or relaxed performance threshold")
+        if tiered:
+            require(type(m.get("affected")) is bool if m["role"] == "control" else "affected" not in m,
+                    "Declare for every control, and only for controls, whether the change affects its code path")
     # Non-inferiority of a configuration or of a build that claims no speedup needs no target.
     roles = {m["role"] for m in p["metrics"]}
     if p["purpose"] == "non_inferiority":
@@ -212,22 +233,45 @@ def paired_statistics(rows, resamples=5000):
                 process_median_ratios={str(k): statistics.median(v) for k, v in clusters.items()})
 
 
+def judge(policy, role, limit, stats, rows):
+    """Returns the timing verdict and the fields that explain a 9.1-pairs-v2 decision."""
+    details, bound = {}, limit
+    if policy["version"] == "9.1-pairs-v2":
+        if role == "control":
+            limit = max(limit, 1 + CONTROL_FLOOR_MS / stats["median_a_ms"])
+        details = dict(effective_max_ratio=limit, median_saving_ms=statistics.median(r["a_ms"] - r["b_ms"] for r in rows))
+        bound = limit * (1 + RATIO_ROUNDING)
+    verdict = "pass" if stats["ratio_ci95_high"] <= bound else "fail" if stats["ratio_ci95_low"] > bound else "inconclusive"
+    if details and role == "target" and policy["optimization_class"] == "local" and details["median_saving_ms"] < LOCAL_SAVING_MS - SAVING_ROUNDING_MS:
+        verdict = "fail"
+    return verdict, details
+
+
 def summarize(directory):
     require(not (directory / "pairs.csv").exists() and not (directory / "analysis.json").exists(), "Analysis output already exists")
     policy, pairs = validate_campaign(directory)
     groups = defaultdict(list)
     for row in pairs:
         groups[tuple(row[k] for k in ("fixture", "step", "width", "height", "mode", "metric", "role", "max_ratio"))].append(row)
+    affected = {(m["fixture"], m["step"], m["metric"]): m["affected"] for m in policy["metrics"] if "affected" in m}
     summaries = []
     for key, rows in sorted(groups.items()):
         stats = paired_statistics(rows)
-        limit = key[-1]
-        verdict = "pass" if stats["ratio_ci95_high"] <= limit else "fail" if stats["ratio_ci95_low"] > limit else "inconclusive"
+        verdict, details = judge(policy, key[-2], key[-1], stats, rows)
+        identity = (key[0], key[1], key[5])
+        if identity in affected:
+            details["affected"] = affected[identity]
         summaries.append(dict(zip(("fixture", "step", "width", "height", "mode", "metric", "role", "max_ratio"), key),
-                              **stats, timing_verdict="calibration_only" if policy["purpose"] == "calibration" else verdict))
-    decision = "calibration_only" if policy["purpose"] == "calibration" else "pass" if all(s["timing_verdict"] == "pass" for s in summaries) else "fail" if any(s["timing_verdict"] == "fail" for s in summaries) else "inconclusive"
+                              **stats, **details, timing_verdict="calibration_only" if policy["purpose"] == "calibration" else verdict))
+    # A local change cannot be blocked by noise in a control whose code path it does not touch; a confirmed regression still can.
+    waived = [s for s in summaries if policy.get("optimization_class") == "local" and s.get("affected") is False and s["timing_verdict"] == "inconclusive"]
+    verdicts = [s["timing_verdict"] for s in summaries if s not in waived]
+    decision = "calibration_only" if policy["purpose"] == "calibration" else "pass" if all(v == "pass" for v in verdicts) else "fail" if "fail" in verdicts else "inconclusive"
     result = dict(purpose=policy["purpose"], timing_verdict=decision, production_promotion="not_evaluated",
                   **({"jvm_options": policy["jvm_options"]} if policy["purpose"] == "configuration" else {}),
+                  **({"optimization_class": policy["optimization_class"],
+                      "non_blocking_inconclusive": [{k: s[k] for k in ("fixture", "step", "width", "height", "mode", "metric")} for s in waived]}
+                     if policy["version"] == "9.1-pairs-v2" else {}),
                   policy_sha256=hashlib.sha256((directory / "policy.json").read_bytes()).hexdigest(),
                   confidence_method="Seeded hierarchical percentile bootstrap: resample process pairs, then matched samples within each selected pair; 5000 resamples. Process-pair counts are recorded per metric.",
                   caveats="Fingerprints are not sample-by-sample conformance. Separate numerical/lifecycle checks and JavaFX/input/thermal evidence remain required for promotion. P95 stability depends on the recorded sample and process-pair counts.", metrics=summaries)

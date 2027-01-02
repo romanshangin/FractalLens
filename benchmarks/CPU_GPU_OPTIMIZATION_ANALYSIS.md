@@ -312,6 +312,9 @@ precision policy transfers to FractalLens.
    or a waiver for 8.6. Use alternating paired runs, at least 30 measured pairs
    for confirmation, multiple process starts, medians and tail distributions.
    Do not interpret p95 from three or five observations as a stable estimate.
+   Since 2027-01-01 new CPU candidates follow the
+   [acceptance criteria](BASELINE_PAIRS_BENCHMARK.md#optimization-acceptance-criteria)
+   instead of the CPU proposal above.
 7. **Promote only complete wins.** A promising isolated kernel remains a spike
    until production-service/JavaFX/AA checks pass. Record RSS, heap/native/cache
    budgets, GC, prolonged-navigation memory stability and sustained thermal/

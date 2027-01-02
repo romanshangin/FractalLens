@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import subprocess
 
-from summarize_baseline_pairs import validate_policy, validate_campaign, paired_statistics, summarize
+from summarize_baseline_pairs import judge, validate_policy, validate_campaign, paired_statistics, summarize
 from prepare_baseline_build import native_menu_scripts, verify_build
 
 
@@ -225,6 +225,132 @@ class PairValidationTest(unittest.TestCase):
         self.make_non_inferiority(candidate_identity="same")
         with self.assertRaisesRegex(ValueError, "Build identity"):
             validate_campaign(self.root)
+
+    def make_optimization(self, optimization_class="local", affected=True):
+        """Turns the three recorded process pairs into a 30-pair optimization campaign of one sample each."""
+        self.policy.update(version="9.1-pairs-v2", purpose="candidate", optimization_class=optimization_class, process_pairs=30, samples=1)
+        self.policy["metrics"][0]["max_ratio"] = .95 if optimization_class == "local" else .9
+        self.policy["metrics"][1]["affected"] = affected
+        write_json(self.root / "policy.json", self.policy)
+        digest = hashlib.sha256((self.root / "policy.json").read_bytes()).hexdigest()
+        write_json(self.root / "build-B.json", dict(identity="candidate", revision="revision"))
+        manifest = (self.root / "pair-00-A/manifest.csv").read_text()
+        environment = (self.root / "pair-00-A/environment.txt").read_text().replace("samples=10", "samples=1")
+        with (self.root / "pair-00-A/samples.csv").open() as f:
+            rows = [r for r in csv.DictReader(f) if r["phase"] != "sample" or r["run"] == "0"]
+        self.launches = []
+        for pair in range(30):
+            order = "AB" if pair % 2 == 0 else "BA"
+            for label in order:
+                name = f"pair-{pair:02d}-{label}"
+                d = self.root / name
+                d.mkdir(exist_ok=True)
+                (d / "manifest.csv").write_text(manifest)
+                (d / "environment.txt").write_text(environment.replace("label=A", "label=" + label))
+                write_rows(d / "samples.csv", rows)
+                self.launches.append(dict(process_pair=pair, order=order, label=label, directory=name, policy_sha256=digest,
+                                          command=["java"], result=dict(returncode=0)))
+        write_json(self.root / "launches.json", self.launches)
+
+    def set_timings(self, a, b):
+        """a and b map a process pair to (backend_ms, returned_argb_ms)."""
+        for pair in range(30):
+            for label, timing in (("A", a), ("B", b)):
+                backend, returned = timing(pair)
+                self.change_rows(f"pair-{pair:02d}-{label}",
+                                 lambda rows: [r.update(backend_ms=str(backend), returned_argb_ms=str(returned)) for r in rows])
+
+    def test_local_optimization_passes_with_a_confirmed_gain_between_five_and_ten_percent(self):
+        self.make_optimization()
+        self.set_timings(lambda pair: (400, 500), lambda pair: (372, 480))
+        result = summarize(self.root)
+        self.assertEqual("pass", result["timing_verdict"])
+        self.assertEqual("local", result["optimization_class"])
+        self.assertEqual("not_evaluated", result["production_promotion"])
+        self.assertEqual(28, result["metrics"][0]["median_saving_ms"])
+
+    def test_complex_optimization_still_needs_ten_percent(self):
+        self.make_optimization("complex")
+        self.set_timings(lambda pair: (400, 500), lambda pair: (372, 480))
+        self.assertEqual("fail", summarize(self.root)["timing_verdict"])
+
+    def test_local_optimization_needs_an_eight_millisecond_saving(self):
+        self.make_optimization()
+        self.set_timings(lambda pair: (40, 500), lambda pair: (32.5, 500))
+        result = summarize(self.root)
+        self.assertEqual("fail", result["timing_verdict"])
+        self.assertLessEqual(result["metrics"][0]["ratio_ci95_high"], .95)
+
+    def noisy_control(self, pair):
+        return 400, 100 if pair % 2 else 150
+
+    def test_unaffected_control_noise_does_not_block_a_local_optimization(self):
+        self.make_optimization(affected=False)
+        self.set_timings(self.noisy_control, lambda pair: (372, 120))
+        result = summarize(self.root)
+        self.assertEqual("pass", result["timing_verdict"])
+        self.assertEqual(["returned_argb_ms"], [m["metric"] for m in result["non_blocking_inconclusive"]])
+        self.assertEqual("inconclusive", result["metrics"][1]["timing_verdict"])
+
+    def test_affected_control_noise_blocks_a_local_optimization(self):
+        self.make_optimization(affected=True)
+        self.set_timings(self.noisy_control, lambda pair: (372, 120))
+        result = summarize(self.root)
+        self.assertEqual("inconclusive", result["timing_verdict"])
+        self.assertEqual([], result["non_blocking_inconclusive"])
+
+    def test_unaffected_control_noise_blocks_a_complex_optimization(self):
+        self.make_optimization("complex", affected=False)
+        self.set_timings(self.noisy_control, lambda pair: (340, 120))
+        self.assertEqual("inconclusive", summarize(self.root)["timing_verdict"])
+
+    def test_confirmed_regression_of_an_unaffected_control_fails(self):
+        self.make_optimization(affected=False)
+        self.set_timings(lambda pair: (400, 100), lambda pair: (372, 110))
+        self.assertEqual("fail", summarize(self.root)["timing_verdict"])
+
+    def test_control_floor_is_one_millisecond_and_only_for_the_tiered_policy(self):
+        stats = dict(median_a_ms=10, ratio_ci95_low=1.06, ratio_ci95_high=1.1)
+        rows = [dict(a_ms=10, b_ms=10.8)]
+        tiered = dict(version="9.1-pairs-v2", optimization_class="complex")
+        self.assertEqual("pass", judge(tiered, "control", 1.05, stats, rows)[0])
+        self.assertEqual("inconclusive", judge(tiered, "control", 1.05, stats | dict(ratio_ci95_high=1.11), rows)[0])
+        self.assertEqual(("fail", {}), judge(dict(version="9.1-pairs-v1"), "control", 1.05, stats, rows))
+        # Above 20 ms the relative limit is the larger one.
+        self.assertEqual(1.05, judge(tiered, "control", 1.05, stats | dict(median_a_ms=100), rows)[1]["effective_max_ratio"])
+
+    def test_tiered_limits_include_their_exact_boundary_but_not_one_nanosecond_more(self):
+        def verdict(role, limit, a_ms, b_ms, version="9.1-pairs-v2"):
+            rows = [dict(process_pair=pair, a_ms=a_ms, b_ms=b_ms, ratio=b_ms / a_ms) for pair in range(30)]
+            policy = dict(version=version, optimization_class="local")
+            return judge(policy, role, limit, paired_statistics(rows, resamples=100), rows)[0]
+
+        # Binary rounding puts each exact boundary just outside its limit.
+        for name, role, limit, a_ms, b_ms in (("saving", "target", .95, 130.2, 122.2),
+                                              ("target ratio", "target", .95, 160.1, 152.095),
+                                              ("control floor", "control", 1.05, 1.5, 2.5)):
+            with self.subTest(name):
+                self.assertEqual("pass", verdict(role, limit, a_ms, b_ms))
+                self.assertEqual("fail", verdict(role, limit, a_ms, b_ms + 1e-6))
+        # Recorded campaigns keep the original comparison.
+        self.assertEqual("fail", verdict("target", .95, 160.1, 152.095, version="9.1-pairs-v1"))
+
+    def test_tiered_policy_rejects_incomplete_or_relaxed_declarations(self):
+        self.make_optimization()
+        validate_policy(self.policy)
+        target, control = self.policy["metrics"]
+        for change, message in (
+                (dict(optimization_class="small"), "optimization class"),
+                (dict(process_pairs=29, samples=2), "30 fresh process pairs"),
+                (dict(purpose="non_inferiority"), "only accepts optimization candidates"),
+                (dict(optimization_class="complex"), "relaxed performance threshold"),
+                (dict(metrics=[target | dict(max_ratio=.96), control]), "relaxed performance threshold"),
+                (dict(metrics=[target, control | dict(max_ratio=1.06)]), "relaxed performance threshold"),
+                (dict(metrics=[target, {k: v for k, v in control.items() if k != "affected"}]), "affects its code path"),
+                (dict(metrics=[target | dict(affected=False), control]), "affects its code path"),
+                (dict(version="9.1-pairs-v1"), "require 9.1-pairs-v2")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
+                validate_policy(self.policy | change)
 
     def make_configuration(self, pipelines=("es2", "mtl")):
         self.policy.update(purpose="configuration", runner="fx", modes="FAST",
