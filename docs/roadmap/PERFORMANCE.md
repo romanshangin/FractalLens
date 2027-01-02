@@ -135,6 +135,12 @@ Windows and Intel/AMD Mac work stays in 8.7/8.8.
   (125 ms to 181 ms in the screen) and JavaFX confirmation. Preserve sample
   bits, atomic tiles, cancellation and the scalar path for BLA tables, scaled
   deltas and recovery. Include the base pass only after a first-region check.
+  The [first candidate](../../benchmarks/DEEP_INTERLEAVED_AA.md#decision) was
+  bit-identical and took 0.73–0.74 of the control `aa_ms` at both sizes. It was
+  inconclusive on the cold first tile at 480×270 and was removed. Before another
+  attempt, calibrate that metric with identical builds, remove the slow tail of
+  the small cold AA pass and bound the memory held per tile. Then declare a new
+  policy with limits for all three and run fresh pairs.
 - [ ] Compare SIMD lane refill/compaction and workload-specific dispatch,
   including wider x86 FP64 species where available. Keep the current scalar
   fallback; the rejected M3 Pro two-lane masked loop is not the proposed change.
@@ -182,8 +188,10 @@ Windows and Intel/AMD Mac work stays in 8.7/8.8.
   calls saved 3.0% of AA time. Recurrence lines held 41.5–44.1% of AA samples,
   below the predeclared half, so neither part was selected. The
   [interleaved orbit screen](../../benchmarks/DEEP_INTERLEAVED_ORBIT_SCREEN.md#decision)
-  then passed with 4 lanes. Settle that candidate in 9.3 before another change
-  to this loop. Measure skip coverage only where a table exists. Preserve the
+  then passed with 4 lanes, but its [production candidate](../../benchmarks/DEEP_INTERLEAVED_AA.md#decision)
+  was inconclusive on the cold first tile and was removed. Settle the follow-up
+  in 9.3 before another change to this loop. Measure skip coverage only where a
+  table exists. Preserve the
   16 ULP decision, underflow and recovery behavior, BigDecimal operation
   order and sample controls.
 - [ ] Evaluate reference and sampler/BLA sharing across base/AA and compatible

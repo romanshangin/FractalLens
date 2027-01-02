@@ -21,6 +21,9 @@ KEY = ("fixture", "step", "width", "height")
 MATRICES = {"9.1-v1", "9.1-v2", "9.1-v3", "9.1-v4"}
 # A configuration campaign compares one frozen build under two declared JVM settings.
 CONFIGURATION_OPTION = re.compile(r"-Dprism\.order=(es2|mtl|sw)")
+# An optimization candidate that ships disabled is measured with its own switch on B only.
+# This is the switch of the removed 9.3 candidate (DEEP_INTERLEAVED_AA.md), kept to validate its policies.
+CANDIDATE_OPTION = re.compile(r"-Dfractal\.aa\.interleaved=true")
 PIPELINE = re.compile(r"Initialized prism pipeline: com\.sun\.prism\.(\w+)\.\w+Pipeline")
 # 9.1-pairs-v2 carries the optimization acceptance criteria of 2027-01-01 (BASELINE_PAIRS_BENCHMARK.md).
 # 9.1-pairs-v1 keeps its original limits and output so that recorded campaigns stay reproducible.
@@ -28,6 +31,11 @@ TARGET_LIMITS = {"local": 0.95, "complex": 0.90}
 LOCAL_SAVING_MS = 8.0
 CONTROL_FLOOR_MS = 1.0
 OPTIMIZATION_PROCESS_PAIRS = 30
+# A cold control has one observation per process. Only the cold first AA tile may replace
+# the 1 ms control floor, with a declared allowance up to this limit.
+COLD_PHASE = "cold_fixture"
+COLD_ALLOWANCE_METRIC = "first_aa_tile_ms"
+COLD_ALLOWANCE_LIMIT_MS = 25.0
 # Absorb binary rounding at an exact v2 limit; both stay below the 1 ns timer resolution.
 RATIO_ROUNDING = 1e-12
 SAVING_ROUNDING_MS = 1e-9
@@ -78,11 +86,16 @@ def validate_policy(p):
         require(p["expected_pipeline"] == {label: CONFIGURATION_OPTION.fullmatch(options[label][0]).group(1) for label in "AB"},
                 "Expected pipelines must match the requested Prism order")
     else:
-        require("jvm_options" not in p and "expected_pipeline" not in p, "Only configuration campaigns change JVM options")
+        require("expected_pipeline" not in p, "Only configuration campaigns declare a pipeline")
+        if "jvm_options" in p:
+            require(tiered, "Only configuration campaigns and 9.1-pairs-v2 candidates change JVM options")
+            options = p["jvm_options"]
+            require(set(options) == {"A", "B"} and options["A"] == [] and len(options["B"]) == 1
+                    and CANDIDATE_OPTION.fullmatch(options["B"][0]), "A candidate may only enable its own switch on B")
     require(p["metrics"], "Declare target and control metrics before timing")
     identities = set()
     for m in p["metrics"]:
-        identity = (m["fixture"], m["step"], m["metric"])
+        identity = (m["fixture"], m["step"], m["metric"], m.get("phase", "sample"))
         require(identity not in identities, "Duplicate metric")
         identities.add(identity)
         require(m["fixture"] in p["fixtures"].split(","), "Metric fixture not selected")
@@ -90,6 +103,11 @@ def validate_policy(p):
         require(m["role"] in ("target", "control"), "Unknown metric role")
         limit = m["max_ratio"]
         require(isinstance(limit, (int, float)) and math.isfinite(limit) and 0 < limit <= (target_limit if m["role"] == "target" else 1.05), "Invalid or relaxed performance threshold")
+        if "phase" in m or "allowance_ms" in m:
+            require(tiered and m["role"] == "control" and m.get("phase") == COLD_PHASE, "Only 9.1-pairs-v2 controls may select the cold phase")
+            require("allowance_ms" not in m or m["metric"] == COLD_ALLOWANCE_METRIC, "Only the cold first AA tile may declare an allowance")
+            allowance = m.get("allowance_ms", CONTROL_FLOOR_MS)
+            require(type(allowance) in (int, float) and 0 < allowance <= COLD_ALLOWANCE_LIMIT_MS, "Invalid or relaxed cold allowance")
         if tiered:
             require(type(m.get("affected")) is bool if m["role"] == "control" else "affected" not in m,
                     "Declare for every control, and only for controls, whether the change affects its code path")
@@ -166,14 +184,18 @@ def validate_campaign(directory, require_marker=True):
     require([(r["process_pair"], r["order"], r["label"]) for r in launches] == expected, "Missing or reordered JVM launches")
     reference_manifest, reference_env = None, None
     runs = {}
+    # Campaigns without cold controls keep their recorded columns.
+    cold = any("phase" in m for m in policy["metrics"])
+    phases = {"sample", COLD_PHASE} if cold else {"sample"}
     for launch in launches:
         require(launch["policy_sha256"] == hashlib.sha256((directory / "policy.json").read_bytes()).hexdigest(), "Policy changed after declaration")
         require(launch["directory"] == f'pair-{launch["process_pair"]:02d}-{launch["label"]}', "Unexpected run directory")
         require(launch["result"]["returncode"] == 0, "Unsuccessful JVM")
         require(not FORBIDDEN.search(" ".join(launch["command"])), "Profiled launch command")
+        declared = policy.get("jvm_options", {}).get(launch["label"], [])
+        require([o for o in launch["command"] if CONFIGURATION_OPTION.fullmatch(o) or o.startswith("-Dfractal.aa.interleaved")] == declared,
+                "Launch does not use its declared JVM options")
         if policy["purpose"] == "configuration":
-            declared = policy["jvm_options"][launch["label"]]
-            require([o for o in launch["command"] if CONFIGURATION_OPTION.fullmatch(o)] == declared, "Launch does not use its declared JVM options")
             pipelines = PIPELINE.findall((directory / (launch["directory"] + ".log")).read_text())
             require(pipelines == [policy["expected_pipeline"][launch["label"]]], "Actual Prism pipeline differs from the declared one")
         env, manifest, rows = validate_run(directory / launch["directory"], policy)
@@ -186,7 +208,7 @@ def validate_campaign(directory, require_marker=True):
         require(manifest == reference_manifest, "A/B fixture or numeric contract mismatch")
         require(invariant == reference_env, "Runtime/hardware/heap mismatch")
         runs[launch["process_pair"], launch["label"]] = {(*tuple(r[k] for k in KEY), r.get("requested_mode", "none"), int(r["run"])): r
-                                                       for r in rows if r["phase"] == "sample"}
+                                                       for r in rows if r["phase"] in phases}
     definitions = {tuple(r[k] for k in KEY): r for r in reference_manifest}
     pairs = []
     for process_pair in range(policy["process_pairs"]):
@@ -200,13 +222,13 @@ def validate_campaign(directory, require_marker=True):
             if not cancelled:
                 require((ar["sample_hash"], ar["argb_hash"]) == (br["sample_hash"], br["argb_hash"]), "A/B sample or ARGB fingerprint mismatch")
             for metric in policy["metrics"]:
-                if (metric["fixture"], metric["step"]) != key[:2]:
+                if (metric["fixture"], metric["step"]) != key[:2] or metric.get("phase", "sample") != ar["phase"]:
                     continue
                 av, bv = float(ar[metric["metric"]]), float(br[metric["metric"]])
                 require(av > 0 and bv > 0, "Declared metric missing or zero")
                 pairs.append(dict(process_pair=process_pair, order="AB" if process_pair % 2 == 0 else "BA", sample_pair=key[-1],
                                   fixture=key[0], step=key[1], width=key[2], height=key[3], mode=key[4],
-                                  metric=metric["metric"], role=metric["role"], max_ratio=metric["max_ratio"], a_ms=av, b_ms=bv, ratio=bv / av,
+                                  metric=metric["metric"], role=metric["role"], max_ratio=metric["max_ratio"], a_ms=av, b_ms=bv, ratio=bv / av, **({"phase": ar["phase"]} if cold else {}),
                                   fingerprint_check="not_applicable_partial_cancel" if cancelled else "matched_not_exact_conformance"))
     require(pairs, "No declared metrics matched")
     return policy, pairs
@@ -233,12 +255,12 @@ def paired_statistics(rows, resamples=5000):
                 process_median_ratios={str(k): statistics.median(v) for k, v in clusters.items()})
 
 
-def judge(policy, role, limit, stats, rows):
+def judge(policy, role, limit, stats, rows, allowance_ms=CONTROL_FLOOR_MS):
     """Returns the timing verdict and the fields that explain a 9.1-pairs-v2 decision."""
     details, bound = {}, limit
     if policy["version"] == "9.1-pairs-v2":
         if role == "control":
-            limit = max(limit, 1 + CONTROL_FLOOR_MS / stats["median_a_ms"])
+            limit = max(limit, 1 + allowance_ms / stats["median_a_ms"])
         details = dict(effective_max_ratio=limit, median_saving_ms=statistics.median(r["a_ms"] - r["b_ms"] for r in rows))
         bound = limit * (1 + RATIO_ROUNDING)
     verdict = "pass" if stats["ratio_ci95_high"] <= bound else "fail" if stats["ratio_ci95_low"] > bound else "inconclusive"
@@ -252,15 +274,17 @@ def summarize(directory):
     policy, pairs = validate_campaign(directory)
     groups = defaultdict(list)
     for row in pairs:
-        groups[tuple(row[k] for k in ("fixture", "step", "width", "height", "mode", "metric", "role", "max_ratio"))].append(row)
-    affected = {(m["fixture"], m["step"], m["metric"]): m["affected"] for m in policy["metrics"] if "affected" in m}
+        groups[tuple(row[k] for k in ("fixture", "step", "width", "height", "mode", "metric", "role", "max_ratio")) + (row.get("phase", "sample"),)].append(row)
+    declared = {(m["fixture"], m["step"], m["metric"], m.get("phase", "sample")): m for m in policy["metrics"]}
     summaries = []
-    for key, rows in sorted(groups.items()):
+    for (*key, phase), rows in sorted(groups.items()):
         stats = paired_statistics(rows)
-        verdict, details = judge(policy, key[-2], key[-1], stats, rows)
-        identity = (key[0], key[1], key[5])
-        if identity in affected:
-            details["affected"] = affected[identity]
+        metric = declared[key[0], key[1], key[5], phase]
+        verdict, details = judge(policy, key[-2], key[-1], stats, rows, metric.get("allowance_ms", CONTROL_FLOOR_MS))
+        if "affected" in metric:
+            details["affected"] = metric["affected"]
+        if phase != "sample":
+            details["phase"] = phase
         summaries.append(dict(zip(("fixture", "step", "width", "height", "mode", "metric", "role", "max_ratio"), key),
                               **stats, **details, timing_verdict="calibration_only" if policy["purpose"] == "calibration" else verdict))
     # A local change cannot be blocked by noise in a control whose code path it does not touch; a confirmed regression still can.
@@ -268,7 +292,7 @@ def summarize(directory):
     verdicts = [s["timing_verdict"] for s in summaries if s not in waived]
     decision = "calibration_only" if policy["purpose"] == "calibration" else "pass" if all(v == "pass" for v in verdicts) else "fail" if "fail" in verdicts else "inconclusive"
     result = dict(purpose=policy["purpose"], timing_verdict=decision, production_promotion="not_evaluated",
-                  **({"jvm_options": policy["jvm_options"]} if policy["purpose"] == "configuration" else {}),
+                  **({"jvm_options": policy["jvm_options"]} if "jvm_options" in policy else {}),
                   **({"optimization_class": policy["optimization_class"],
                       "non_blocking_inconclusive": [{k: s[k] for k in ("fixture", "step", "width", "height", "mode", "metric")} for s in waived]}
                      if policy["version"] == "9.1-pairs-v2" else {}),

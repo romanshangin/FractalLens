@@ -85,7 +85,7 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| PERF | M5 | Later | In progress | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — refresh 9.1 and build the 4-lane interleaved deep AA candidate from 9.3 under `complex` criteria with a cold first-tile limit. |
+| PERF | M5 | Later | In progress | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — calibrate the cold first AA tile with identical builds, then retry the 4-lane deep AA candidate from 9.3 with cold-tail and memory limits under a new policy. |
 | FRACTALS-3D | M6 | Later | Planned | - | [3D families](docs/roadmap/BACKLOG.md#62-3d-fractals) — define the camera and rendering contract before Mandelbulb or Mandelbox. |
 
 **Reading the queue.** Planned work is ready to start once its prerequisites

@@ -57,6 +57,9 @@ benchmarks/**/tmp/fractallens-baseline-benchmark.lock
 !/benchmarks/policies/
 /benchmarks/policies/*
 !/benchmarks/policies/9-3-deep-interleave-screen.json
+!/benchmarks/policies/9-3-interleaved-aa-large.json
+!/benchmarks/policies/9-3-interleaved-aa-off.json
+!/benchmarks/policies/9-3-interleaved-aa.json
 !/benchmarks/policies/9-4-deep-aa-coordinates.json
 !/benchmarks/policies/9-4-deep-aa-v2-fx.json
 !/benchmarks/policies/9-4-deep-aa-v2.json

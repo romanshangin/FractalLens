@@ -1,0 +1,17 @@
+{
+  "version": "9.1-pairs-v1",
+  "purpose": "non_inferiority",
+  "runner": "headless",
+  "sizes": "480x270",
+  "fixtures": "julia-aa-regular,deep-glitch,deep-glitch-aa",
+  "process_pairs": 30,
+  "samples": 5,
+  "warmups": 3,
+  "timeout_seconds": 1800,
+  "metrics": [
+    {"fixture": "deep-glitch-aa", "step": "render", "metric": "aa_ms", "role": "control", "max_ratio": 1.05},
+    {"fixture": "deep-glitch-aa", "step": "render", "metric": "operation_ms", "role": "control", "max_ratio": 1.05},
+    {"fixture": "deep-glitch", "step": "render", "metric": "returned_argb_ms", "role": "control", "max_ratio": 1.05},
+    {"fixture": "julia-aa-regular", "step": "render", "metric": "operation_ms", "role": "control", "max_ratio": 1.05}
+  ]
+}

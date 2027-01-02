@@ -1,0 +1,28 @@
+{
+  "version": "9.1-pairs-v2",
+  "purpose": "candidate",
+  "optimization_class": "complex",
+  "runner": "headless",
+  "sizes": "1512x982",
+  "fixtures": "deep-glitch-aa",
+  "process_pairs": 30,
+  "samples": 1,
+  "warmups": 1,
+  "timeout_seconds": 1800,
+  "jvm_options": {
+    "A": [],
+    "B": [
+      "-Dfractal.aa.interleaved=true"
+    ]
+  },
+  "metrics": [
+    {"fixture": "deep-glitch-aa", "step": "render", "metric": "aa_ms", "role": "target", "max_ratio": 0.9},
+    {"fixture": "deep-glitch-aa", "step": "render", "metric": "operation_ms", "role": "control", "max_ratio": 1.05, "affected": true},
+    {"fixture": "deep-glitch-aa", "step": "render", "metric": "first_aa_tile_ms", "role": "control", "max_ratio": 1.05, "affected": true},
+    {"fixture": "deep-glitch-aa", "step": "render", "metric": "returned_argb_ms", "role": "control", "max_ratio": 1.05, "affected": true},
+    {"fixture": "deep-glitch-aa", "step": "render", "metric": "first_new_region_ms", "role": "control", "max_ratio": 1.05, "affected": true},
+    {"fixture": "deep-glitch-aa", "step": "render", "metric": "first_aa_tile_ms", "role": "control", "max_ratio": 1.05, "affected": true, "phase": "cold_fixture", "allowance_ms": 25},
+    {"fixture": "deep-glitch-aa", "step": "render", "metric": "aa_ms", "role": "control", "max_ratio": 1.05, "affected": true, "phase": "cold_fixture"},
+    {"fixture": "deep-glitch-aa", "step": "render", "metric": "returned_argb_ms", "role": "control", "max_ratio": 1.05, "affected": true, "phase": "cold_fixture"}
+  ]
+}

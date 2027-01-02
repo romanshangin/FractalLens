@@ -54,6 +54,25 @@ a `9.1-pairs-v2` policy with `purpose: candidate` before the first process.
 }
 ```
 
+### Switched candidates and cold controls
+
+Two optional fields serve a candidate that ships disabled. The criteria above still
+apply, with one exception: the allowance for the cold first AA tile.
+
+- `jvm_options` enables the candidate's own switch on B. The only accepted value is
+  `{"A": [], "B": ["-Dfractal.aa.interleaved=true"]}`. The validator rejects any
+  launch that differs from the declaration. The [9.3 candidate](DEEP_INTERLEAVED_AA.md)
+  that used it was removed. It stays accepted so its policies can be validated. A new
+  candidate has to add its own switch to `CANDIDATE_OPTION`.
+- `"phase": "cold_fixture"` makes a control compare the one cold sequence of each
+  process instead of the measured samples. List the fixture first in matrix
+  order if the process itself must be cold. `pairs.csv` and `analysis.json` then
+  name the phase. The control criterion applies unchanged.
+- **Exception:** a cold `first_aa_tile_ms` control may replace the 1 ms floor with an
+  `allowance_ms` of at most 25 ms, so its limit becomes
+  max(1.05, 1 + allowance / control median). Justify the allowance before timing. The
+  validator rejects `allowance_ms` on every other metric and on measured samples.
+
 The earlier rule required the whole interval below 0.90 and every control
 within 5%, usually from six process pairs. Resampling one such headless campaign
 on the M3 Pro estimated that identical builds met the 5% limit in only 12% of
