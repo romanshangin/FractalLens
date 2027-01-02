@@ -1612,6 +1612,8 @@ the bridge (18 tests).
 Checks of the [CPU turtle path](../architecture/FRACTAL_DESTINATIONS.md#l-system)
 on the development Mac, 2027-01-01, before the first commit, on a working tree
 based on `67869dc`, macOS 27.2.1 arm64, Apple M3 Pro, JDK 26.0.1, JavaFX 26.0.2.
+The timing table, switching systems, the Fire palette and an edit after Apply
+with the bridge were checked at commit `00430a7`, which has the same code.
 [Windows and Linux](ACCEPTANCE.md#l-system) remain open.
 
 With the AppKit bridge, in a window of about 1296 × 869 points:
@@ -1623,9 +1625,11 @@ With the AppKit bridge, in a window of about 1296 × 869 points:
 - [x] **Parameters.** Invalid symbols, an unpaired bracket, an empty, too long or
   crowded path and angles outside their ranges selected the field and showed the
   whole error. Long rules could be read and edited. Reset to Defaults, Escape,
-  Undo and Redo worked. Escape right after Apply left the scene unchanged.
+  Undo and Redo worked. Escape or an edit right after Apply left the scene
+  unchanged.
 - [x] **Scene.** A bookmark and an application restart restored the system.
-- [x] **Coloring.** Histogram coloring and all three antialiasing modes worked.
+- [x] **Coloring.** The Fire palette, histogram coloring and all three
+  antialiasing modes worked.
 - [x] **Commands.** The badge tooltip showed the lines. Orbit traps, the other
   parameter commands and Julia GPU stayed disabled. Linking with Mandelbrot was
   refused with a message.
@@ -1634,6 +1638,10 @@ With the AppKit bridge, in a window of about 1296 × 869 points:
   interface. One of the densest accepted systems (`F+`, `F=-F-F+`, 14
   generations, 90°) reached about 4% in 9 s, so a full frame takes minutes.
   Switching to Mandelbrot canceled it, and that frame completed in 381 ms.
+- [x] **Switching systems.** The badge showed `Rendering 0%` about 1 s after the
+  dense system was applied and 1% about 3 s later. Undo during that render
+  showed the loading screen and then the complete previous system. Undo right
+  after applying the dragon curve returned to the previous system as well.
 - [x] **PNG and light appearance.** The owner compared an exported PNG with the
   view and checked the sheet and its error in the light appearance.
 
@@ -1643,16 +1651,36 @@ Without the bridge:
   Defaults and Undo behaved the same. Escape or an edit right after Apply left
   the scene unchanged. Inlets, the gallery, pan, the zoom limit, a bookmark, a
   restart, the Plasma palette, histogram coloring, the three antialiasing modes,
-  the badge, the disabled commands and the refused link passed. The tree took
-  1.9 s and the arc 0.3 s.
+  the badge tooltip, the disabled commands and the refused link passed. The tree took
+  1.9 s and the arc 0.3 s. During the dense render, opening the dragon curve
+  from the gallery and undoing to the snowflake both gave complete frames.
 
-Render menu commands are disabled while any fractal renders. During a dense
-system its parameters therefore cannot be edited. Undo, another fractal or a
-gallery place leaves it at once. The owner kept this behavior.
+A separate program without the UI called the render service with 2592 × 1674
+home frames, five times each after one warm-up round, on battery power. Times
+start before the scene is built. Canceled renders were stopped at their first
+progress, and no callback arrived in the next 150 ms.
 
-Not checked by hand: an edit right after Apply and the palette menu with the
-bridge, and PNG export and the light appearance without it. Captures were
-periodic. Intermediate pixels are covered by `ParameterChangeFramesFxTest`.
+| System | First progress | Complete | Workers stopped after cancel |
+| --- | ---: | ---: | ---: |
+| Default dragon curve | 16 to 35 ms | 101 to 115 ms | 0.2 to 3.9 ms |
+| Tree, 12 generations | 3 to 11 ms | 339 to 351 ms | 0.2 to 1.7 ms |
+| Dense system | 235 to 258 ms | not run | 1.4 to 2.2 ms |
+
+The application adds antialiasing and covers the view until the frame is
+complete, so there the badge is the first visible progress.
+
+The parameter commands in the Render menu are disabled while any fractal
+renders. During a dense system its parameters therefore cannot be edited. Undo,
+another fractal or a gallery place leaves it at once. The owner kept this behavior.
+
+Without the bridge the loading screen showed no badge on this Mac, so a dense
+render had no visible progress. The native loading material covers the JavaFX
+badge there. This change does not touch that code.
+
+Not checked by hand: PNG export and the light appearance without the bridge.
+Captures were periodic. `ParameterChangeFramesFxTest` inspects intermediate
+pixels when a completed L-system frame is replaced, not when a system changes
+during a render.
 
 The portable suite passed 1719 tests (481 skipped), the JavaFX suite 587 (8
 skipped) and the JavaFX fallback suite 134 (4 skipped), all without failures.
