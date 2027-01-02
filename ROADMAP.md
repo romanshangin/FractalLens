@@ -85,8 +85,6 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| LYAPUNOV-MAC | M4 | Later | Implemented | - | [Lyapunov](docs/roadmap/ACCEPTANCE.md#lyapunov) — check the CPU preset on the development Mac. |
-| FERN-MAC | M4 | Later | Implemented | - | [Barnsley Fern](docs/roadmap/ACCEPTANCE.md#barnsley-fern) — check the CPU preset on the development Mac. |
 | PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
 | FRACTALS-3D | M6 | Later | Planned | - | [3D families](docs/roadmap/BACKLOG.md#62-3d-fractals) — define the camera and rendering contract before Mandelbulb or Mandelbox. |
 
