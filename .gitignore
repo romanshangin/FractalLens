@@ -61,6 +61,7 @@ benchmarks/**/tmp/fractallens-baseline-benchmark.lock
 !/benchmarks/policies/9-4-deep-aa-v2.json
 !/benchmarks/policies/9-4-pixel-step.json
 !/benchmarks/policies/9-4-reference-conversions.json
+!/benchmarks/policies/9-4-tracking-ablation.json
 !/benchmarks/policies/p17-fresh-frame-preparation.json
 !/benchmarks/policies/viewport-precision-pr51.json
 !/benchmarks/policies/p27-deterministic-deep-base.json

@@ -165,11 +165,16 @@ Windows and Intel/AMD Mac work stays in 8.7/8.8.
   separated subtraction and conversion. Together they accounted for 18.1%
   of allocation weight but only 2.3% of execution samples. At the
   [shallow glitch boundary](../../benchmarks/FORMULA_BENCHMARK_RESULTS.md#conservative-bla-blocks)
-  the sampler has no primary BLA table at either checked size. Refresh 9.1
-  and profile recurrence and error tracking in the deep-glitch-aa scalar
-  loop before choosing a change. Measure skip coverage only where a table
-  exists. Preserve the 16 ULP decision, underflow and recovery
-  behavior, BigDecimal operation order and sample controls.
+  the sampler has no primary BLA table at either checked size. The
+  [scalar loop profile](../../benchmarks/DEEP_SCALAR_LOOP_PROFILE.md#decision)
+  refreshed 9.1 and closed error tracking as a target on deep-glitch-aa.
+  The bound is active for 9.9% of AA iterations, and removing it from primary
+  calls saved 3.0% of AA time. Recurrence lines held 41.5–44.1% of AA samples,
+  below the predeclared half, so neither part was selected. Screen interleaved
+  scalar orbits in 9.3 with deep-glitch-aa included before another change to
+  this loop. Measure skip coverage only where a table exists. Preserve the
+  16 ULP decision, underflow and recovery behavior, BigDecimal operation
+  order and sample controls.
 - [ ] Evaluate reference and sampler/BLA sharing across base/AA and compatible
   navigation, plus bounded additional-reference reuse. Make ownership,
   precision, iteration capacity, coverage and eviction explicit; recompute
