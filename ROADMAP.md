@@ -85,7 +85,7 @@ parallel when equipment becomes available.
 
 | ID | Milestone | Priority | Status | Depends on | Next action |
 | --- | --- | --- | --- | --- | --- |
-| PERF | M5 | Later | Planned | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — identify a bottleneck and refresh the baseline. |
+| PERF | M5 | Later | In progress | - | [Performance](docs/roadmap/PERFORMANCE.md#9-pursue-cpugpu-optimization-from-the-measured-bottlenecks) — refresh 9.1 for pixel-step conversion in 9.4. |
 | FRACTALS-3D | M6 | Later | Planned | - | [3D families](docs/roadmap/BACKLOG.md#62-3d-fractals) — define the camera and rendering contract before Mandelbulb or Mandelbox. |
 
 **Reading the queue.** Planned work is ready to start once its prerequisites

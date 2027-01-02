@@ -1,0 +1,61 @@
+{
+  "version": "9.1-pairs-v2",
+  "purpose": "candidate",
+  "runner": "headless",
+  "sizes": "480x270",
+  "fixtures": "deep-glitch-aa,deep-glitch,julia-aa-regular,cancel-deep",
+  "process_pairs": 30,
+  "samples": 5,
+  "warmups": 3,
+  "timeout_seconds": 1800,
+  "metrics": [
+    {
+      "fixture": "deep-glitch-aa",
+      "step": "render",
+      "metric": "aa_ms",
+      "role": "target",
+      "max_ratio": 0.95
+    },
+    {
+      "fixture": "deep-glitch-aa",
+      "step": "render",
+      "metric": "operation_ms",
+      "role": "control",
+      "max_ratio": 1.05,
+      "affected": true
+    },
+    {
+      "fixture": "deep-glitch-aa",
+      "step": "render",
+      "metric": "first_aa_tile_ms",
+      "role": "control",
+      "max_ratio": 1.05,
+      "affected": true
+    },
+    {
+      "fixture": "deep-glitch",
+      "step": "render",
+      "metric": "returned_argb_ms",
+      "role": "control",
+      "max_ratio": 1.05,
+      "affected": false
+    },
+    {
+      "fixture": "julia-aa-regular",
+      "step": "render",
+      "metric": "operation_ms",
+      "role": "control",
+      "max_ratio": 1.05,
+      "affected": true
+    },
+    {
+      "fixture": "cancel-deep",
+      "step": "cancel",
+      "metric": "cancel_tail_ms",
+      "role": "control",
+      "max_ratio": 1.05,
+      "affected": false
+    }
+  ],
+  "optimization_class": "local"
+}

@@ -152,9 +152,17 @@ Windows and Intel/AMD Mac work stays in 8.7/8.8.
   precise AA coordinate construction and `ReferenceOrbit.cRealAsDouble` /
   `cImaginaryAsDouble` conversions as concrete allocation candidates. The
   [P1.4 profile](../../benchmarks/ALLOCATION_PROFILE_9_4.md) confirms their current
-  scope and fixture concentration. First evaluate caching immutable reference
-  conversions and reusing exact coordinate components; preserve BigDecimal
-  operation order and the same sample controls.
+  scope and fixture concentration. [Cached reference conversions](../../benchmarks/REFERENCE_CONVERSIONS.md#paired-decision)
+  and [deep-AA coordinate reuse](../../benchmarks/DEEP_AA_COORDINATES.md#paired-result)
+  missed their v1 targets. [Coordinate reuse under v2](../../benchmarks/DEEP_AA_V2.md#decision)
+  passed headless but remained inconclusive at 1512×982 in JavaFX.
+  The [navigation JFR profile](../../benchmarks/DEEP_AA_COORDINATES.md#navigation-allocation-profile)
+  attributed 5.867 GB of 50.966 GB on the control to
+  `CoordinateDeltas.losesPixelResolution`. This sampled weight motivates
+  testing whether converting the constant pixel step once per axis and grid
+  saves time. Refresh 9.1 before the experiment. Preserve the 16 ULP
+  decision, underflow and recovery behavior, BigDecimal operation order
+  and sample controls.
 - [ ] Evaluate reference and sampler/BLA sharing across base/AA and compatible
   navigation, plus bounded additional-reference reuse. Make ownership,
   precision, iteration capacity, coverage and eviction explicit; recompute
