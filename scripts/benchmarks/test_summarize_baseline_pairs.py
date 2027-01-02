@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import subprocess
 
-from summarize_baseline_pairs import judge, validate_policy, validate_campaign, paired_statistics, summarize
+from summarize_baseline_pairs import HEADLESS_SCOPES, judge, validate_policy, validate_campaign, paired_statistics, summarize
 from prepare_baseline_build import native_menu_scripts, verify_build
 
 
@@ -349,6 +349,84 @@ class PairValidationTest(unittest.TestCase):
                 (dict(metrics=[target, {k: v for k, v in control.items() if k != "affected"}]), "affects its code path"),
                 (dict(metrics=[target | dict(affected=False), control]), "affects its code path"),
                 (dict(version="9.1-pairs-v1"), "require 9.1-pairs-v2")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
+                validate_policy(self.policy | change)
+
+    def make_switched(self):
+        """A complex candidate enabled by its own switch, with a cold first AA tile control."""
+        self.make_optimization("complex")
+        self.policy["jvm_options"] = dict(A=[], B=["-Dfractal.aa.interleaved=true"])
+        cold = dict(self.policy["metrics"][1], metric="first_aa_tile_ms", phase="cold_fixture", allowance_ms=25)
+        self.policy["metrics"] = self.policy["metrics"][:2] + [cold]
+        write_json(self.root / "policy.json", self.policy)
+        digest = hashlib.sha256((self.root / "policy.json").read_bytes()).hexdigest()
+        for launch in self.launches:
+            launch.update(policy_sha256=digest, command=["java"] + self.policy["jvm_options"][launch["label"]])
+            self.change_rows(launch["directory"], lambda rows: [r.update(first_aa_tile_ms="20") for r in rows])
+        write_json(self.root / "launches.json", self.launches)
+
+    def set_cold(self, label, first_tile):
+        for pair in range(30):
+            self.change_rows(f"pair-{pair:02d}-{label}",
+                             lambda rows: [r.update(first_aa_tile_ms=str(first_tile)) for r in rows if r["phase"] == "cold_fixture"])
+
+    def test_cold_control_uses_only_cold_rows_and_its_absolute_allowance(self):
+        for cold, verdict in ((224, "pass"), (226, "fail")):
+            with self.subTest(cold=cold):
+                self.make_switched()
+                self.set_timings(lambda pair: (400, 100), lambda pair: (340, 100))
+                self.set_cold("A", 200)
+                self.set_cold("B", cold)
+                for output in ("pairs.csv", "analysis.json"):
+                    (self.root / output).unlink(missing_ok=True)
+                result = summarize(self.root)
+                self.assertEqual(verdict, result["timing_verdict"])
+                self.assertEqual(self.policy["jvm_options"], result["jvm_options"])
+                warm, = [m for m in result["metrics"] if m["metric"] == "returned_argb_ms"]
+                first, = [m for m in result["metrics"] if m.get("phase") == "cold_fixture"]
+                self.assertEqual((1, 1.05), (warm["median_paired_ratio"], warm["effective_max_ratio"]))
+                self.assertEqual((30, 1.125), (first["pairs"], first["effective_max_ratio"]))
+
+    def test_only_the_cold_first_aa_tile_may_declare_an_allowance(self):
+        self.make_switched()
+        target, control, cold = self.policy["metrics"]
+        validate_policy(self.policy)
+        others = set(HEADLESS_SCOPES) - {"first_aa_tile_ms"}
+        self.assertLessEqual({"cancel_tail_ms", "first_new_region_ms", "returned_argb_ms", "aa_ms"}, others)
+        for metric in sorted(others):
+            # A cold control of any other metric stays valid with the 1 ms floor only.
+            plain = {k: v for k, v in cold.items() if k != "allowance_ms"} | dict(metric=metric)
+            validate_policy(self.policy | dict(metrics=[target, control, plain]))
+            for allowance in (.5, 1, 25):
+                with self.subTest(metric=metric, allowance=allowance), self.assertRaisesRegex(ValueError, "Only the cold first AA tile"):
+                    validate_policy(self.policy | dict(metrics=[target, control, plain | dict(allowance_ms=allowance)]))
+
+    def test_candidate_switch_must_match_every_launch(self):
+        self.make_switched()
+        validate_campaign(self.root)
+        for label, command in (("A", ["java", "-Dfractal.aa.interleaved=true"]), ("B", ["java"]),
+                               ("B", ["java", "-Dfractal.aa.interleaved=false"])):
+            launch = next(r for r in self.launches if r["label"] == label)
+            recorded = launch["command"]
+            launch["command"] = command
+            write_json(self.root / "launches.json", self.launches)
+            with self.subTest(command=command), self.assertRaisesRegex(ValueError, "declared JVM options"):
+                validate_campaign(self.root)
+            launch["command"] = recorded
+
+    def test_switch_and_cold_declarations_cannot_relax_the_policy(self):
+        self.make_switched()
+        target, control, cold = self.policy["metrics"]
+        switch = ["-Dfractal.aa.interleaved=true"]
+        for change, message in (
+                (dict(jvm_options=dict(A=switch, B=[])), "own switch on B"),
+                (dict(jvm_options=dict(A=[], B=switch + ["-XX:+UseSerialGC"])), "own switch on B"),
+                (dict(jvm_options=dict(A=[], B=["-Dfractal.aa.profile=true"])), "own switch on B"),
+                (dict(metrics=[target, control, cold | dict(allowance_ms=25.1)]), "cold allowance"),
+                (dict(metrics=[target, control, cold | dict(phase="warmup")]), "cold phase"),
+                (dict(metrics=[target, control | dict(allowance_ms=5)]), "cold phase"),
+                (dict(metrics=[target | dict(phase="cold_fixture"), control]), "cold phase"),
+                (dict(metrics=[target, control, cold, cold]), "Duplicate metric")):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
                 validate_policy(self.policy | change)
 

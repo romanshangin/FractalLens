@@ -141,7 +141,7 @@ def main():
                            "-Dbaseline.sizes=" + policy["sizes"], "-Dbaseline.fixtures=" + policy["fixtures"],
                            "-Dbaseline.warmups=" + str(policy["warmups"]), "-Dbaseline.runs=" + str(policy["samples"])]
                 if policy["runner"] == "headless":
-                    command += ["-cp", os.pathsep.join((str(build / "test-classes"), str(build / "classes"), cp)),
+                    command += [*policy.get("jvm_options", {}).get(label, []), "-cp", os.pathsep.join((str(build / "test-classes"), str(build / "classes"), cp)),
                                 "com.shangin.fractal.render.BaselineBenchmark"]
                 else:
                     command += ["--module-path", str(build / "classes") + os.pathsep + cp,

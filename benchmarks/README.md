@@ -91,6 +91,7 @@ no measurements. [Policy](../docs/platform/MACOS_RUN.md#javafx-startup-and-prism
 | 9.4 pixel-step conversion rejected at the headless AA gate | [Results](DEEP_PIXEL_STEP.md) | [Policy](policies/9-4-pixel-step.json) |
 | 9.4 deep scalar loop: error tracking closed as a target (3.0% of AA time), recurrence not selected, no change promoted | [Profile](DEEP_SCALAR_LOOP_PROFILE.md) | [Ablation policy](policies/9-4-tracking-ablation.json), selected tables in report |
 | 9.3 interleaved deep orbits: bit-identical 4-lane test kernel passes its screen (`glitch-aa` sampling pass 0.66–0.67 of scalar), production candidate justified but not implemented, cold first tile later | [Screen](DEEP_INTERLEAVED_ORBIT_SCREEN.md) | [Policy](policies/9-3-deep-interleave-screen.json), selected tables in report |
+| 9.3 interleaved deep AA candidate inconclusive and removed: `aa_ms` 0.73–0.74 of control at both sizes, cold first AA tile at 480×270 missed its limit | [Results](DEEP_INTERLEAVED_AA.md) | [Main](policies/9-3-interleaved-aa.json), [large](policies/9-3-interleaved-aa-large.json), [disabled, not completed](policies/9-3-interleaved-aa-off.json) |
 | P2.7 deterministic deep Mandelbrot base and scalar escape check retained as correctness fixes: tile-order-independent samples; non-inferiority C3 passes 5 of 6 controls, `deep-glitch` first region inconclusive (+2% median); JavaFX completion passes on `deep-bla`/`deep-glitch`, first visible equal medians with inconclusive intervals; `main` renders the recovery-heavy antenna differently every time (exploratory only) | [Results](DEEP_BASE_DETERMINISM_RESULTS.md) | Selected numerical tables in report, [headless policy](policies/p27-deterministic-deep-base.json), [FX policy](policies/p27-deterministic-deep-base-fx.json) |
 | P2.7 uncertain deep Mandelbrot escapes retained as correctness fixes: exact reference margins, continued escaped references, BLA error bounds and near-radius refusal, margin-based decisions; complete frames match exact iteration off chaotic orbits; paired completion passes on `deep-glitch`, inconclusive on `deep-bla`; first region inconclusive, about 0.1 ms later on `deep-bla`; exploratory antenna about 5x faster | [Results](UNCERTAIN_DEEP_ESCAPES_RESULTS.md) | Selected numerical tables in report, [headless policy](policies/p27-uncertain-deep-escapes.json) |
 | Julia video export on Apple M3 Pro, 1080p and 4K at 300 and 1000 iterations, GIF and both MP4 codecs | [Results and reproduction](JULIA_VIDEO_EXPORT_RESULTS.md) | Selected time and storage measurements; single-run peak RSS did not reproduce and is not comparable |
@@ -146,6 +147,7 @@ raw log file is included.
 - [DEEP_AA_COORDINATES.md](DEEP_AA_COORDINATES.md)
 - [DEEP_AA_V2.md](DEEP_AA_V2.md)
 - [DEEP_BASE_DETERMINISM_RESULTS.md](DEEP_BASE_DETERMINISM_RESULTS.md)
+- [DEEP_INTERLEAVED_AA.md](DEEP_INTERLEAVED_AA.md)
 - [DEEP_INTERLEAVED_ORBIT_SCREEN.md](DEEP_INTERLEAVED_ORBIT_SCREEN.md)
 - [DEEP_PIXEL_STEP.md](DEEP_PIXEL_STEP.md)
 - [DEEP_SCALAR_LOOP_PROFILE.md](DEEP_SCALAR_LOOP_PROFILE.md)
