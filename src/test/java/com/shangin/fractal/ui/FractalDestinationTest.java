@@ -50,8 +50,9 @@ class FractalDestinationTest {
                 int min = 2000, max = 0;
                 for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
                     var sample = calculator.calculateSample(grid, x, y, 0, 0, 2000);
-                    // Lyapunov and fern pixels all take the same steps; their structure is the smooth value.
+                    // Lyapunov, fern and L-system pixels all take the same steps; their structure is the smooth value.
                     int n = preset != FractalPreset.LYAPUNOV_V1 && preset != FractalPreset.BARNSLEY_FERN_V1
+                            && preset != FractalPreset.L_SYSTEM_V1
                             ? sample.iterations()
                             : sample.escaped() ? (int) sample.smoothIterations() : 2000;
                     min = Math.min(min, n); max = Math.max(max, n);

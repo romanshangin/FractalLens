@@ -5,7 +5,7 @@
 
 FractalLens is a desktop fractal explorer for macOS and Windows, built with
 Java 25 and JavaFX. It supports interactive exploration of Mandelbrot, Julia,
-Burning Ship, Burning Ship Julia, Tricorn, Multibrot, Nova, Magnet Type I, Lyapunov, Barnsley Fern and Newton basins, with deep zoom for Mandelbrot and
+Burning Ship, Burning Ship Julia, Tricorn, Multibrot, Nova, Magnet Type I, Lyapunov, Barnsley Fern, L-systems and Newton basins, with deep zoom for Mandelbrot and
 Julia, customizable coloring, saved sessions, and PNG export.
 
 Rendering is CPU-based by default. Experimental Vulkan paths are available for
@@ -29,7 +29,7 @@ selected macOS workloads.
 
 ## Features
 
-- Explore Mandelbrot, Julia, cubic Multibrot, Burning Ship, Burning Ship Julia, Tricorn, Newton (z³ − 1), Nova (z³ − 1), [Magnet Type I](docs/architecture/FRACTAL_DESTINATIONS.md#magnet-type-i), [Lyapunov](docs/architecture/FRACTAL_DESTINATIONS.md#lyapunov) and [Barnsley Fern](docs/architecture/FRACTAL_DESTINATIONS.md#barnsley-fern) presets.
+- Explore Mandelbrot, Julia, cubic Multibrot, Burning Ship, Burning Ship Julia, Tricorn, Newton (z³ − 1), Nova (z³ − 1), [Magnet Type I](docs/architecture/FRACTAL_DESTINATIONS.md#magnet-type-i), [Lyapunov](docs/architecture/FRACTAL_DESTINATIONS.md#lyapunov), [Barnsley Fern](docs/architecture/FRACTAL_DESTINATIONS.md#barnsley-fern) and [L-system](docs/architecture/FRACTAL_DESTINATIONS.md#l-system) presets.
 - Explore deep Mandelbrot and Julia views.
 - Change palette presets, edit gradient stops, animate smooth coloring, and use
   histogram coloring or orbit traps. Choose render quality and antialiasing

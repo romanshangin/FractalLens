@@ -24,6 +24,7 @@ public final class FractalSceneJson {
     private static final String NOVA_FIELD = "novaParameters";
     private static final String LYAPUNOV_FIELD = "lyapunovParameters";
     private static final String FERN_FIELD = "fernParameters";
+    private static final String L_SYSTEM_FIELD = "lSystemParameters";
     private static final int MAX_JSON_LENGTH = 1_048_576;
     private static final int MAX_PALETTE_STOPS = 4_096;
     /**
@@ -70,6 +71,16 @@ public final class FractalSceneJson {
                 || !scene.fernParameters().equals(FernParameters.DEFAULT)) {
             json.append("  \"").append(FERN_FIELD).append("\": {\"points\": ").append(scene.fernParameters().points())
                     .append(", \"seed\": ").append(scene.fernParameters().seed()).append("},\n");
+        }
+        if (scene.fractal() == FractalPreset.L_SYSTEM_V1
+                || !scene.lSystemParameters().equals(LSystemParameters.DEFAULT)) {
+            LSystemParameters system = scene.lSystemParameters();
+            // The accepted symbols need no escapes.
+            json.append("  \"").append(L_SYSTEM_FIELD).append("\": {\"axiom\": \"").append(system.axiom())
+                    .append("\", \"rules\": \"").append(system.rules())
+                    .append("\", \"generations\": ").append(system.generations())
+                    .append(", \"turnAngle\": ").append(number(system.turnAngle()))
+                    .append(", \"startAngle\": ").append(number(system.startAngle())).append("},\n");
         }
         json.append("  \"viewport\": {\n")
                 .append("    \"centerReal\": ").append(decimal(scene.viewport().center().real())).append(",\n")
@@ -167,7 +178,8 @@ public final class FractalSceneJson {
                 OrbitTrap.NONE);
         return new FractalScene(fractal, viewport, iterations, coloring, new AntialiasSettings(),
                 new JuliaParameters(), burningShipJuliaParameters(root, fractal), novaParameters(root, fractal),
-                lyapunovParameters(root, fractal), fernParameters(root, fractal));
+                lyapunovParameters(root, fractal), fernParameters(root, fractal),
+                lSystemParameters(root, fractal));
     }
 
     private static FractalScene readVersion2(Map<String, Object> root) {
@@ -229,7 +241,8 @@ public final class FractalSceneJson {
                 ? juliaParameters(root, "juliaParameters") : new JuliaParameters();
         return new FractalScene(fractal, viewport, iterations, coloring, antialiasing, julia,
                 burningShipJuliaParameters(root, fractal), novaParameters(root, fractal),
-                lyapunovParameters(root, fractal), fernParameters(root, fractal));
+                lyapunovParameters(root, fractal), fernParameters(root, fractal),
+                lSystemParameters(root, fractal));
     }
 
     /** The constant may be absent only from scenes that do not show it. */
@@ -264,6 +277,19 @@ public final class FractalSceneJson {
     static FernParameters fernParameters(Map<String, Object> object) {
         return new FernParameters(longInteger(required(object, "points"), "points"),
                 integer(required(object, "seed"), "seed"));
+    }
+
+    private static LSystemParameters lSystemParameters(Map<String, Object> root, FractalPreset fractal) {
+        if (fractal != FractalPreset.L_SYSTEM_V1 && !root.containsKey(L_SYSTEM_FIELD)) return LSystemParameters.DEFAULT;
+        return lSystemParameters(object(required(root, L_SYSTEM_FIELD), L_SYSTEM_FIELD));
+    }
+
+    static LSystemParameters lSystemParameters(Map<String, Object> object) {
+        return new LSystemParameters(string(required(object, "axiom"), "axiom"),
+                string(required(object, "rules"), "rules"),
+                integer(required(object, "generations"), "generations"),
+                decimalNumber(required(object, "turnAngle"), "turnAngle"),
+                decimalNumber(required(object, "startAngle"), "startAngle"));
     }
 
     private static JuliaParameters juliaParameters(Map<String, Object> root, String field) {

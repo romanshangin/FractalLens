@@ -168,6 +168,12 @@ final class RenderModeIndicator extends Label implements AutoCloseable {
         update();
     }
 
+    /** Shows the length of an L-system path in place of an iteration limit. */
+    void setLines(int lines) {
+        effort = "Lines: " + RenderValueFormat.count(lines);
+        update();
+    }
+
     void setProgress(double progress) {
         double bounded = Math.max(0.0, Math.min(1.0, progress));
         if ((int) (this.progress * 100) == (int) (bounded * 100)) return;

@@ -7,6 +7,7 @@ import com.shangin.fractal.scene.FernParameters;
 import com.shangin.fractal.scene.InteractiveRenderMode;
 import com.shangin.fractal.scene.IterationSettings;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.LSystemParameters;
 import com.shangin.fractal.scene.LyapunovParameters;
 import com.shangin.fractal.scene.NovaParameters;
 import com.shangin.fractal.scene.WidePreviewSettings;
@@ -531,6 +532,58 @@ class FractalDialogsFxTest {
                 assertEquals(new FernParameters(3_000_000, 1), dialog.getResult());
                 return null;
             });
+        } finally { fx(() -> { dialog.close(); return null; }); }
+    }
+
+    @Test void lSystemEditorValidatesEveryFieldKeepsDraftsAndResets() throws Exception {
+        var dialog = fx(() -> FractalDialogs.textParametersDialog(owner, LSystemParameterInput.FORM,
+                new LSystemParameters("F--F--F", "F=F+F--F+F", 4, 60, 15)));
+        try {
+            fx(() -> { dialog.show(); return null; });
+            fx(() -> {
+                var inputs = LSystemParameterInput.FIELD_IDS.stream().map(id -> field(dialog, id)).toList();
+                var texts = List.of("F--F--F", "F=F+F--F+F", "4", "60", "15");
+                assertEquals(texts, inputs.stream().map(TextField::getText).toList());
+                for (int i = 0; i < inputs.size(); i++) {
+                    for (String invalid : i == 2 ? List.of("", "-1", "1.5", "40") : List.of("F]", "-1", "400")) {
+                        inputs.get(i).setText(invalid);
+                        primary(dialog).fire();
+                        assertTrue(dialog.isShowing(), invalid);
+                        assertEquals(invalid, inputs.get(i).getText());
+                        assertTrue(inputs.get(i).isFocused(), "The invalid field takes focus");
+                        assertEquals(LSystemParameterInput.ERROR, inputs.get(i).getAccessibleHelp());
+                        assertNull(dialog.getResult());
+                    }
+                    inputs.get(i).setText(texts.get(i));
+                }
+                var pane = dialog.getDialogPane();
+                pane.getButtonTypes().stream().filter(type -> "Reset to Defaults".equals(type.getText()))
+                        .map(type -> (Button) pane.lookupButton(type)).findFirst().orElseThrow().fire();
+                assertEquals(LSystemParameterInput.FORM.defaultDrafts(),
+                        inputs.stream().map(TextField::getText).toList());
+                // Only the figure, built in the background, shows that this path is retraced.
+                inputs.get(1).setText("F=F++F");
+                inputs.get(2).setText("16");
+                primary(dialog).fire();
+                return null;
+            });
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (!LSystemParameterInput.ERROR.equals(fx(() -> field(dialog, "l-system-generations").getAccessibleHelp()))) {
+                assertTrue(System.nanoTime() < deadline, "The retraced path must be rejected");
+                Thread.sleep(5);
+            }
+            fx(() -> {
+                assertTrue(dialog.isShowing());
+                field(dialog, "l-system-rules").setText("F=F+G, G=F-G");
+                field(dialog, "l-system-generations").setText(" 9 ");
+                primary(dialog).fire();
+                return null;
+            });
+            while (fx(dialog::isShowing)) {
+                assertTrue(System.nanoTime() < deadline, "The corrected path must be applied");
+                Thread.sleep(5);
+            }
+            assertEquals(new LSystemParameters("F", "F=F+G,G=F-G", 9, 90, 0), fx(dialog::getResult));
         } finally { fx(() -> { dialog.close(); return null; }); }
     }
 

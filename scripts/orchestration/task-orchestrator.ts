@@ -568,7 +568,7 @@ function fxSkipLimit(id: string, name: string, platform: NodeJS.Platform, tests:
   // Native sheets and MP4 encoding are macOS-only.
   const unavailable: Record<string, number> = {
     MainMenuBarFxTest: 1, JuliaGpuModeFxTest: 2, JuliaEditorIntegrationFxTest: 1,
-    JuliaExportEstimateFxTest: 7, JuliaVideoExportFxTest: 12,
+    JuliaExportEstimateFxTest: 7, JuliaVideoExportFxTest: 12, TextParameterCheckFxTest: 3,
   };
   return unavailable[name] ?? 0;
 }

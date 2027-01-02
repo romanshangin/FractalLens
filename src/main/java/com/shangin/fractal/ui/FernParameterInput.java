@@ -14,7 +14,7 @@ final class FernParameterInput {
             "More points keep the fern solid at a higher zoom. The seed selects another random cloud, "
                     + "which shows when few points are visible.",
             List.of("Points", "Seed"), FIELD_IDS, ERROR, FernParameters.DEFAULT,
-            FernParameterInput::drafts, FernParameterInput::invalidField, FernParameterInput::parse);
+            FernParameterInput::drafts, FernParameterInput::invalidField, FernParameterInput::parse, 0);
 
     private FernParameterInput() {}
 

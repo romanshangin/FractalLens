@@ -184,11 +184,21 @@ abstract class MacParameterSheet<T> implements AutoCloseable {
     /**
      * Native Apply and Enter: zero lets the sheet close, otherwise the one-based field to
      * correct stays open with its draft. Forms that apply only on completion just validate.
+     * {@link TextParameterCheck#PENDING} changes nothing until {@link #resubmit}.
      */
     int submit(String first, String second) { return invalidField(first, second); }
 
+    /** Repeats native Apply after a pending {@link #submit}, unless the sheet is closing. */
+    final void resubmit() {
+        requireFxThread();
+        if (handle != 0) resubmit(handle);
+    }
+
     /** Whether {@link #submit} already applied, so completion only ends the session. */
     boolean appliesOnSubmit() { return false; }
+
+    /** Native Reset to Defaults of a form with sections, also when it changed no draft. */
+    void draftsReset() {}
 
     boolean isOpen() { return !closed; }
 
@@ -248,5 +258,6 @@ abstract class MacParameterSheet<T> implements AutoCloseable {
                                     String confirmTitle, boolean liveSummary);
     private native long openNotice(long window, String title, String message,
                                    boolean confirmation, boolean modeless);
+    private static native void resubmit(long handle);
     private static native void dispose(long handle);
 }

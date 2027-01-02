@@ -22,7 +22,7 @@ Evidence selection and archive limits follow the
   and [editor integration](#julia-editor-integration-on-macos)
 - [Newton](#newton), [Burning Ship Julia](#burning-ship-julia-on-macos)
   and [Nova](#nova-on-macos), [parameter change frames](#parameter-change-frames-on-macos),
-  [Magnet Type I](#magnet-type-i-on-macos)
+  [Magnet Type I](#magnet-type-i-on-macos), [L-system](#l-system-on-macos)
 - [Review workflow](#review-workflow-on-macos)
 - [Maintenance](#codebase-maintenance)
 
@@ -1606,6 +1606,59 @@ The portable suite passed 1596 tests (471 skipped), the JavaFX suite 562
 (8 skipped) and the JavaFX fallback suite 128 (4 skipped), all without failures.
 `ParameterChangeFramesFxTest` and `FractalDestinationsFxTest` also passed without
 the bridge (18 tests).
+
+## L-system on macOS
+
+Checks of the [CPU turtle path](../architecture/FRACTAL_DESTINATIONS.md#l-system)
+on the development Mac, 2027-01-01, before the first commit, on a working tree
+based on `67869dc`, macOS 27.2.1 arm64, Apple M3 Pro, JDK 26.0.1, JavaFX 26.0.2.
+[Windows and Linux](ACCEPTANCE.md#l-system) remain open.
+
+With the AppKit bridge, in a window of about 1296 × 869 points:
+
+- [x] **Navigation.** The home view, Last Curls, Inlets, Single Lines, pan, zoom
+  and Reset View rendered completely. Go to Coordinates refused a zoom of 1e12
+  with a message. Scrolling stopped at 78,125,000 with a straight, clean line.
+- [x] **Gallery.** All three thumbnails rendered, and Fractal Plant opened.
+- [x] **Parameters.** Invalid symbols, an unpaired bracket, an empty, too long or
+  crowded path and angles outside their ranges selected the field and showed the
+  whole error. Long rules could be read and edited. Reset to Defaults, Escape,
+  Undo and Redo worked. Escape right after Apply left the scene unchanged.
+- [x] **Scene.** A bookmark and an application restart restored the system.
+- [x] **Coloring.** Histogram coloring and all three antialiasing modes worked.
+- [x] **Commands.** The badge tooltip showed the lines. Orbit traps, the other
+  parameter commands and Julia GPU stayed disabled. Linking with Mandelbrot was
+  refused with a message.
+- [x] **Performance.** The home view first completed in 604 ms, the 12-generation
+  tree in 1.8 to 2.3 s and the 0.0001° arc in 581 ms without stalling the
+  interface. One of the densest accepted systems (`F+`, `F=-F-F+`, 14
+  generations, 90°) reached about 4% in 9 s, so a full frame takes minutes.
+  Switching to Mandelbrot canceled it, and that frame completed in 381 ms.
+- [x] **PNG and light appearance.** The owner compared an exported PNG with the
+  view and checked the sheet and its error in the light appearance.
+
+Without the bridge:
+
+- [x] **JavaFX fallback.** The parameter window, its errors, long rules, Reset to
+  Defaults and Undo behaved the same. Escape or an edit right after Apply left
+  the scene unchanged. Inlets, the gallery, pan, the zoom limit, a bookmark, a
+  restart, the Plasma palette, histogram coloring, the three antialiasing modes,
+  the badge, the disabled commands and the refused link passed. The tree took
+  1.9 s and the arc 0.3 s.
+
+Render menu commands are disabled while any fractal renders. During a dense
+system its parameters therefore cannot be edited. Undo, another fractal or a
+gallery place leaves it at once. The owner kept this behavior.
+
+Not checked by hand: an edit right after Apply and the palette menu with the
+bridge, and PNG export and the light appearance without it. Captures were
+periodic. Intermediate pixels are covered by `ParameterChangeFramesFxTest`.
+
+The portable suite passed 1719 tests (481 skipped), the JavaFX suite 587 (8
+skipped) and the JavaFX fallback suite 134 (4 skipped), all without failures.
+The first JavaFX run had one error in `MacContextMenuFxTest`, where the native
+menu closed early. The cause was not proven. The class passed alone and in the
+complete repeat without a code change.
 
 ## Review workflow on macOS
 

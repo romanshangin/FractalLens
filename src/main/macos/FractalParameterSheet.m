@@ -33,6 +33,7 @@
 @property NSTextField *error;
 @property BOOL cancelled;
 @property BOOL finished;
+@property BOOL closing;
 @property NSString *defaultFirst;
 @property NSString *defaultSecond;
 @property NSString *validationError;
@@ -41,6 +42,7 @@
 @property jmethodID completion;
 @property jmethodID validation;
 @property jmethodID submission;
+@property jmethodID draftsReset;
 @property jmethodID validationMessage;
 @end
 
@@ -207,6 +209,9 @@ static void complete(FractalParameterSession *session, BOOL accepted) {
     }
 }
 
+// TextParameterCheck.PENDING: Java checks the drafts in the background and then resubmits them.
+static const jint SUBMISSION_PENDING = INT32_MIN;
+
 // Parsing stays in Java so the native and fallback editors accept identical values.
 static jint callWithDrafts(FractalParameterSession *session, jmethodID method) {
     BOOL attached;
@@ -230,6 +235,18 @@ static jint callWithDrafts(FractalParameterSession *session, jmethodID method) {
 
 static jint invalidField(FractalParameterSession *session) {
     return callWithDrafts(session, session.validation);
+}
+
+static void notifyDraftsReset(FractalParameterSession *session) {
+    BOOL attached;
+    JNIEnv *env = sheetEnvironment(session.vm, &attached);
+    if (!env) return;
+    (*env)->CallVoidMethod(env, session.callback, session.draftsReset);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+    }
+    if (attached) (*session.vm)->DetachCurrentThread(session.vm);
 }
 
 static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID method) {
@@ -354,6 +371,7 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
     // Java submit runs synchronously on this main thread (the FX thread on macOS), so a
     // form that applies on submit has done so before the sheet starts closing.
     jint invalidIndex = callWithDrafts(self, self.submission ? self.submission : self.validation);
+    if (invalidIndex == SUBMISSION_PENDING) return;
     if (invalidIndex != 0) {
         NSString *message = self.validationMessage ? stringWithDrafts(self, self.validationMessage) : nil;
         self.error.stringValue = message ?: self.validationError;
@@ -375,11 +393,13 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
         [invalid selectText:nil];
         return;
     }
+    self.closing = YES;
     if (self.modeless) complete(self, YES);
     else [self.owner endSheet:self.panel returnCode:NSModalResponseOK];
 }
 - (void)cancel:(id)sender {
     (void)sender;
+    self.closing = YES;
     if (self.modeless) complete(self, NO);
     else [self.owner endSheet:self.panel returnCode:NSModalResponseCancel];
 }
@@ -400,6 +420,8 @@ static NSString *stringWithDrafts(FractalParameterSession *session, jmethodID me
         self.textFields[i].stringValue = self.textDefaults[i];
     self.error.stringValue = @"";
     self.error.hidden = YES;
+    // Java withdraws a pending submission.
+    notifyDraftsReset(self);
     [self fitPanel];
     [self focusFirstChoice];
 }
@@ -705,6 +727,14 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_open
     return (jlong)(intptr_t)(__bridge_retained void *)session;
 }
 
+JNIEXPORT void JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_resubmit
+(JNIEnv *env, jclass type, jlong handle) {
+    (void)type;
+    if (!sheetMainThread(env) || !handle) return;
+    FractalParameterSession *session = (__bridge FractalParameterSession *)(void *)(intptr_t)handle;
+    if (!session.closing && !session.finished) [session apply:nil];
+}
+
 JNIEXPORT void JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_dispose
 (JNIEnv *env, jclass type, jlong handle) {
     (void)type;
@@ -912,6 +942,8 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
     jclass type = (*env)->GetObjectClass(env, callback);
     session.completion = (*env)->GetMethodID(env, type, "completed", "(ZLjava/lang/String;Ljava/lang/String;)V");
     session.validation = (*env)->GetMethodID(env, type, "invalidField", "(Ljava/lang/String;Ljava/lang/String;)I");
+    session.submission = (*env)->GetMethodID(env, type, "submit", "(Ljava/lang/String;Ljava/lang/String;)I");
+    session.draftsReset = (*env)->GetMethodID(env, type, "draftsReset", "()V");
     if ([ids.firstObject isEqualToString:@"video-format"]) {
         session.visibleRows = (*env)->GetMethodID(env, type, "visibleRows",
                 "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
@@ -923,7 +955,8 @@ JNIEXPORT jlong JNICALL Java_com_shangin_fractal_ui_MacParameterSheet_openChoice
         session.validationMessage = (*env)->GetMethodID(env, type, "validationMessage",
                 "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
     (*env)->DeleteLocalRef(env, type);
-    if (!session.completion || !session.validation || (liveSummary && !session.validationMessage)) return 0;
+    if (!session.completion || !session.validation || !session.submission || !session.draftsReset
+            || (liveSummary && !session.validationMessage)) return 0;
     session.callback = (*env)->NewGlobalRef(env, callback);
     if (!session.callback) return 0;
     session.owner = owner;

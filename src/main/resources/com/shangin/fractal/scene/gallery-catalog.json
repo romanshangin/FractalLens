@@ -314,6 +314,33 @@
       "fernParameters": {"points": 1000000000000, "seed": 1},
       "viewport": {"centerReal": "1.5", "centerImaginary": "3.5", "scale": "0.02"},
       "coloring": {"palette": "PLASMA"}
+    },
+    {
+      "id": "l-system-dragon",
+      "name": "Dragon Curve",
+      "description": "Two rules fold a line twenty times into a million steps that never repeat.",
+      "fractal": "L_SYSTEM_V1",
+      "lSystemParameters": {"axiom": "F", "rules": "F=F+G,G=F-G", "generations": 20, "turnAngle": 90, "startAngle": 0},
+      "viewport": {"centerReal": "0", "centerImaginary": "0", "scale": "2.2"},
+      "coloring": {"palette": "ICE"}
+    },
+    {
+      "id": "l-system-koch-snowflake",
+      "name": "Koch Snowflake",
+      "description": "A triangle whose sides keep growing smaller triangles.",
+      "fractal": "L_SYSTEM_V1",
+      "lSystemParameters": {"axiom": "F--F--F", "rules": "F=F+F--F+F", "generations": 8, "turnAngle": 60, "startAngle": 0},
+      "viewport": {"centerReal": "0", "centerImaginary": "0", "scale": "2.2"},
+      "coloring": {"palette": "FIRE"}
+    },
+    {
+      "id": "l-system-plant",
+      "name": "Fractal Plant",
+      "description": "Brackets in the rules let the path return and grow side branches.",
+      "fractal": "L_SYSTEM_V1",
+      "lSystemParameters": {"axiom": "X", "rules": "X=F+[[X]-X]-F[-FX]+X,F=FF", "generations": 8, "turnAngle": 25, "startAngle": 65},
+      "viewport": {"centerReal": "0", "centerImaginary": "0", "scale": "2.2"},
+      "coloring": {"palette": "FOREST"}
     }
   ]
 }

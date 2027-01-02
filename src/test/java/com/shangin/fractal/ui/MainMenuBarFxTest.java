@@ -290,7 +290,8 @@ class MainMenuBarFxTest {
                 .toList());
 
         assertEquals(List.of("Edit Julia Parameters…", MainMenuBar.EDIT_NOVA_TITLE,
-                MainMenuBar.EDIT_LYAPUNOV_TITLE, MainMenuBar.EDIT_FERN_TITLE, JuliaExplorer.TITLE, "-", MainMenuBar.JULIA_GPU_TITLE), titles);
+                MainMenuBar.EDIT_LYAPUNOV_TITLE, MainMenuBar.EDIT_FERN_TITLE, MainMenuBar.EDIT_L_SYSTEM_TITLE,
+                JuliaExplorer.TITLE, "-", MainMenuBar.JULIA_GPU_TITLE), titles);
     }
 
     @Test
@@ -1753,6 +1754,80 @@ class MainMenuBarFxTest {
         fx(() -> { command("Fractal", FractalPreset.TRICORN.toString()).fire(); return null; });
         await(() -> !command("Color/Orbit Trap", "Point").isDisable());
         assertTrue(fx(() -> command("Render", MainMenuBar.EDIT_FERN_TITLE).isDisable()));
+        assertTrue(fx(this::badgeEffort).startsWith("Iterations: "));
+    }
+
+    @Test
+    void lSystemMenuAppliesTheParametersAndTheBadgeShowsTheLines() throws Exception {
+        assertTrue(fx(() -> command("Render", MainMenuBar.EDIT_L_SYSTEM_TITLE).isDisable()));
+        fx(() -> { command("Fractal", FractalPreset.L_SYSTEM_V1.toString()).fire(); return null; });
+        await(() -> !command("Render", MainMenuBar.EDIT_L_SYSTEM_TITLE).isDisable());
+        fx(() -> {
+            assertTrue(command("Render", MainMenuBar.EDIT_FERN_TITLE).isDisable());
+            assertTrue(command("Color/Orbit Trap", "Point").isDisable());
+            return null;
+        });
+        assertEquals("Lines: ≈1.05 × 10^6", fx(this::badgeEffort));
+        FractalScene initial = fx(view::sceneSnapshot);
+        var expected = new com.shangin.fractal.scene.LSystemParameters("F--F--F", "F=F+F--F+F", 4, 60, 15);
+        var texts = List.of(" F--F--F", "F = F+F--F+F", "4", "60.0", "15");
+        CompletableFuture<Void> action = openEditor(MainMenuBar.EDIT_L_SYSTEM_TITLE);
+        if (MacTextParameterSheet.isAvailable()) {
+            action.get(10, TimeUnit.SECONDS);
+            fx(() -> {
+                var sheet = AppKitParameterProbe.textSheet(menuBar, "lSystemSheet");
+                var defaults = LSystemParameterInput.FORM.defaultDrafts();
+                for (int i = 0; i < defaults.size(); i++) {
+                    var input = AppKitParameterProbe.textField(sheet, i);
+                    assertEquals(defaults.get(i), AppKitParameterProbe.stringValue(input));
+                    AppKitParameterProbe.setText(input, "]");
+                    AppKitParameterProbe.action(sheet, "apply");
+                    assertTrue(sheet.isOpen());
+                    assertEquals("]", AppKitParameterProbe.stringValue(input));
+                    assertFalse(AppKitParameterProbe.text(sheet, "error").isEmpty());
+                    AppKitParameterProbe.setText(input, defaults.get(i));
+                }
+                AppKitParameterProbe.setText(AppKitParameterProbe.textField(sheet, 2), "7");
+                AppKitParameterProbe.action(sheet, "resetChoices");
+                for (int i = 0; i < texts.size(); i++) {
+                    var input = AppKitParameterProbe.textField(sheet, i);
+                    assertEquals(defaults.get(i), AppKitParameterProbe.stringValue(input));
+                    AppKitParameterProbe.setText(input, texts.get(i));
+                }
+                assertEquals(initial, view.sceneSnapshot());
+                AppKitParameterProbe.action(sheet, "apply");
+                return null;
+            });
+        } else {
+            DialogPane pane = awaitDialog("L-system Parameters");
+            fx(() -> {
+                for (int i = 0; i < texts.size(); i++) {
+                    input(pane, LSystemParameterInput.FIELD_IDS.get(i)).setText(texts.get(i));
+                }
+                confirm(pane);
+                return null;
+            });
+            action.get(10, TimeUnit.SECONDS);
+        }
+        await(() -> surface().completedRender() != null
+                && surface().completedRender().scene().lSystemParameters().equals(expected)
+                && !command("Render", MainMenuBar.EDIT_L_SYSTEM_TITLE).isDisable());
+        assertEquals(initial.withLSystemParameters(expected), fx(view::sceneSnapshot));
+        assertEquals("Lines: 768", fx(this::badgeEffort));
+        var frame = fx(() -> surface().completedRender()).frame();
+        var reference = new FractalCalculator(expected.createFormula())
+                .calculate(frame.request().width(), frame.request().height(), frame.renderGrid(), 1);
+        for (int index = 0; index < reference.size(); index++) {
+            assertEquals(reference.escaped(index), frame.samplePlane().escaped(index), "Class at " + index);
+            assertEquals(reference.smoothIterations(index), frame.samplePlane().smoothIterations(index), "Value at " + index);
+        }
+        fx(() -> { view.undoScene(); return null; });
+        await(() -> view.sceneSnapshot().equals(initial)
+                && !command("Render", MainMenuBar.EDIT_L_SYSTEM_TITLE).isDisable());
+        assertEquals("Lines: ≈1.05 × 10^6", fx(this::badgeEffort));
+        fx(() -> { command("Fractal", FractalPreset.TRICORN.toString()).fire(); return null; });
+        await(() -> !command("Color/Orbit Trap", "Point").isDisable());
+        assertTrue(fx(() -> command("Render", MainMenuBar.EDIT_L_SYSTEM_TITLE).isDisable()));
         assertTrue(fx(this::badgeEffort).startsWith("Iterations: "));
     }
 

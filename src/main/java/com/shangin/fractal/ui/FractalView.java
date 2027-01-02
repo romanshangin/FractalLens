@@ -23,6 +23,7 @@ import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.SceneHistory;
 import com.shangin.fractal.scene.IterationSettings;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.LSystemParameters;
 import com.shangin.fractal.scene.LyapunovParameters;
 import com.shangin.fractal.scene.NovaParameters;
 import com.shangin.fractal.scene.AntialiasSettings;
@@ -257,8 +258,8 @@ public class FractalView extends StackPane {
                 closeLoadingScreen();
             }
         });
-        // Progressive tiles of another fractal, Julia constant, Nova relaxation, Lyapunov or
-        // fern parameters never appear over the previous one's image. Julia GPU and map frames replace it whole instead.
+        // Progressive tiles of another fractal, Julia constant, Nova relaxation, Lyapunov,
+        // fern or L-system parameters never appear over the previous one's image. Julia GPU and map frames replace it whole instead.
         fractalSurface.setOnSetReplaced(() -> showLoadingScreen(true));
         fractalSurface.setOnWidePreviewChanged(modeIndicator::setWidePreview);
         // The map's marker follows the displayed frame: a map frame, or the exact frame a
@@ -857,10 +858,13 @@ public class FractalView extends StackPane {
         }
     }
 
-    /** The fern has no iteration limit; its badge shows the number of points. */
+    /** The fern and L-systems have no iteration limit; the badge shows the number of points or lines. */
     private void showIterations(int iterations) {
-        if (scene.fractal() == FractalPreset.BARNSLEY_FERN_V1) modeIndicator.setPoints(scene.fernParameters().points());
-        else modeIndicator.setIterations(iterations);
+        switch (scene.fractal()) {
+            case BARNSLEY_FERN_V1 -> modeIndicator.setPoints(scene.fernParameters().points());
+            case L_SYSTEM_V1 -> modeIndicator.setLines(scene.lSystemParameters().lines());
+            default -> modeIndicator.setIterations(iterations);
+        }
     }
 
     void setNovaParameters(NovaParameters parameters) {
@@ -887,6 +891,16 @@ public class FractalView extends StackPane {
         dismissContextMenu();
         changeScene(scene.withFernParameters(parameters));
         if (scene.fractal() == FractalPreset.BARNSLEY_FERN_V1) {
+            renderController.cancelCurrent();
+            fractalSurface.invalidateRefinement();
+            recalculate();
+        }
+    }
+
+    void setLSystemParameters(LSystemParameters parameters) {
+        dismissContextMenu();
+        changeScene(scene.withLSystemParameters(parameters));
+        if (scene.fractal() == FractalPreset.L_SYSTEM_V1) {
             renderController.cancelCurrent();
             fractalSurface.invalidateRefinement();
             recalculate();

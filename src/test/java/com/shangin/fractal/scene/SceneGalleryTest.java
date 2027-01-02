@@ -100,6 +100,23 @@ class SceneGalleryTest {
     }
 
     @Test
+    void lSystemParametersAreRequiredForLSystemsAndRejectedElsewhere() {
+        String system = entry("system", ", \"lSystemParameters\": {\"axiom\": \"F\", \"rules\": \"F=F+F\", "
+                + "\"generations\": 3, \"turnAngle\": 60, \"startAngle\": 5}").replace("MANDELBROT", "L_SYSTEM_V1");
+        var parsed = SceneGallery.read(catalog(system));
+        assertEquals(List.of(), parsed.problems());
+        assertEquals(new LSystemParameters("F", "F=F+F", 3, 60, 5),
+                parsed.entries().getFirst().scene().lSystemParameters());
+        for (String invalid : List.of(
+                system.replace("L_SYSTEM_V1", "MANDELBROT"),
+                system.replace("F=F+F", "F=F]"),
+                system.replace("\"startAngle\"", "\"start\""),
+                entry("system", "").replace("MANDELBROT", "L_SYSTEM_V1"))) {
+            assertEquals(1, SceneGallery.read(catalog(invalid)).problems().size(), invalid);
+        }
+    }
+
+    @Test
     void bundledEntriesKeepExactCoordinatesAndJuliaConstants() throws IOException {
         var entries = SceneGallery.loadBundled().entries();
         var zoom = entries.stream().filter(entry -> entry.id().equals("mandelbrot-zoom-sequence")).findFirst().orElseThrow();

@@ -52,6 +52,10 @@ public record FractalDestination(String name, Viewport viewport) {
                     point("Right Frond", "1.5", "3.5", "1"),
                     point("Nested Fronds", "1.5", "3.5", "0.02"),
                     point("Tip", "1.9", "9.3", "1.5"));
+            case L_SYSTEM_V1 -> List.of(
+                    point("Last Curls", "-0.7", "-0.35", "0.6"),
+                    point("Inlets", "0.02", "-0.1", "0.6"),
+                    point("Single Lines", "-0.518", "0.3207", "0.03"));
             case TRICORN -> List.of(
                     point("Western Branch", "-1.25", "0", "0.625"),
                     point("Western Miniature", "-1.756", "0", "0.1"),

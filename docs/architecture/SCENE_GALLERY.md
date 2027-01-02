@@ -62,7 +62,7 @@ Opening a place applies its scene through `FractalView.applyScene`, the same pat
 as restoring a bookmark or applying a shared preset: precision is validated against
 the current window before mutation, the change is one history step, the current
 render is cancelled, the loading screen covers a change of fractal, Julia constant,
-Nova relaxation, Lyapunov or Barnsley Fern parameters and no stale pixels are published. The entry fixes fractal, viewport,
+Nova relaxation, Lyapunov, Barnsley Fern or L-system parameters and no stale pixels are published. The entry fixes fractal, viewport,
 Julia constant, iterations and coloring; the viewer's standard and deep zoom antialiasing modes are kept, because
 they are a presentation choice rather than part of a place. If a place cannot be
 rendered at the current size, an error is shown, the window stays open and the
@@ -109,7 +109,8 @@ at R = 1; its entries require `novaParameters`. Magnet Type I adds its home view
 Upper Crown and Eastern Islands. Lyapunov adds its home view, Upper Swallow and
 Zircon City; its entries require `lyapunovParameters`. Barnsley Fern
 adds its home view, Right Frond and Nested Fronds; its entries require
-`fernParameters`. Additional entries:
+`fernParameters`. L-system adds the dragon curve, the Koch snowflake and a plant;
+its entries require `lSystemParameters`. Additional entries:
 
 - **Spiral Zoom Target** (Mandelbrot): the center of the Wikimedia Commons
   animation *Mandelbrot sequence new.gif*,

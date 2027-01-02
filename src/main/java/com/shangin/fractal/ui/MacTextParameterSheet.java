@@ -8,7 +8,7 @@ import java.util.stream.IntStream;
 
 /** Native editor using the same rules as the JavaFX form. The text drafts arrive joined in the second argument. */
 final class MacTextParameterSheet<T> extends MacParameterSheet<T> {
-    private final TextParameterForm<T> form;
+    private final TextParameterCheck<T> check;
 
     static <T> MacTextParameterSheet<T> show(Window owner, TextParameterForm<T> form, T current, Consumer<T> apply) {
         var sheet = new MacTextParameterSheet<>(owner, form, apply);
@@ -25,15 +25,23 @@ final class MacTextParameterSheet<T> extends MacParameterSheet<T> {
 
     private MacTextParameterSheet(Window owner, TextParameterForm<T> form, Consumer<T> apply) {
         super(owner, apply);
-        this.form = form;
+        check = new TextParameterCheck<>(form);
     }
 
     @Override int invalidField(String choices, String texts) {
-        return form.invalidField().applyAsInt(drafts(texts));
+        return check.invalidField(drafts(texts));
     }
 
     @Override T parse(String choices, String texts) {
-        return form.parse().apply(drafts(texts));
+        return check.parse(drafts(texts));
+    }
+
+    @Override int submit(String choices, String texts) {
+        return check.submit(drafts(texts), this::resubmit);
+    }
+
+    @Override void draftsReset() {
+        check.cancel();
     }
 
     static List<String> drafts(String texts) {

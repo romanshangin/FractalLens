@@ -180,6 +180,33 @@ first visible progress, completion and cancellation at the default count and at
 - [ ] **Windows.** Run the checks with JavaFX controls.
 - [ ] **Linux.** Run the checks in a graphical desktop session.
 
+## L-system
+
+Direct CPU preset that draws the path of a turtle, with an editable axiom,
+rules, generations and angles. See the
+[formula and coloring contract](../architecture/FRACTAL_DESTINATIONS.md#l-system)
+and the [shared 2D criteria](BACKLOG.md#61-additional-2d-fractals).
+
+[Development Mac checks](COMPLETED.md#l-system-on-macos) are complete.
+On other hosts, at a realistic window size check the home view, the three
+destinations, gallery thumbnails, pan, zoom to the precision limit and Reset
+View. Edit every field, including invalid symbols, unpaired brackets, a path that
+is empty, too long or crowded in one place (`F`, `F=F++F`, 16 generations, 90°),
+Reset to Defaults, Escape and Cancel, then Undo. Check that long rules can be
+read and edited in the sheet and that the whole error is visible.
+Restore a bookmark and a session. Check palettes, histogram and all antialiasing
+modes, and compare the decoded PNG with the view. Verify that the badge shows the
+lines, that orbit traps turn off and stay disabled, that the other parameter
+commands stay disabled and that linking with another fractal is refused. Switch
+presets and systems during rendering without mixed frames. Record first visible
+progress, completion and cancellation for the default and for a dense system
+such as `X`, `X=F[+X][-X]`, 12 generations and 30°. Check that applying a long arc,
+`F`, `F=F+F`, 20 generations and 0.0001°, does not stall the interface. Edit the
+drafts and press Escape right after Apply; neither may change the scene later.
+
+- [ ] **Windows.** Run the checks with JavaFX controls.
+- [ ] **Linux.** Run the checks in a graphical desktop session.
+
 ## Magnet Type I
 
 Check the [CPU parameter plane](../architecture/FRACTAL_DESTINATIONS.md#magnet-type-i)
