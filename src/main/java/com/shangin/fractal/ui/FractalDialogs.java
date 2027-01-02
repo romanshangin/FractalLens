@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.Map;
 import java.util.IdentityHashMap;
 import javafx.stage.Modality;
@@ -324,6 +325,8 @@ final class FractalDialogs {
             inputs.add(input);
         }
         Label error = errorLabel();
+        var check = new TextParameterCheck<>(form);
+        Supplier<List<String>> drafts = () -> inputs.stream().map(TextField::getText).toList();
         VBox content = new VBox(14, hint, fields, error);
         content.getStyleClass().add("dialog-body");
         dialog.getDialogPane().setContent(content);
@@ -336,27 +339,32 @@ final class FractalDialogs {
             event.consume();
             List<String> defaults = form.defaultDrafts();
             for (int i = 0; i < inputs.size(); i++) inputs.get(i).setText(defaults.get(i));
-            validateTextParameters(dialog, form, inputs, error, false);
+            // Also when the drafts were the defaults already, which is no edit.
+            check.cancel();
+            showInvalidField(dialog, form, inputs, error, check.invalidField(drafts.get()), false);
             inputs.getFirst().requestFocus();
             inputs.getFirst().selectAll();
         });
         confirm.addEventFilter(ActionEvent.ACTION, event -> {
-            if (!validateTextParameters(dialog, form, inputs, error, true)) event.consume();
+            int invalid = check.submit(drafts.get(), () -> { if (dialog.isShowing()) confirm.fire(); });
+            if (invalid != 0) event.consume();
+            if (invalid != TextParameterCheck.PENDING) {
+                showInvalidField(dialog, form, inputs, error, invalid, true);
+            }
         });
         for (TextField input : inputs) {
             input.setOnAction(event -> { confirm.fire(); event.consume(); });
             input.textProperty().addListener(ignored -> {
-                if (error.isVisible()) validateTextParameters(dialog, form, inputs, error, false);
+                int invalid = check.invalidField(drafts.get());
+                if (error.isVisible()) showInvalidField(dialog, form, inputs, error, invalid, false);
             });
         }
-        dialog.setResultConverter(button -> button == apply
-                ? form.parse().apply(inputs.stream().map(TextField::getText).toList()) : null);
+        dialog.setResultConverter(button -> button == apply ? check.parse(drafts.get()) : null);
         return dialog;
     }
 
-    private static boolean validateTextParameters(Dialog<?> dialog, TextParameterForm<?> form,
-                                                  List<TextField> inputs, Label error, boolean focus) {
-        int invalidIndex = form.invalidField().applyAsInt(inputs.stream().map(TextField::getText).toList());
+    private static void showInvalidField(Dialog<?> dialog, TextParameterForm<?> form, List<TextField> inputs,
+                                         Label error, int invalidIndex, boolean focus) {
         for (int i = 0; i < inputs.size(); i++) {
             boolean invalid = invalidIndex == i + 1;
             inputs.get(i).pseudoClassStateChanged(PseudoClass.getPseudoClass("invalid"), invalid);
@@ -364,14 +372,13 @@ final class FractalDialogs {
         }
         if (invalidIndex == 0) {
             clearError(dialog, error);
-            return true;
+            return;
         }
         showError(dialog, error, form.error());
         if (focus) {
             inputs.get(invalidIndex - 1).requestFocus();
             inputs.get(invalidIndex - 1).selectAll();
         }
-        return false;
     }
 
     static Optional<SettingsWindow.Values> settings(Window owner, SettingsWindow.Values current) {
@@ -623,6 +630,9 @@ final class FractalDialogs {
                 + "For Barnsley Fern, edit the number of points and the seed in Render. Colors show how densely the points "
                 + "lie, and the interior color is the background. When the fern breaks up into dots at a high zoom, "
                 + "add points, up to 1e15. The iteration limit in Settings and Orbit Trap do not apply.\n"
+                + "For L-system, edit the axiom, rules, generations and angles in Render. Colors follow the path from "
+                + "its start to its end, and the interior color is the background. Where lines overlap, the one "
+                + "drawn first is visible. The iteration limit in Settings and Orbit Trap do not apply.\n"
                 + "Render → Julia GPU renders Julia on the GPU in one fast pass. The image is approximate "
                 + "near the set boundary and cannot be exported; turn it off for the exact image.\n"
                 + "In Mandelbrot, right-click a point and choose Open Julia Set Here to open the Julia set for that point; "
@@ -632,7 +642,8 @@ final class FractalDialogs {
                 + "Use File → Export PNG… to save the rendered image.\n\n"
                 + "Render status\n\n"
                 + "The badge in the bottom-left corner shows the rendering mode and the state of the current frame. "
-                + "Hover over it to see the zoom and the iteration limit, or the number of points for Barnsley Fern.\n"
+                + "Hover over it to see the zoom and the iteration limit, the number of points for Barnsley Fern "
+                + "or the number of lines for L-system.\n"
                 + "Standard (blue dot): standard-precision rendering.\n"
                 + "Deep Zoom (coral dot): high-precision rendering for deep magnification "
                 + "of Mandelbrot or Julia.\n"

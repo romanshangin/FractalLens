@@ -332,6 +332,32 @@ class FractalSceneJsonTest {
     }
 
     @Test
+    void lSystemParametersAreRequiredOnlyForThatFractalAndRejectedWhenInvalid() {
+        var ice = com.shangin.fractal.coloring.PalettePreset.ICE;
+        var parameters = new LSystemParameters("X", "X=F+[[X]-X]-F[-FX]+X,F=FF", 7, 25.7, 64.3);
+        var system = FractalScene.create(com.shangin.fractal.formula.FractalPreset.L_SYSTEM_V1, ice);
+        var mandelbrot = FractalScene.create(com.shangin.fractal.formula.FractalPreset.MANDELBROT, ice);
+        for (var scene : java.util.List.of(system, system.withLSystemParameters(parameters),
+                system.withLSystemParameters(new LSystemParameters("F", "", 0, 1e-7, -0.0)),
+                mandelbrot, mandelbrot.withLSystemParameters(parameters))) {
+            assertEquals(scene, FractalSceneJson.read(FractalSceneJson.write(scene)));
+        }
+        assertFalse(FractalSceneJson.write(mandelbrot).contains("lSystem"));
+
+        String json = FractalSceneJson.write(system.withLSystemParameters(parameters));
+        for (String[] damage : new String[][] {
+                {"\"lSystemParameters\"", "\"other\""}, {"\"axiom\": \"X\"", "\"axiom\": \"\""},
+                {"\"axiom\": \"X\"", "\"axiom\": 1"}, {"[[X]", "[[X"}, {",F=FF", ",F=F F"}, {",F=FF", ",X=FF"},
+                {"\"generations\": 7", "\"generations\": 51"}, {"\"generations\": 7", "\"generations\": 1.5"},
+                {"\"generations\": 7", "\"generations\": 30"}, {"\"generations\": 7", "\"generations\": 0"},
+                {"25.7", "0"}, {"25.7", "181"}, {"64.3", "360"}, {"64.3", "-1"}, {"\"startAngle\"", "\"start\""}}) {
+            String text = json.replace(damage[0], damage[1]);
+            assertNotEquals(json, text);
+            assertThrows(IllegalArgumentException.class, () -> FractalSceneJson.read(text), damage[1]);
+        }
+    }
+
+    @Test
     void negativeZeroIsWrittenAsTheZeroItReadsBackAs() {
         FractalScene scene = FractalScene.create(com.shangin.fractal.formula.FractalPreset.JULIA,
                 com.shangin.fractal.coloring.PalettePreset.ICE)

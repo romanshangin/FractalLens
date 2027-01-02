@@ -16,7 +16,7 @@ final class LyapunovParameterInput {
                     + "These counts replace the iteration limit in Settings.",
             List.of("Sequence", "Warm-up iterations", "Measured iterations"), FIELD_IDS, ERROR,
             LyapunovParameters.DEFAULT, LyapunovParameterInput::drafts, LyapunovParameterInput::invalidField,
-            LyapunovParameterInput::parse);
+            LyapunovParameterInput::parse, 0);
 
     private LyapunovParameterInput() {}
 

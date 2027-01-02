@@ -10,6 +10,7 @@ import com.shangin.fractal.formula.FractalDestination;
 import com.shangin.fractal.scene.FernParameters;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.LSystemParameters;
 import com.shangin.fractal.scene.LyapunovParameters;
 import com.shangin.fractal.scene.NovaParameters;
 import com.shangin.fractal.scene.WidePreviewSettings;
@@ -83,6 +84,7 @@ final class MainMenuBar extends MenuBar {
     static final String EDIT_NOVA_TITLE = "Edit Nova Parameters…";
     static final String EDIT_LYAPUNOV_TITLE = "Edit Lyapunov Parameters…";
     static final String EDIT_FERN_TITLE = "Edit Barnsley Fern Parameters…";
+    static final String EDIT_L_SYSTEM_TITLE = "Edit L-system Parameters…";
     static final String JULIA_GPU_TITLE = "Julia GPU";
     private final CheckMenuItem juliaGpu = new CheckMenuItem(JULIA_GPU_TITLE);
     private final ToggleGroup palettes = new ToggleGroup();
@@ -99,6 +101,7 @@ final class MainMenuBar extends MenuBar {
     private MacNovaSheet novaSheet;
     private MacTextParameterSheet<LyapunovParameters> lyapunovSheet;
     private MacTextParameterSheet<FernParameters> fernSheet;
+    private MacTextParameterSheet<LSystemParameters> lSystemSheet;
     private final Menu orbitTrapMenu;
     private MacSettingsSheet settingsSheet;
     private final MenuItem fileSettings;
@@ -191,6 +194,7 @@ final class MainMenuBar extends MenuBar {
                 command(EDIT_NOVA_TITLE, null, this::showNovaParameters),
                 command(EDIT_LYAPUNOV_TITLE, null, this::showLyapunovParameters),
                 command(EDIT_FERN_TITLE, null, this::showFernParameters),
+                command(EDIT_L_SYSTEM_TITLE, null, this::showLSystemParameters),
                 command(JuliaExplorer.TITLE, null, () -> {
                     if (explorer != null && explorer.isShowing() && explorer.view() == fractalView) {
                         explorer.toFront();
@@ -416,6 +420,9 @@ final class MainMenuBar extends MenuBar {
         render.getItems().stream()
                 .filter(item -> EDIT_FERN_TITLE.equals(item.getText()))
                 .forEach(item -> item.setDisable(rendering || currentFractal != FractalPreset.BARNSLEY_FERN_V1));
+        render.getItems().stream()
+                .filter(item -> EDIT_L_SYSTEM_TITLE.equals(item.getText()))
+                .forEach(item -> item.setDisable(rendering || currentFractal != FractalPreset.L_SYSTEM_V1));
         // A mode switch, not a scene edit: available whenever Julia is shown and the GPU works.
         juliaGpu.setDisable(currentFractal != FractalPreset.JULIA
                 || !juliaGpu.isSelected() && !fractalView.isJuliaGpuAvailable());
@@ -534,12 +541,30 @@ final class MainMenuBar extends MenuBar {
                 .ifPresent(fractalView::setFernParameters);
     }
 
+    private void showLSystemParameters() {
+        if (currentFractal != FractalPreset.L_SYSTEM_V1 || parameterSheetOpen()) return;
+        LSystemParameters current = fractalView.sceneSnapshot().lSystemParameters();
+        if (MacTextParameterSheet.isAvailable()) {
+            try {
+                lSystemSheet = MacTextParameterSheet.show(stage, LSystemParameterInput.FORM, current,
+                        fractalView::setLSystemParameters);
+                return;
+            } catch (LinkageError | RuntimeException error) {
+                System.getLogger(MainMenuBar.class.getName()).log(System.Logger.Level.WARNING,
+                        "Native L-system sheet unavailable; using JavaFX dialog", error);
+            }
+        }
+        FractalDialogs.textParameters(stage, LSystemParameterInput.FORM, current)
+                .ifPresent(fractalView::setLSystemParameters);
+    }
+
     boolean parameterSheetOpen() {
         return MacParameterSheet.hasOpenSheet(stage)
                 || juliaSheet != null && juliaSheet.isOpen()
                 || novaSheet != null && novaSheet.isOpen()
                 || lyapunovSheet != null && lyapunovSheet.isOpen()
                 || fernSheet != null && fernSheet.isOpen()
+                || lSystemSheet != null && lSystemSheet.isOpen()
                 || settingsSheet != null && settingsSheet.isOpen()
                 || sceneActions.hasOpenSheet();
     }
@@ -639,6 +664,7 @@ final class MainMenuBar extends MenuBar {
         if (novaSheet != null) novaSheet.close();
         if (lyapunovSheet != null) lyapunovSheet.close();
         if (fernSheet != null) fernSheet.close();
+        if (lSystemSheet != null) lSystemSheet.close();
         if (settingsSheet != null) settingsSheet.close();
         closed = true;
         if (applicationMenuSettings != null) applicationMenuSettings.detach();

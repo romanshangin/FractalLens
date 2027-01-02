@@ -7,6 +7,7 @@ import com.shangin.fractal.scene.ColoringSettings;
 import com.shangin.fractal.scene.FernParameters;
 import com.shangin.fractal.scene.FractalScene;
 import com.shangin.fractal.scene.JuliaParameters;
+import com.shangin.fractal.scene.LSystemParameters;
 import com.shangin.fractal.scene.LyapunovParameters;
 import com.shangin.fractal.scene.NovaParameters;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,15 @@ class FormulaDefinitionTest {
         assertSameSet(true, julia, julia.withNovaParameters(new NovaParameters(1.5)));
         assertSameSet(true, nova, nova.withLyapunovParameters(new LyapunovParameters("BBA", 10, 20)));
         assertSameSet(true, nova, nova.withFernParameters(new FernParameters(10, 20)));
+        assertSameSet(true, nova, nova.withLSystemParameters(new LSystemParameters("FF", "", 1, 30, 0)));
+    }
+
+    @Test
+    void presetsKnowWhetherTheirFormulasMeasureAreas() {
+        for (var preset : FractalPreset.values()) {
+            assertEquals(preset.createFormula() instanceof com.shangin.fractal.formula.PixelAreaFormula,
+                    FormulaDefinition.forPreset(preset, OrbitTrap.NONE).measuresPixelArea(), preset.toString());
+        }
     }
 
     private static void assertSameSet(boolean expected, FractalScene first, FractalScene second) {

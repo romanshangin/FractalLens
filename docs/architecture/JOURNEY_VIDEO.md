@@ -30,8 +30,8 @@ Open replaces the draft after parsing. Save As writes a versioned JSON project
   exact zero; a component that does not move keeps its own error. Dimensions
   change the horizontal field of view using the standalone sample grid.
 * Within one formula, interpolate Julia c, Nova R and palette scale/offset linearly.
-  Palette stops, interior color, orbit trap, iteration policy, Lyapunov
-  and Barnsley Fern parameters change at the destination anchor. A different formula holds the previous scene until a cut.
+  Palette stops, interior color, orbit trap, iteration policy, Lyapunov,
+  Barnsley Fern and L-system parameters change at the destination anchor. A different formula holds the previous scene until a cut.
   No morph between unrelated formulas is implied.
 
 ## Encoding and restart

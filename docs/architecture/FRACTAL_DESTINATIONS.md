@@ -242,3 +242,72 @@ parameters. Journey Video keeps the parameters of a keyframe until the next one.
 
 Right Frond, Nested Fronds and Tip were framed locally. Go to changes the viewport
 and keeps the parameters. The gallery shows the home view, Right Frond and Nested Fronds.
+
+## L-system
+
+An [L-system](https://en.wikipedia.org/wiki/L-system) starts with a text, the axiom,
+and replaces all its letters by their rules at once, a fixed number of times. A turtle
+then reads the result:
+
+| Symbol | Action |
+| --- | --- |
+| `F`, `G` | Draw a line of length 1 |
+| `f` | Move by 1 without drawing |
+| `+`, `-` | Turn left, right by the turn angle |
+| `[`, `]` | Remember the position and heading, return to them |
+| Other letters | None; they only take part in the rules |
+
+The preset and cache key is `L_SYSTEM_V1`. Reset View fits the figure and keeps the
+parameters. Render → Edit L-system Parameters changes five values:
+
+- **Axiom:** 1 to 100 symbols, `F` by default.
+- **Rules:** one per letter, separated by commas, up to 500 characters without spaces.
+  The default is `F=F+G, G=F-G`, the dragon curve. A letter without a rule stays, and an
+  empty rule such as `X=` erases it. Upper and lower case differ. Brackets must be paired
+  within the axiom and within each rule.
+- **Generations:** 0 to 50, 20 by default.
+- **Turn angle:** above 0 and up to 180 degrees, 90 by default.
+- **Start angle:** from 0 to below 360 degrees, counterclockwise from the right, 0 by default.
+
+The path must draw at least one line and have at most 2,000,000 lines and moves. No pixel,
+at any place and zoom, may have to examine more than 32,768 of its nodes, described below.
+This counts nodes that are split and those that do not reach the pixel, so neither a long
+tail nor deep nesting hides a place that takes long to draw. Curves that do not retrace
+themselves need a few hundred. To check it, squares twice as wide as the pixels are searched,
+from the whole figure down to a few lines, and only where smaller pixels could exceed the
+limit. The count for a square is an upper bound, so a system just below the limit for its
+pixels can be rejected. The editor rejects such systems at the Generations field.
+
+The text is never expanded. A letter with a number of generations left is one node, shared
+by all its occurrences. It knows its children and a circle around its part of the path, so
+memory depends on the rules and generations and not on the length of the path. The circles
+come from convex outlines that exist only while the figure is built. An outline keeps at
+most 32 corners and the largest distance by which it may miss the path, so a long arc
+does not keep every step. The turns within a rule add up as exact decimals, and positions
+add up with about 106 bits. The figure is scaled so that the longer side of its bounds,
+including moves, spans −1 to 1. The bounds do not include the error of the outlines.
+
+A pixel shows the first line of the path that crosses it. Its left and bottom edges belong
+to it. The search descends only into nodes whose circle reaches the pixel, and stops at the
+first line. A render can be cancelled every eight pixels. A node no larger than a quarter of a pixel is
+drawn as the center of its bounds, which moves a line by no more than that. Neighboring pixels share their edges as for the
+[fern](#barnsley-fern), so lines have no gaps and tiles and panned frames fit together.
+
+The palette value is `60 + 70·n/N` for line n of N, so colors follow the path from its
+start to its end. A pixel without lines has the interior color. Lines stay about one
+pixel wide at every zoom.
+
+The parameters replace the scene's iteration settings, so Settings has no effect on
+the image, and the badge shows the number of lines. Direct binary64 CPU rendering
+supports palette, histogram, AA and PNG output. Navigation stops at 2^16 units in the last
+place of 1 per pixel, or a pixel of about 1.5e-11. Rounding moves a line by less than 2^14
+of them, a quarter of the smallest pixel, for every accepted system: the rotations of up
+to 51 nested levels are rounded, and so are the bounds that place the figure. The shortest
+possible step, 1e-6, is still far larger than the whole view. Orbit traps are unsupported and behave as for [Lyapunov](#lyapunov).
+Deep zoom and GPU rendering are unsupported. Navigation links only two L-system views.
+Frame and AA cache identities include all five parameters. Journey Video keeps the
+parameters of a keyframe until the next one.
+
+Last Curls, Inlets and Single Lines were framed locally for the dragon curve. Go to
+changes the viewport and keeps the parameters. The gallery shows the home views of the
+dragon curve, the Koch snowflake and a branching plant.

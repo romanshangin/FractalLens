@@ -94,7 +94,17 @@ public enum FractalPreset {
             new Viewport("0.24", "5", "10.6"),
             5.4,
             10.6,
-            16.0);
+            16.0),
+
+    L_SYSTEM_V1(
+            "L-system",
+            () -> new LSystemFormula(LSystemFormula.DEFAULT_AXIOM, LSystemFormula.DEFAULT_RULES,
+                    LSystemFormula.DEFAULT_GENERATIONS, LSystemFormula.DEFAULT_TURN_ANGLE,
+                    LSystemFormula.DEFAULT_START_ANGLE),
+            new Viewport("0", "0", "2.2"),
+            2.2,
+            2.2,
+            LSystemFormula.MIN_ULPS_PER_PIXEL);
 
     private final String displayName;
     private final Supplier<FractalFormula> formulaSupplier;
@@ -144,9 +154,14 @@ public enum FractalPreset {
         return this == MANDELBROT || this == JULIA;
     }
 
-    /** Traps measure orbits in the complex plane; the Lyapunov orbit is a single real number and the fern has none. */
+    /** Whether the formula is a {@link PixelAreaFormula}. */
+    public boolean measuresPixelArea() {
+        return this == BARNSLEY_FERN_V1 || this == L_SYSTEM_V1;
+    }
+
+    /** Traps measure orbits in the complex plane; the Lyapunov orbit is a single real number, and the fern and L-systems have none. */
     public boolean supportsOrbitTraps() {
-        return this != LYAPUNOV_V1 && this != BARNSLEY_FERN_V1;
+        return this != LYAPUNOV_V1 && this != BARNSLEY_FERN_V1 && this != L_SYSTEM_V1;
     }
 
     /** Includes the first Julia-family orbit step, whose derivative vanishes near z0 = 0. */
@@ -157,6 +172,8 @@ public enum FractalPreset {
         if (this == MAGNET_I_V1) return step / Math.ulp(2.0) >= minimumUlpsPerPixel;
         // Every fern point is computed with offsets up to the height of the fern.
         if (this == BARNSLEY_FERN_V1) return step / Math.ulp(BarnsleyFernFormula.MAX_Y) >= minimumUlpsPerPixel;
+        // The figure fills [-1, 1], and a position in it adds up the rounding of every generation.
+        if (this == L_SYSTEM_V1) return step / Math.ulp(1.0) >= minimumUlpsPerPixel;
         // Nova adds c to values near 1, so tiny coordinates need the spacing of doubles at 1.
         if (this == NOVA_CUBIC_V1) return step / Math.ulp(1.0) >= minimumUlpsPerPixel;
         if (!usesJuliaParameters()) return true;

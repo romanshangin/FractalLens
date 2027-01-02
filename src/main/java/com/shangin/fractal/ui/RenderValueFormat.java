@@ -8,7 +8,7 @@ import java.util.Objects;
 /**
  * Locale-independent values for the render badge, its tooltip, Copy Coordinates and Zoom
  * and Go to Coordinates. Coordinates and zoom are compact but always re-enterable decimals;
- * iteration limits and point counts use a compact power-of-ten mode.
+ * iteration limits, point and line counts use a compact power-of-ten mode.
  */
 final class RenderValueFormat {
     private static final BigDecimal SCIENTIFIC_THRESHOLD = BigDecimal.valueOf(1_000_000);
@@ -49,7 +49,7 @@ final class RenderValueFormat {
         return rounded.signum() == 0 ? "0" : rounded.stripTrailingZeros().toPlainString();
     }
 
-    /** An iteration limit or a number of points. */
+    /** An iteration limit or a number of points or lines. */
     static String count(long value) {
         BigDecimal count = BigDecimal.valueOf(value);
         if (count.compareTo(SCIENTIFIC_THRESHOLD) < 0) return count.toPlainString();

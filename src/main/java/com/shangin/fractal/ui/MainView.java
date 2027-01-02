@@ -189,7 +189,7 @@ public class MainView extends BorderPane {
         else if (!linkedNavigation.link()) {
             showError("Views cannot be linked", "The other view cannot show the location of the active view. "
                     + "Mandelbrot, Multibrot, Tricorn, Nova and Magnet Type I can be linked with each other, as can Julia, Newton and Burning Ship Julia. "
-                    + "Burning Ship, Lyapunov and Barnsley Fern link only with themselves. Only Mandelbrot and Julia support deep zoom, "
+                    + "Burning Ship, Lyapunov, Barnsley Fern and L-system link only with themselves. Only Mandelbrot and Julia support deep zoom, "
                     + "Mandelbrot without an orbit trap.");
         }
         return linkedNavigation.isLinked();

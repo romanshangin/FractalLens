@@ -1292,6 +1292,19 @@ test('missing results and required skips are not passes', () => {
   assert.ok(coverageGap('fx-fallback-suite', partial, partial + ', Time elapsed: 0 s -- in example.DialogRoutingFallbackFxTest'));
 });
 
+test('text parameter checks may skip only their AppKit cases, and only outside macOS', () => {
+  const gap = (skipped: number, platform: NodeJS.Platform) => {
+    const total = 'Tests run: 6, Failures: 0, Errors: 0, Skipped: ' + skipped;
+    return coverageGap('fx-suite', total, total + ', Time elapsed: 0 s -- in com.shangin.fractal.ui.TextParameterCheckFxTest', platform);
+  };
+  for (const platform of ['linux', 'win32'] as const) {
+    assert.equal(gap(3, platform), false, platform);
+    assert.ok(gap(4, platform), platform);
+  }
+  assert.equal(gap(0, 'darwin'), false);
+  assert.ok(gap(1, 'darwin'));
+});
+
 for (const verificationRequired of [true, false]) {
   test('post-CLEAN regression consumes a repair and requires a new review, verify=' + verificationRequired, async () => {
     let revision = 0;

@@ -239,6 +239,7 @@ class MacSystemMenuFxTest {
                     || MainMenuBar.EDIT_NOVA_TITLE.equals(item.getText())
                     || MainMenuBar.EDIT_LYAPUNOV_TITLE.equals(item.getText())
                     || MainMenuBar.EDIT_FERN_TITLE.equals(item.getText())
+                    || MainMenuBar.EDIT_L_SYSTEM_TITLE.equals(item.getText())
                     || JuliaExplorer.TITLE.equals(item.getText()) || MainMenuBar.JULIA_GPU_TITLE.equals(item.getText());
             assertEquals(item instanceof Menu ? false : unavailable, item.isDisable(), itemPath);
             assertEquals(item instanceof Menu || !unavailable, AppKitMenuProbe.enabled(itemPath),

@@ -33,8 +33,13 @@ implementation; do not assume existing escape-time, deep-zoom or cache rules app
   progressive density rendering without storing the points.
   [Acceptance](ACCEPTANCE.md#barnsley-fern) remains open. Other iterated
   function systems and editable transforms are not included.
-- [ ] **L-system:** configurable axiom, production rules, generation limit,
-  turn angle and 2D turtle geometry; bound expansion size and rendering work.
+- **L-system:** the [turtle path](../architecture/FRACTAL_DESTINATIONS.md#l-system)
+  is implemented for the CPU with an editable axiom, production rules,
+  generations, turn angle and start angle. The text is never expanded, and the
+  length of the path and the number of lines in one place are limited. It is
+  [accepted on the development Mac](COMPLETED.md#l-system-on-macos).
+  [Windows and Linux checks](ACCEPTANCE.md#l-system) remain open. Random,
+  context-sensitive and parametric rules are not included.
 - [ ] **Acceptance:** expose family-specific controls and Reset View; version
   scene/bookmark/session serialization and cache identity for the new parameters.
   Verify known sample/image fixtures, deterministic output where applicable,

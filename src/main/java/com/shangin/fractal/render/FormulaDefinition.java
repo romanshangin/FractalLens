@@ -10,8 +10,10 @@ import com.shangin.fractal.formula.NewtonFormula;
 import com.shangin.fractal.formula.NovaFormula;
 import com.shangin.fractal.scene.FernParameters;
 import com.shangin.fractal.scene.FractalScene;
+import com.shangin.fractal.scene.LSystemParameters;
 import com.shangin.fractal.scene.LyapunovParameters;
 
+import java.util.HashMap;
 import java.util.Objects;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -63,6 +65,7 @@ public final class FormulaDefinition {
             case NOVA_CUBIC_V1 -> Map.of("relaxation", NovaFormula.DEFAULT_RELAXATION);
             case LYAPUNOV_V1 -> lyapunovKey(LyapunovParameters.DEFAULT);
             case BARNSLEY_FERN_V1 -> fernKey(FernParameters.DEFAULT);
+            case L_SYSTEM_V1 -> lSystemKey(LSystemParameters.DEFAULT);
             default -> Map.of();
         };
         return new FormulaDefinition(
@@ -90,6 +93,12 @@ public final class FormulaDefinition {
                     fernKey(scene.fernParameters()), scene.fernParameters()::createFormula,
                     scene.fractal());
         }
+        if (scene.fractal() == FractalPreset.L_SYSTEM_V1) {
+            return new FormulaDefinition(
+                    scene.fractal().name(), scene.fractal(), scene.coloring().orbitTrap(),
+                    lSystemKey(scene.lSystemParameters()), once(scene.lSystemParameters()::createFormula),
+                    scene.fractal());
+        }
         if (!scene.fractal().usesJuliaParameters()) {
             return forPreset(scene.fractal(), scene.coloring().orbitTrap());
         }
@@ -101,6 +110,19 @@ public final class FormulaDefinition {
                 () -> scene.fractal() == FractalPreset.BURNING_SHIP_JULIA
                         ? new BurningShipJuliaFormula(real, imaginary) : new JuliaFormula(real, imaginary),
                 scene.fractal());
+    }
+
+    /** Every antialiasing tile asks for a calculator; an L-system builds its figure for the first only. */
+    private static Supplier<FractalFormula> once(Supplier<FractalFormula> factory) {
+        return new Supplier<>() {
+            private FractalFormula formula;
+
+            @Override
+            public synchronized FractalFormula get() {
+                if (formula == null) formula = factory.get();
+                return formula;
+            }
+        };
     }
 
     /**
@@ -116,6 +138,24 @@ public final class FormulaDefinition {
 
     private static Map<String, Double> fernKey(FernParameters parameters) {
         return Map.of("points", (double) parameters.points(), "seed", (double) parameters.seed());
+    }
+
+    /**
+     * The texts as whole numbers of six characters each, which a double holds exactly. A line
+     * break separates the axiom from the rules, so different texts always have different numbers.
+     */
+    private static Map<String, Double> lSystemKey(LSystemParameters parameters) {
+        Map<String, Double> key = new HashMap<>();
+        key.put("generations", (double) parameters.generations());
+        key.put("turnAngle", parameters.turnAngle());
+        key.put("startAngle", parameters.startAngle());
+        String text = parameters.axiom() + "\n" + parameters.rules();
+        for (int start = 0; start < text.length(); start += 6) {
+            long number = 0;
+            for (int i = start; i < Math.min(start + 6, text.length()); i++) number = number << 8 | text.charAt(i);
+            key.put("text" + start / 6, (double) number);
+        }
+        return key;
     }
 
     /** Compatibility factory for tests and extension formulas outside presets. */
@@ -147,7 +187,8 @@ public final class FormulaDefinition {
 
     /** Whether samples depend on the edges of a pixel instead of its center. */
     boolean measuresPixelArea() {
-        return factory.get() instanceof PixelAreaFormula;
+        // Planned for every pan on the UI thread, so a preset answers without building its formula.
+        return preset == null ? factory.get() instanceof PixelAreaFormula : preset.measuresPixelArea();
     }
 
     public FractalCalculator createDirectCalculator() {
