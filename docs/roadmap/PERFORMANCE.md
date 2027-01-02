@@ -125,6 +125,16 @@ Windows and Intel/AMD Mac work stays in 8.7/8.8.
   Mandelbrot, Julia and AA samples. Inspect JIT/allocation profiles; preserve
   arithmetic order and bounded cancellation. Do not repeat rejected manual
   square caching or generic-to-specialized Julia rewrites without new evidence.
+  The [deep orbit screen](../../benchmarks/DEEP_INTERLEAVED_ORBIT_SCREEN.md#decision)
+  covered the perturbation loop of deep-glitch-aa with a test-only kernel. Four
+  lanes were bit-identical and took 0.66–0.67 of the scalar sampling pass,
+  which justifies a production candidate. The direct-double spikes keep their
+  own decision. Mandelbrot and Julia AA samples in direct double stay open.
+- [ ] Build the 4-lane deep AA candidate. Require the `complex` criteria on the
+  full deep-glitch-aa `aa_ms`, a predeclared limit for the cold first AA tile
+  (125 ms to 181 ms in the screen) and JavaFX confirmation. Preserve sample
+  bits, atomic tiles, cancellation and the scalar path for BLA tables, scaled
+  deltas and recovery. Include the base pass only after a first-region check.
 - [ ] Compare SIMD lane refill/compaction and workload-specific dispatch,
   including wider x86 FP64 species where available. Keep the current scalar
   fallback; the rejected M3 Pro two-lane masked loop is not the proposed change.
@@ -170,9 +180,10 @@ Windows and Intel/AMD Mac work stays in 8.7/8.8.
   refreshed 9.1 and closed error tracking as a target on deep-glitch-aa.
   The bound is active for 9.9% of AA iterations, and removing it from primary
   calls saved 3.0% of AA time. Recurrence lines held 41.5–44.1% of AA samples,
-  below the predeclared half, so neither part was selected. Screen interleaved
-  scalar orbits in 9.3 with deep-glitch-aa included before another change to
-  this loop. Measure skip coverage only where a table exists. Preserve the
+  below the predeclared half, so neither part was selected. The
+  [interleaved orbit screen](../../benchmarks/DEEP_INTERLEAVED_ORBIT_SCREEN.md#decision)
+  then passed with 4 lanes. Settle that candidate in 9.3 before another change
+  to this loop. Measure skip coverage only where a table exists. Preserve the
   16 ULP decision, underflow and recovery behavior, BigDecimal operation
   order and sample controls.
 - [ ] Evaluate reference and sampler/BLA sharing across base/AA and compatible

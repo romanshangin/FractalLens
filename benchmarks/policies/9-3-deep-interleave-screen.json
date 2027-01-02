@@ -1,0 +1,38 @@
+{
+  "version": "9.3-deep-interleave-screen-v1",
+  "purpose": "screen",
+  "warning": "A pass may justify a separate production candidate. It never promotes code.",
+  "variants": ["scalar", "repeat", "lanes2", "lanes4"],
+  "target_max_ratio": 0.80,
+  "control_max_ratio": 1.05,
+  "control_floor_ms": 1.0,
+  "scope_max_ratio": 0.90,
+  "repeat_interval": [0.95, 1.05],
+  "cancel_median_extra_ms": 2.0,
+  "cancel_maximum_extra_ms": 5.0,
+  "timeout_seconds": 1800,
+  "campaigns": [
+    {
+      "size": "480x270",
+      "process_groups": 32,
+      "warmups": 3,
+      "samples": 5,
+      "cancel_trials": 5,
+      "workloads": {
+        "glitch-aa": "target",
+        "tip-base": "affected",
+        "short-aa": "affected",
+        "bla-base": "unaffected",
+        "glitch-base": "scope"
+      }
+    },
+    {
+      "size": "1512x982",
+      "process_groups": 12,
+      "warmups": 1,
+      "samples": 3,
+      "cancel_trials": 0,
+      "workloads": {"glitch-aa": "target"}
+    }
+  ]
+}
