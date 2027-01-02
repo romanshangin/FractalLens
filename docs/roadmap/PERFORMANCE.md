@@ -161,9 +161,14 @@ Windows and Intel/AMD Mac work stays in 8.7/8.8.
   `CoordinateDeltas.losesPixelResolution`. [Converting the pixel step once
   per axis](../../benchmarks/DEEP_PIXEL_STEP.md#decision) saved 2.11% on AA
   and missed the 5% target. The same navigation profile attributed 9.436 GB
-  to `PreciseSampler.sample`. Refresh 9.1 and separate decimal delta
-  subtraction and conversion costs from other work in that method before
-  choosing a change. Preserve the 16 ULP decision, underflow and recovery
+  to `PreciseSampler.sample`. The [headless sampler profile](../../benchmarks/PRECISE_SAMPLER_PROFILE.md#decision)
+  separated subtraction and conversion. Together they accounted for 18.1%
+  of allocation weight but only 2.3% of execution samples. At the
+  [shallow glitch boundary](../../benchmarks/FORMULA_BENCHMARK_RESULTS.md#conservative-bla-blocks)
+  the sampler has no primary BLA table at either checked size. Refresh 9.1
+  and profile recurrence and error tracking in the deep-glitch-aa scalar
+  loop before choosing a change. Measure skip coverage only where a table
+  exists. Preserve the 16 ULP decision, underflow and recovery
   behavior, BigDecimal operation order and sample controls.
 - [ ] Evaluate reference and sampler/BLA sharing across base/AA and compatible
   navigation, plus bounded additional-reference reuse. Make ownership,
